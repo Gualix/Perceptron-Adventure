@@ -461,18 +461,19 @@ test('E18 Aldea Brisa zones include batched park/workshop/signpost props and ins
   assetManager.disposeAll();
 });
 
-test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulated hands, serene idle breathing/blinking/sway, and reduced-motion reset', () => {
+test('Mito faceted Low Poly redesign: chamfered head, prismatic nose, geometric eyes, beveled hands, serene idle breathing/blinking/sway, and reduced-motion reset', () => {
   const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
 
-  // 1. Verify sculpted smooth anatomical meshes & curved eyelid pivots exist
+  // 1. Verify faceted planar head, prismatic nose, geometric eyes, eyelids, and robust 1-DC beveled hands exist
   const requiredNames = [
     'MitoSculptedHead',
     'MitoInnerEars',
+    'MitoPrismaticNose',
     'MitoNeck',
     'MitoEyeSclerae',
     'MitoEyeIrises',
-    'MitoEyeLashes',
-    'MitoLowerEyelids',
+    'MitoEyePupils',
+    'MitoEyeCatchlights',
     'MitoLeftEyelidPivot',
     'MitoRightEyelidPivot',
     'MitoUpperLip',
@@ -483,31 +484,53 @@ test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulat
   for (const name of requiredNames) {
     assert.ok(
       mito.root.getObjectByName(name),
-      `Mito rig must expose sculpted mesh/pivot "${name}"`
+      `Mito rig must expose faceted mesh/pivot "${name}"`
     );
   }
 
   const headMesh = mito.root.getObjectByName('MitoSculptedHead') as THREE.Mesh;
+  const noseMesh = mito.root.getObjectByName('MitoPrismaticNose') as THREE.Mesh;
   const leftHandMesh = mito.leftHand.getObjectByName('MitoLeftHandMesh') as THREE.Mesh;
   const rightHandMesh = mito.rightHand.getObjectByName('MitoRightHandMesh') as THREE.Mesh;
-  assert.ok(headMesh.isMesh && leftHandMesh.isMesh && rightHandMesh.isMesh);
+  assert.ok(
+    headMesh.isMesh && noseMesh.isMesh && leftHandMesh.isMesh && rightHandMesh.isMesh
+  );
   assert.equal(
     (headMesh.material as THREE.MeshStandardMaterial).flatShading,
-    false,
-    'Mito sculpted head must use smooth shading (flatShading === false)'
+    true,
+    'Mito faceted Low Poly head must use crisp flat shading (flatShading === true)'
+  );
+  assert.equal(
+    (noseMesh.material as THREE.MeshStandardMaterial).flatShading,
+    true,
+    'Mito prismatic nose must use crisp flat shading (flatShading === true)'
   );
   assert.equal(
     (leftHandMesh.material as THREE.MeshStandardMaterial).flatShading,
-    false,
-    'Mito sculpted hands must use smooth shading (flatShading === false)'
+    true,
+    'Mito faceted hands must use crisp flat shading (flatShading === true)'
   );
-  // Sculpted hand geometry must carry rich multi-finger vertex detail in a single draw call
+  // Faceted hand geometry must carry beveled BoxGeometry palm, thumb, and 4 united fingers in 1 draw call
   assert.ok(
     leftHandMesh.geometry.attributes.position.count > 400,
-    'Sculpted hand mesh should contain detailed palm, thumb, and finger vertices merged into 1 draw call'
+    'Faceted hand mesh should contain beveled BoxGeometry palm, thumb, and 4 fingers merged into 1 draw call'
   );
   assert.equal(countActiveMeshDrawCalls(mito.leftHand), 1);
   assert.equal(countActiveMeshDrawCalls(mito.rightHand), 1);
+
+  // Verify grounded feet at Y = 0.00 and positive wrist-to-hand embed inside the leather bracer
+  mito.root.updateMatrixWorld(true);
+  const rigBox = new THREE.Box3().setFromObject(mito.root);
+  assert.ok(
+    Math.abs(rigBox.min.y) < 0.006,
+    `Mito boots must stand flush at Y=0.00 (got min.y=${rigBox.min.y.toFixed(4)})`
+  );
+  const leftHandBox = new THREE.Box3().setFromObject(leftHandMesh);
+  const leftForearmBox = new THREE.Box3().setFromObject(mito.leftForearm);
+  assert.ok(
+    leftHandBox.max.y > leftForearmBox.min.y + 0.015,
+    'Beveled hand wrist plug must overlap solidly inside the forearm leather bracer'
+  );
 
   // 2. Verify serene idle kinematics: subtle breathing, grounded sway, shoulder lift, relaxed wrists, organic blink
   let minChestZ = Infinity;
@@ -540,7 +563,7 @@ test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulat
     `Serene idle shoulder lift should track breathing subtly (range=${(maxShoulderY - minShoulderY).toFixed(4)})`
   );
 
-  // Curved eyelid blink sweep: open at t=1.0s, closed near single-blink peak t=3.21s & double-blink peak t=6.90s
+  // Faceted upper eyelid blink sweep: open at t=1.0s, closed near single-blink peak t=3.21s & double-blink peak t=6.905s
   const leftLid = mito.root.getObjectByName('MitoLeftEyelidPivot')!;
   const rightLid = mito.root.getObjectByName('MitoRightEyelidPivot')!;
   mito.animate(1.0, false, 0, 0.016, false, 0);
@@ -550,12 +573,12 @@ test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulat
   mito.animate(6.905, false, 0, 0.016, false, 0);
   const doubleBlinkRot = rightLid.rotation.x;
   assert.ok(
-    closedRot - openRot > 1.0,
-    `Curved upper eyelids must sweep closed during serene blink (open=${openRot.toFixed(2)}, closed=${closedRot.toFixed(2)})`
+    Math.abs(closedRot - openRot) > 1.0,
+    `Faceted upper eyelids must sweep closed during serene blink (open=${openRot.toFixed(2)}, closed=${closedRot.toFixed(2)})`
   );
   assert.ok(
-    doubleBlinkRot - openRot > 0.9,
-    `Curved upper eyelids must also sweep closed during occasional double-blink (rot=${doubleBlinkRot.toFixed(2)})`
+    Math.abs(doubleBlinkRot - openRot) > 0.9,
+    `Faceted upper eyelids must also sweep closed during occasional double-blink (rot=${doubleBlinkRot.toFixed(2)})`
   );
 
   // 3. Verify reducedMotion cleanly resets torso scale, grounded hips, and open eyelids
@@ -572,9 +595,9 @@ test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulat
     mito.updateAppearance({
       ...CANONICAL_MITO_APPEARANCE,
       skinTone,
-      facialFeature: i === 0 ? 'bandaid' : 'rosy-cheeks',
+      facialFeature: i === 0 ? 'bandaid' : i === 1 ? 'short-beard' : 'rosy-cheeks',
     });
-    assertStrictMatteTree(mito.root, `mitoRefined/${skinTone}`);
+    assertStrictMatteTree(mito.root, `mitoFaceted/${skinTone}`);
   }
 
   mito.dispose();

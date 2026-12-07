@@ -41,9 +41,9 @@ function getPresetCameraFrame(
   zoom: StudioZoomPreset
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
   const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.62 : Math.PI;
-  const distance = zoom === 1 ? 3.45 : zoom === 1.25 ? 2.45 : 1.48;
-  const targetY = zoom === 1 ? 0.88 : zoom === 1.25 ? 1.12 : 1.44;
-  const cameraY = targetY + (zoom === 1 ? 0.22 : zoom === 1.25 ? 0.12 : 0.04);
+  const distance = zoom === 1 ? 3.15 : zoom === 1.25 ? 2.15 : 1.28;
+  const targetY = zoom === 1 ? 0.76 : zoom === 1.25 ? 0.96 : 1.22;
+  const cameraY = targetY + (zoom === 1 ? 0.2 : zoom === 1.25 ? 0.12 : 0.03);
   return {
     position: new THREE.Vector3(
       Math.sin(yaw) * distance,
@@ -161,9 +161,9 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   controls.maxPolarAngle = Math.PI * 0.56;
   controls.update();
 
-  // Soft matte studio 3-point + warm facial bounce lighting without specular glare
-  const keyLight = new THREE.DirectionalLight('#f4ecd8', 1.32);
-  keyLight.position.set(3.2, 4.8, 4.4);
+  // Crisp matte 3-point directional lighting (warm key vs cool fill) to accentuate flat Low Poly bevel facets
+  const keyLight = new THREE.DirectionalLight('#fff1d6', 1.58);
+  keyLight.position.set(3.4, 4.6, 3.8);
   keyLight.castShadow = !isSoftwareWebGL;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.left = -2;
@@ -173,15 +173,15 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   keyLight.shadow.bias = -0.0006;
   scene.add(keyLight);
 
-  const hemiLight = new THREE.HemisphereLight('#cad6e4', '#5a7054', 0.76);
+  const hemiLight = new THREE.HemisphereLight('#bcd0e8', '#5d6b58', 0.62);
   scene.add(hemiLight);
 
-  const softFillLight = new THREE.DirectionalLight('#f2dfcc', 0.28);
-  softFillLight.position.set(-2.6, 1.8, 3.2);
+  const softFillLight = new THREE.DirectionalLight('#c9dcf2', 0.36);
+  softFillLight.position.set(-3.2, 1.9, 2.6);
   scene.add(softFillLight);
 
-  const rimLight = new THREE.DirectionalLight('#8da6bc', 0.34);
-  rimLight.position.set(-3.4, 2.8, -3.2);
+  const rimLight = new THREE.DirectionalLight('#9bb8d6', 0.42);
+  rimLight.position.set(-2.8, 3.0, -3.4);
   scene.add(rimLight);
 
   // Ground pedestal + modular 100% procedural Mito rig tracked by ProceduralAssetManager
