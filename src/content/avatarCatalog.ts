@@ -21,12 +21,7 @@ export type HairColorId =
 export type EyebrowStyleId = 'classic' | 'determined' | 'arched' | 'thick';
 
 export type FacialFeatureId =
-  | 'none'
-  | 'freckles'
-  | 'bandaid'
-  | 'rosy-cheeks'
-  | 'wind-mark'
-  | 'short-beard';
+  'none' | 'freckles' | 'bandaid' | 'rosy-cheeks' | 'wind-mark' | 'short-beard';
 
 export type EyeColorId =
   | 'breeze-green'
@@ -53,24 +48,13 @@ export type OutfitId =
   | 'guardian-coat';
 
 export type PantsColorId =
-  | 'slate-denim'
-  | 'earth-khaki'
-  | 'forest-moss'
-  | 'charcoal-ink'
-  | 'indigo-weave';
+  'slate-denim' | 'earth-khaki' | 'forest-moss' | 'charcoal-ink' | 'indigo-weave';
 
 export type BackGearId =
-  | 'none'
-  | 'explorer-pack'
-  | 'travel-cape'
-  | 'crystal-satchel'
-  | 'wind-glider-pack';
+  'none' | 'explorer-pack' | 'travel-cape' | 'crystal-satchel' | 'wind-glider-pack';
 
 export type FootwearId =
-  | 'trail-boots'
-  | 'wind-sneakers'
-  | 'workshop-greaves'
-  | 'ranger-moccasins';
+  'trail-boots' | 'wind-sneakers' | 'workshop-greaves' | 'ranger-moccasins';
 
 export type AccessoryId =
   | 'none'
@@ -82,10 +66,7 @@ export type AccessoryId =
   | 'headband';
 
 export type MaterialFinishId =
-  | 'matte-cloth'
-  | 'woven-canvas'
-  | 'craft-leather'
-  | 'polished-trim';
+  'matte-cloth' | 'woven-canvas' | 'craft-leather' | 'polished-trim';
 
 export interface SwatchOption<TId extends string> {
   readonly id: TId;

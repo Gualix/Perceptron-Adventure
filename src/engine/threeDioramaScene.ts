@@ -142,7 +142,7 @@ export function createThreeDiorama(options: ThreeDioramaOptions): ThreeDioramaCo
 
   // Hero structures with THREE.LOD tracked through ProceduralAssetManager
   const lodObjects: THREE.LOD[] = [];
-  const allSmokePuffs: THREE.Mesh[] = [];
+  const cottageSmokeUpdaters: ((elapsed: number, seedOffset: number) => void)[] = [];
   const cottageRoofMats: THREE.MeshStandardMaterial[] = [];
 
   const initialPreset = QUALITY_PRESETS[currentQuality];
@@ -211,7 +211,7 @@ export function createThreeDiorama(options: ThreeDioramaOptions): ThreeDioramaCo
     cottageResolved.object.rotation.y = spec.rotY;
     scene.add(cottageResolved.object);
     lodObjects.push(cottage.lod);
-    allSmokePuffs.push(...cottage.smokePuffs);
+    cottageSmokeUpdaters.push(cottage.updateSmoke);
     cottageRoofMats.push(cottage.roofMat);
   }
 
@@ -730,23 +730,12 @@ export function createThreeDiorama(options: ThreeDioramaOptions): ThreeDioramaCo
       if (QUALITY_PRESETS[currentQuality].waterAnimated) {
         const pulse = 0.85 + Math.sin(elapsedSeconds * 1.8) * 0.35;
         island.rippleRing.scale.set(pulse, pulse, 1);
-
-        for (const mist of island.waterfallPuffs) {
-          const phase = Number(mist.userData.phase ?? 0);
-          const cycle = (elapsedSeconds * 0.65 + phase) % 1;
-          mist.position.y = -0.5 - cycle * 6.9;
-          const mistScale = 0.55 + Math.sin(cycle * Math.PI) * 0.75;
-          mist.scale.setScalar(mistScale);
-        }
+        island.updateWaterfallMist(elapsedSeconds);
       }
 
-      // Chimney smoke puffs rising gently
-      for (const puff of allSmokePuffs) {
-        const phase = Number(puff.userData.phase ?? 0);
-        const cycle = (elapsedSeconds * 0.55 + phase) % 1;
-        puff.position.y = 3.75 + cycle * 1.55;
-        const puffScale = 0.55 + Math.sin(cycle * Math.PI) * 0.7;
-        puff.scale.setScalar(puffScale);
+      // Chimney smoke puffs rising gently via instanced meshes
+      for (let i = 0; i < cottageSmokeUpdaters.length; i += 1) {
+        cottageSmokeUpdaters[i](elapsedSeconds, i);
       }
 
       // Drifting clouds

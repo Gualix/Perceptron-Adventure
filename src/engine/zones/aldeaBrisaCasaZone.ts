@@ -1,158 +1,190 @@
 import * as THREE from 'three';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
-import type { DioramaPaletteTheme } from '../dioramaProps';
+import { mergeStaticGeometries, type DioramaPaletteTheme } from '../dioramaProps';
 import type { WorldZoneInstance, ZoneBuildContext } from './types';
 
-/**
- * Helper: builds an architectural recessed 4-pane "Casa de las Ventanas Verdes"
- * window mounted flush on a wall. Includes solid exterior-backed painted hillside
- * diorama backing behind matte glass so you never see raw void or clipping trees
- * through the window, plus wooden cross-mullions, deep interior sill, and green shutters.
- */
-function buildFramedWindow(
+function addBoxPart(
+  bucket: THREE.BufferGeometry[],
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  rotY = 0,
+  rotX = 0
+): void {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  if (rotX !== 0) geo.rotateX(rotX);
+  if (rotY !== 0) geo.rotateY(rotY);
+  geo.translate(x, y, z);
+  bucket.push(geo);
+}
+
+function addWindowParts(
+  buckets: {
+    timber: THREE.BufferGeometry[];
+    shutter: THREE.BufferGeometry[];
+    glass: THREE.BufferGeometry[];
+    skyBackdrop: THREE.BufferGeometry[];
+    hillBackdrop: THREE.BufferGeometry[];
+    sill: THREE.BufferGeometry[];
+    herbPot: THREE.BufferGeometry[];
+    herbLeaf: THREE.BufferGeometry[];
+  },
   width: number,
   height: number,
-  mats: {
-    timber: THREE.MeshStandardMaterial;
-    shutter: THREE.MeshStandardMaterial;
-    glass: THREE.MeshStandardMaterial;
-    skyBackdrop: THREE.MeshStandardMaterial;
-    hillBackdrop: THREE.MeshStandardMaterial;
-    sill: THREE.MeshStandardMaterial;
-    herbPot: THREE.MeshStandardMaterial;
-    herbLeaf: THREE.MeshStandardMaterial;
-  },
+  worldPos: THREE.Vector3,
+  worldRotY: number,
   withHerbPot: boolean
-): THREE.Group {
-  const win = new THREE.Group();
-
-  // Solid recessed timber surround (top, bottom, left, right)
+): void {
   const border = 0.14;
   const depth = 0.34;
-  const topBar = new THREE.Mesh(
-    new THREE.BoxGeometry(width + border * 2, border, depth),
-    mats.timber
+  const mWorld = new THREE.Matrix4().compose(
+    worldPos,
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), worldRotY),
+    new THREE.Vector3(1, 1, 1)
   );
-  topBar.position.set(0, height / 2 + border / 2, 0);
-  const bottomBar = new THREE.Mesh(
+
+  const pushLocal = (
+    bucket: THREE.BufferGeometry[],
+    geo: THREE.BufferGeometry,
+    lx: number,
+    ly: number,
+    lz: number,
+    localRotY = 0,
+    scale: readonly [number, number, number] = [1, 1, 1]
+  ) => {
+    const mLocal = new THREE.Matrix4().compose(
+      new THREE.Vector3(lx, ly, lz),
+      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), localRotY),
+      new THREE.Vector3(scale[0], scale[1], scale[2])
+    );
+    geo.applyMatrix4(mLocal);
+    geo.applyMatrix4(mWorld);
+    bucket.push(geo);
+  };
+
+  // Solid recessed timber surround (top, bottom, left, right)
+  pushLocal(
+    buckets.timber,
     new THREE.BoxGeometry(width + border * 2, border, depth),
-    mats.timber
+    0,
+    height / 2 + border / 2,
+    0
   );
-  bottomBar.position.set(0, -height / 2 - border / 2, 0);
-  const leftBar = new THREE.Mesh(new THREE.BoxGeometry(border, height, depth), mats.timber);
-  leftBar.position.set(-width / 2 - border / 2, 0, 0);
-  const rightBar = new THREE.Mesh(new THREE.BoxGeometry(border, height, depth), mats.timber);
-  rightBar.position.set(width / 2 + border / 2, 0, 0);
-  win.add(topBar, bottomBar, leftBar, rightBar);
+  pushLocal(
+    buckets.timber,
+    new THREE.BoxGeometry(width + border * 2, border, depth),
+    0,
+    -height / 2 - border / 2,
+    0
+  );
+  pushLocal(
+    buckets.timber,
+    new THREE.BoxGeometry(border, height, depth),
+    -width / 2 - border / 2,
+    0,
+    0
+  );
+  pushLocal(
+    buckets.timber,
+    new THREE.BoxGeometry(border, height, depth),
+    width / 2 + border / 2,
+    0,
+    0
+  );
 
   // Solid exterior shadow-box backing (painted sky + rolling green hills — zero void see-through!)
-  const backingSky = new THREE.Mesh(
+  pushLocal(
+    buckets.skyBackdrop,
     new THREE.BoxGeometry(width + 0.04, height + 0.04, 0.06),
-    mats.skyBackdrop
+    0,
+    0,
+    -0.14
   );
-  backingSky.position.set(0, 0, -0.14);
-  win.add(backingSky);
-
-  const hillBack = new THREE.Mesh(
+  pushLocal(
+    buckets.hillBackdrop,
     new THREE.BoxGeometry(width * 0.98, height * 0.36, 0.04),
-    mats.hillBackdrop
+    0,
+    -height * 0.31,
+    -0.1
   );
-  hillBack.position.set(0, -height * 0.31, -0.1);
-  win.add(hillBack);
-
-  const hillPeak = new THREE.Mesh(
+  pushLocal(
+    buckets.hillBackdrop,
     new THREE.ConeGeometry(width * 0.32, height * 0.32, 4),
-    mats.hillBackdrop
+    width * 0.16,
+    -height * 0.14,
+    -0.09,
+    0,
+    [1.2, 1, 0.18]
   );
-  hillPeak.scale.set(1.2, 1, 0.18);
-  hillPeak.position.set(width * 0.16, -height * 0.14, -0.09);
-  win.add(hillPeak);
 
   // Subtle translucent matte window glass plane recessed inside the frame
-  const glassPane = new THREE.Mesh(
-    new THREE.BoxGeometry(width, height, 0.025),
-    mats.glass
-  );
-  glassPane.position.set(0, 0, 0.03);
-  win.add(glassPane);
+  pushLocal(buckets.glass, new THREE.BoxGeometry(width, height, 0.025), 0, 0, 0.03);
 
   // Wooden '+' cross-mullions (4 neat panes)
-  const vMullion = new THREE.Mesh(
-    new THREE.BoxGeometry(0.065, height, 0.08),
-    mats.timber
-  );
-  vMullion.position.set(0, 0, 0.05);
-  const hMullion = new THREE.Mesh(
-    new THREE.BoxGeometry(width, 0.065, 0.08),
-    mats.timber
-  );
-  hMullion.position.set(0, 0.02, 0.05);
-  win.add(vMullion, hMullion);
+  pushLocal(buckets.timber, new THREE.BoxGeometry(0.065, height, 0.08), 0, 0, 0.05);
+  pushLocal(buckets.timber, new THREE.BoxGeometry(width, 0.065, 0.08), 0, 0.02, 0.05);
 
   // Deep interior wooden windowsill
-  const sill = new THREE.Mesh(
+  pushLocal(
+    buckets.sill,
     new THREE.BoxGeometry(width + 0.36, 0.09, 0.44),
-    mats.sill
+    0,
+    -height / 2 - border + 0.02,
+    0.11
   );
-  sill.position.set(0, -height / 2 - border + 0.02, 0.11);
-  sill.castShadow = true;
-  sill.receiveShadow = true;
-  win.add(sill);
 
   // Signature green louvered wooden shutters seated cleanly beside the frame
   const shutterW = 0.46;
   const shutterH = height + border * 1.4;
   for (const side of [-1, 1]) {
-    const shutter = new THREE.Mesh(
+    const sx = side * (width / 2 + border + shutterW / 2 - 0.04);
+    const sRotY = side * -0.18;
+    pushLocal(
+      buckets.shutter,
       new THREE.BoxGeometry(shutterW, shutterH, 0.075),
-      mats.shutter
-    );
-    shutter.position.set(
-      side * (width / 2 + border + shutterW / 2 - 0.04),
+      sx,
       0,
-      0.16
+      0.16,
+      sRotY
     );
-    shutter.rotation.y = side * -0.18;
-    shutter.castShadow = true;
-    win.add(shutter);
-
-    // Subtle horizontal shutter slat trim
-    const slat = new THREE.Mesh(
+    pushLocal(
+      buckets.timber,
       new THREE.BoxGeometry(shutterW * 0.78, 0.045, 0.09),
-      mats.timber
-    );
-    slat.position.set(
-      side * (width / 2 + border + shutterW / 2 - 0.04),
+      sx,
       0,
-      0.16
+      0.16,
+      sRotY
     );
-    slat.rotation.y = side * -0.18;
-    win.add(slat);
   }
 
   if (withHerbPot) {
-    const pot = new THREE.Mesh(
+    pushLocal(
+      buckets.herbPot,
       new THREE.CylinderGeometry(0.095, 0.075, 0.15, 7),
-      mats.herbPot
+      -width * 0.28,
+      -height / 2 - border + 0.14,
+      0.22
     );
-    pot.position.set(-width * 0.28, -height / 2 - border + 0.14, 0.22);
-    const leaves = new THREE.Mesh(
+    pushLocal(
+      buckets.herbLeaf,
       new THREE.DodecahedronGeometry(0.11, 0),
-      mats.herbLeaf
+      -width * 0.28,
+      -height / 2 - border + 0.26,
+      0.22,
+      0,
+      [1.15, 0.82, 1.0]
     );
-    leaves.scale.set(1.15, 0.82, 1.0);
-    leaves.position.set(-width * 0.28, -height / 2 - border + 0.26, 0.22);
-    win.add(pot, leaves);
   }
-
-  return win;
 }
 
 /**
  * Zone 1 (Alpha P3): Casa de Mito — Aldea Brisa (warmly enclosed Tilarán timber home
- * & breezy cliff veranda). Built as 100% procedural composite Low Poly groups with
- * solid back/left/right walls, framed green-shuttered windows, ceiling rafters,
- * and exact furniture-to-collider alignment.
+ * & breezy cliff veranda). Built as 100% procedural Low Poly architecture with static
+ * per-material geometry batching + GPU instancing for books, floorboards, and balusters
+ * so total draw calls stay well under the 150 budget.
  */
 export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstance {
   const root = new THREE.Group();
@@ -275,10 +307,23 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     flatShading: true,
   });
 
-  // 1. Exterior cliff terrace & timber house foundation
   const houseGroup = new THREE.Group();
   houseGroup.name = 'casa_mito_structure';
 
+  // Static per-material geometry buckets merged into 1 draw call per material
+  const woodFloorGeos: THREE.BufferGeometry[] = [];
+  const darkTimberGeos: THREE.BufferGeometry[] = [];
+  const plasterWallGeos: THREE.BufferGeometry[] = [];
+  const tealAccentGeos: THREE.BufferGeometry[] = [];
+  const parchmentGeos: THREE.BufferGeometry[] = [];
+  const brassGeos: THREE.BufferGeometry[] = [];
+  const windowGlassGeos: THREE.BufferGeometry[] = [];
+  const windowSkyGeos: THREE.BufferGeometry[] = [];
+  const windowHillGeos: THREE.BufferGeometry[] = [];
+  const herbPotGeos: THREE.BufferGeometry[] = [];
+  const herbLeafGeos: THREE.BufferGeometry[] = [];
+
+  // 1. Exterior cliff terrace & stone plinth
   const terraceGrass = new THREE.Mesh(
     new THREE.CylinderGeometry(9.6, 8.2, 0.72, 16),
     grassMat
@@ -299,79 +344,45 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   stoneBase.receiveShadow = true;
   houseGroup.add(stoneBase);
 
-  const mainFloor = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.14, 8.2), woodFloorMat);
-  mainFloor.position.set(0, 0.07, 0.2);
-  mainFloor.receiveShadow = true;
-  houseGroup.add(mainFloor);
+  // Main wooden floor
+  addBoxPart(woodFloorGeos, 9.2, 0.14, 8.2, 0, 0.07, 0.2);
 
-  // Subtle floorboard seam accents
+  // Subtle floorboard seam accents (1 InstancedMesh)
+  const dummy = new THREE.Object3D();
+  const seamInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(9.05, 0.012, 0.045),
+    plankAccentMat,
+    7
+  );
   for (let i = -3; i <= 3; i += 1) {
-    const seam = new THREE.Mesh(
-      new THREE.BoxGeometry(9.05, 0.012, 0.045),
-      plankAccentMat
-    );
-    seam.position.set(0, 0.145, i * 1.1);
-    houseGroup.add(seam);
+    dummy.position.set(0, 0.145, i * 1.1);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    seamInst.setMatrixAt(i + 3, dummy.matrix);
   }
+  seamInst.instanceMatrix.needsUpdate = true;
+  seamInst.computeBoundingSphere();
+  houseGroup.add(seamInst);
 
   // Solid Back, Left, and Right plaster walls enclosing the room cleanly (z = -3.76 to z = +2.32)
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(9.0, 3.65, 0.28), plasterWallMat);
-  backWall.position.set(0, 1.92, -3.76);
-  backWall.castShadow = true;
-  backWall.receiveShadow = true;
-  houseGroup.add(backWall);
-
-  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.65, 6.24), plasterWallMat);
-  leftWall.position.set(-4.46, 1.92, -0.72);
-  leftWall.castShadow = true;
-  leftWall.receiveShadow = true;
-  houseGroup.add(leftWall);
-
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.65, 6.24), plasterWallMat);
-  rightWall.position.set(4.46, 1.92, -0.72);
-  rightWall.castShadow = true;
-  rightWall.receiveShadow = true;
-  houseGroup.add(rightWall);
+  addBoxPart(plasterWallGeos, 9.0, 3.65, 0.28, 0, 1.92, -3.76);
+  addBoxPart(plasterWallGeos, 0.28, 3.65, 6.24, -4.46, 1.92, -0.72);
+  addBoxPart(plasterWallGeos, 0.28, 3.65, 6.24, 4.46, 1.92, -0.72);
 
   // Interior timber baseboards along all 3 walls
-  const backBaseboard = new THREE.Mesh(
-    new THREE.BoxGeometry(8.92, 0.22, 0.08),
-    darkTimberMat
-  );
-  backBaseboard.position.set(0, 0.25, -3.59);
-  const leftBaseboard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.22, 6.08),
-    darkTimberMat
-  );
-  leftBaseboard.position.set(-4.29, 0.25, -0.72);
-  const rightBaseboard = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.22, 6.08),
-    darkTimberMat
-  );
-  rightBaseboard.position.set(4.29, 0.25, -0.72);
-  houseGroup.add(backBaseboard, leftBaseboard, rightBaseboard);
+  addBoxPart(darkTimberGeos, 8.92, 0.22, 0.08, 0, 0.25, -3.59);
+  addBoxPart(darkTimberGeos, 0.08, 0.22, 6.08, -4.29, 0.25, -0.72);
+  addBoxPart(darkTimberGeos, 0.08, 0.22, 6.08, 4.29, 0.25, -0.72);
 
   // Front doorway side piers separating interior from front veranda (wide 4.1m center passage)
   for (const side of [-1, 1]) {
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(2.26, 3.65, 0.28), plasterWallMat);
-    pier.position.set(side * 3.25, 1.92, 2.32);
-    pier.castShadow = true;
-    pier.receiveShadow = true;
-    houseGroup.add(pier);
-
-    const pierJamb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.65, 0.34), darkTimberMat);
-    pierJamb.position.set(side * 2.1, 1.92, 2.32);
-    houseGroup.add(pierJamb);
+    addBoxPart(plasterWallGeos, 2.26, 3.65, 0.28, side * 3.25, 1.92, 2.32);
+    addBoxPart(darkTimberGeos, 0.24, 3.65, 0.34, side * 2.1, 1.92, 2.32);
   }
-  const doorwayHeader = new THREE.Mesh(
-    new THREE.BoxGeometry(4.45, 0.52, 0.32),
-    darkTimberMat
-  );
-  doorwayHeader.position.set(0, 3.48, 2.32);
-  houseGroup.add(doorwayHeader);
+  addBoxPart(darkTimberGeos, 4.45, 0.52, 0.32, 0, 3.48, 2.32);
 
   // Structural corner timber posts, side top beams & exposed ceiling rafters
-  const postGeo = new THREE.BoxGeometry(0.32, 3.74, 0.32);
   const postCoords: readonly [number, number][] = [
     [-4.46, -3.76],
     [4.46, -3.76],
@@ -381,218 +392,217 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     [4.46, 4.2],
   ];
   for (const [px, pz] of postCoords) {
-    const post = new THREE.Mesh(postGeo, darkTimberMat);
-    post.position.set(px, 1.94, pz);
-    post.castShadow = true;
-    houseGroup.add(post);
+    addBoxPart(darkTimberGeos, 0.32, 3.74, 0.32, px, 1.94, pz);
   }
-
-  const backBeam = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.26, 0.38), darkTimberMat);
-  backBeam.position.set(0, 3.78, -3.76);
-  const leftBeam = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 6.4), darkTimberMat);
-  leftBeam.position.set(-4.46, 3.78, -0.72);
-  const rightBeam = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.26, 6.4), darkTimberMat);
-  rightBeam.position.set(4.46, 3.78, -0.72);
-  const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(9.4, 0.26, 0.38), darkTimberMat);
-  frontBeam.position.set(0, 3.78, 2.32);
-  houseGroup.add(backBeam, leftBeam, rightBeam, frontBeam);
-
-  // Subtle exposed interior rafters (rear half only so camera view stays unobstructed)
+  addBoxPart(darkTimberGeos, 9.4, 0.26, 0.38, 0, 3.78, -3.76);
+  addBoxPart(darkTimberGeos, 0.38, 0.26, 6.4, -4.46, 3.78, -0.72);
+  addBoxPart(darkTimberGeos, 0.38, 0.26, 6.4, 4.46, 3.78, -0.72);
+  addBoxPart(darkTimberGeos, 9.4, 0.26, 0.38, 0, 3.78, 2.32);
   for (const rz of [-2.4, -1.0]) {
-    const rafter = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.16, 0.18), darkTimberMat);
-    rafter.position.set(0, 3.68, rz);
-    houseGroup.add(rafter);
+    addBoxPart(darkTimberGeos, 8.9, 0.16, 0.18, 0, 3.68, rz);
   }
 
-  const roofEave = new THREE.Mesh(new THREE.BoxGeometry(9.6, 0.18, 2.2), tealAccentMat);
-  roofEave.position.set(0, 3.94, -3.0);
-  roofEave.rotation.x = 0.16;
-  roofEave.castShadow = true;
-  houseGroup.add(roofEave);
-
-  const windowMats = {
-    timber: darkTimberMat,
-    shutter: tealAccentMat,
-    glass: windowGlassMat,
-    skyBackdrop: windowSkyMat,
-    hillBackdrop: windowHillMat,
-    sill: woodFloorMat,
-    herbPot: herbPotMat,
-    herbLeaf: herbLeafMat,
-  };
-
-  // Recessed 4-pane green-shuttered back window above Darío's desk
-  const backWindow = buildFramedWindow(1.88, 1.12, windowMats, true);
-  backWindow.position.set(1.5, 2.24, -3.65);
-  houseGroup.add(backWindow);
-
-  // Matching recessed green-shuttered side window on the new right wall
-  const rightWindow = buildFramedWindow(1.52, 1.06, windowMats, false);
-  rightWindow.position.set(4.34, 2.24, -1.25);
-  rightWindow.rotation.y = -Math.PI / 2;
-  houseGroup.add(rightWindow);
-
-  // Framed Archipelago Wall Map hanging on left wall above the bed
-  const mapFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.05, 1.48), darkTimberMat);
-  mapFrame.position.set(-4.31, 2.28, -1.55);
-  const mapCanvas = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.88, 1.3), parchmentMat);
-  mapCanvas.position.set(-4.27, 2.28, -1.55);
-  const mapIslandDot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.24, 0.34), herbLeafMat);
-  mapIslandDot.position.set(-4.24, 2.32, -1.48);
-  houseGroup.add(mapFrame, mapCanvas, mapIslandDot);
-
-  // Front veranda railing (opening toward Aldea Brisa)
+  // Front veranda railings & balusters
   for (const sideX of [-2.85, 2.85]) {
-    const railTop = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.12, 0.14), darkTimberMat);
-    railTop.position.set(sideX, 1.05, 4.2);
-    houseGroup.add(railTop);
+    addBoxPart(darkTimberGeos, 3.1, 0.12, 0.14, sideX, 1.05, 4.2);
     for (let i = -2; i <= 2; i += 1) {
-      const baluster = new THREE.Mesh(
-        new THREE.BoxGeometry(0.1, 0.9, 0.1),
-        darkTimberMat
-      );
-      baluster.position.set(sideX + i * 0.62, 0.56, 4.2);
-      houseGroup.add(baluster);
+      addBoxPart(darkTimberGeos, 0.1, 0.9, 0.1, sideX + i * 0.62, 0.56, 4.2);
     }
   }
+
+  // Roof eave
+  addBoxPart(tealAccentGeos, 9.6, 0.18, 2.2, 0, 3.94, -3.0, 0, 0.16);
+
+  // Recessed 4-pane green-shuttered back & right windows (batched into material buckets)
+  const windowBuckets = {
+    timber: darkTimberGeos,
+    shutter: tealAccentGeos,
+    glass: windowGlassGeos,
+    skyBackdrop: windowSkyGeos,
+    hillBackdrop: windowHillGeos,
+    sill: woodFloorGeos,
+    herbPot: herbPotGeos,
+    herbLeaf: herbLeafGeos,
+  };
+  addWindowParts(windowBuckets, 1.88, 1.12, new THREE.Vector3(1.5, 2.24, -3.65), 0, true);
+  addWindowParts(
+    windowBuckets,
+    1.52,
+    1.06,
+    new THREE.Vector3(4.34, 2.24, -1.25),
+    -Math.PI / 2,
+    false
+  );
+
+  // Framed Archipelago Wall Map hanging on left wall above the bed
+  addBoxPart(darkTimberGeos, 0.08, 1.05, 1.48, -4.31, 2.28, -1.55);
+  addBoxPart(parchmentGeos, 0.05, 0.88, 1.3, -4.27, 2.28, -1.55);
+  addBoxPart(herbLeafGeos, 0.03, 0.24, 0.34, -4.24, 2.32, -1.48);
 
   // Woven centerpiece rug
   const rug = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.04, 2.6), rugMat);
   rug.position.set(0.1, 0.16, 0.35);
   rug.receiveShadow = true;
   houseGroup.add(rug);
+  addBoxPart(parchmentGeos, 3.2, 0.045, 1.95, 0.1, 0.165, 0.35);
 
-  const rugBorder = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.045, 1.95), parchmentMat);
-  rugBorder.position.set(0.1, 0.165, 0.35);
-  houseGroup.add(rugBorder);
-
-  // 2. Composite Study Desk + Darío's Expedition Map + Signal Crystal Cradle
-  const deskGroup = new THREE.Group();
-  deskGroup.position.set(1.5, 0.14, -2.5);
-  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 1.15), darkTimberMat);
-  deskTop.position.set(0, 0.84, 0);
-  deskTop.castShadow = true;
-  deskTop.receiveShadow = true;
-  deskGroup.add(deskTop);
-
-  const deskLegGeo = new THREE.BoxGeometry(0.12, 0.84, 0.12);
+  // 2. Study Desk + Darío's Expedition Map + Signal Crystal Cradle + Stool (desk origin 1.5, 0.14, -2.5)
+  addBoxPart(darkTimberGeos, 2.5, 0.12, 1.15, 1.5, 0.98, -2.5);
   for (const [lx, lz] of [
     [-1.12, -0.45],
     [1.12, -0.45],
     [-1.12, 0.45],
     [1.12, 0.45],
   ]) {
-    const leg = new THREE.Mesh(deskLegGeo, darkTimberMat);
-    leg.position.set(lx, 0.42, lz);
-    leg.castShadow = true;
-    deskGroup.add(leg);
+    addBoxPart(darkTimberGeos, 0.12, 0.84, 0.12, 1.5 + lx, 0.56, -2.5 + lz);
   }
+  addBoxPart(parchmentGeos, 1.1, 0.02, 0.72, 1.25, 1.06, -2.46, 0.08);
 
-  // Unrolled archipelago map on desk
-  const mapSheet = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.02, 0.72), parchmentMat);
-  mapSheet.position.set(-0.25, 0.92, 0.04);
-  mapSheet.rotation.y = 0.08;
-  deskGroup.add(mapSheet);
-
-  // Brass cradle & resonant Root-Net signal crystal
-  const cradleBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.22, 0.12, 8),
-    brassMat
-  );
-  cradleBase.position.set(0.68, 0.96, -0.1);
-  deskGroup.add(cradleBase);
+  const cradleGeo = new THREE.CylinderGeometry(0.16, 0.22, 0.12, 8);
+  cradleGeo.translate(2.18, 1.1, -2.6);
+  brassGeos.push(cradleGeo);
 
   const signalShard = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.18, 0),
     signalCrystalMat
   );
-  signalShard.position.set(0.68, 1.32, -0.1);
+  signalShard.position.set(2.18, 1.46, -2.6);
   signalShard.scale.set(0.75, 1.35, 0.75);
-  deskGroup.add(signalShard);
+  houseGroup.add(signalShard);
 
-  // Desk stool tucked neatly in front of desk (world 1.35, -1.78)
-  const stoolSeat = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.28, 0.25, 0.09, 8),
-    woodFloorMat
-  );
-  stoolSeat.position.set(-0.15, 0.5, 0.72);
-  deskGroup.add(stoolSeat);
-  const stoolPedestal = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.075, 0.16, 0.48, 6),
-    darkTimberMat
-  );
-  stoolPedestal.position.set(-0.15, 0.24, 0.72);
-  deskGroup.add(stoolPedestal);
-  houseGroup.add(deskGroup);
+  const stoolSeatGeo = new THREE.CylinderGeometry(0.28, 0.25, 0.09, 8);
+  stoolSeatGeo.translate(1.35, 0.64, -1.78);
+  woodFloorGeos.push(stoolSeatGeo);
+  const stoolPedGeo = new THREE.CylinderGeometry(0.075, 0.16, 0.48, 6);
+  stoolPedGeo.translate(1.35, 0.38, -1.78);
+  darkTimberGeos.push(stoolPedGeo);
 
-  // 3. Composite Bunk Bed (left wall)
-  const bedGroup = new THREE.Group();
-  bedGroup.position.set(-3.1, 0.14, -1.6);
-  const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.34, 2.75), darkTimberMat);
-  bedFrame.position.set(0, 0.24, 0);
-  bedFrame.castShadow = true;
-  bedGroup.add(bedFrame);
+  // 3. Bunk Bed (origin -3.1, 0.14, -1.6)
+  addBoxPart(darkTimberGeos, 1.85, 0.34, 2.75, -3.1, 0.38, -1.6);
+  addBoxPart(darkTimberGeos, 1.9, 1.05, 0.14, -3.1, 0.76, -2.94);
+  addBoxPart(parchmentGeos, 1.66, 0.24, 2.52, -3.1, 0.64, -1.56);
+  addBoxPart(tealAccentGeos, 1.7, 0.26, 1.65, -3.1, 0.66, -1.12);
+  addBoxPart(plasterWallGeos, 1.05, 0.18, 0.48, -3.1, 0.82, -2.48);
 
-  const headboard = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.05, 0.14), darkTimberMat);
-  headboard.position.set(0, 0.62, -1.34);
-  headboard.castShadow = true;
-  bedGroup.add(headboard);
-
-  const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.24, 2.52), parchmentMat);
-  mattress.position.set(0, 0.5, 0.04);
-  bedGroup.add(mattress);
-
-  const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.26, 1.65), tealAccentMat);
-  blanket.position.set(0, 0.52, 0.48);
-  bedGroup.add(blanket);
-
-  const pillow = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.18, 0.48), plasterWallMat);
-  pillow.position.set(0, 0.68, -0.88);
-  bedGroup.add(pillow);
-  houseGroup.add(bedGroup);
-
-  // 4. Bookshelf & Artifact Display
-  const shelfGroup = new THREE.Group();
-  shelfGroup.position.set(-1.35, 0.14, -3.32);
-  const shelfBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.15, 0.54), darkTimberMat);
-  shelfBody.position.set(0, 1.075, 0);
-  shelfBody.castShadow = true;
-  shelfGroup.add(shelfBody);
+  // 4. Bookshelf & Instanced Artifact Books (origin -1.35, 0.14, -3.32)
+  addBoxPart(darkTimberGeos, 1.5, 2.15, 0.54, -1.35, 1.215, -3.32);
 
   const bookColors = ['#c25b3f', '#20a89b', '#d98e32', '#4c73b8'];
+  const bookMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.8,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const bookInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.24, 0.36, 0.34),
+    bookMat,
+    12
+  );
+  const tintColor = new THREE.Color();
+  let bookIdx = 0;
   for (let row = 0; row < 3; row += 1) {
     for (let col = 0; col < 4; col += 1) {
-      const book = new THREE.Mesh(
-        new THREE.BoxGeometry(0.24, 0.36, 0.34),
-        new THREE.MeshStandardMaterial({
-          color: bookColors[(row + col) % bookColors.length],
-          roughness: 0.8,
-          metalness: 0.04,
-          flatShading: true,
-        })
+      dummy.position.set(
+        -1.35 - 0.42 + col * 0.28,
+        0.14 + 0.45 + row * 0.6,
+        -3.32 + 0.08
       );
-      book.position.set(-0.42 + col * 0.28, 0.45 + row * 0.6, 0.08);
-      shelfGroup.add(book);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      bookInst.setMatrixAt(bookIdx, dummy.matrix);
+      tintColor.set(bookColors[(row + col) % bookColors.length]);
+      bookInst.setColorAt(bookIdx, tintColor);
+      bookIdx += 1;
     }
   }
-  houseGroup.add(shelfGroup);
+  bookInst.instanceMatrix.needsUpdate = true;
+  if (bookInst.instanceColor) {
+    bookInst.instanceColor.needsUpdate = true;
+  }
+  bookInst.computeBoundingSphere();
+  houseGroup.add(bookInst);
 
-  // 5. Explorer Supply Chest against the new Right Wall (center 3.82, 0.35; size 0.86 x 1.32)
-  const chestGroup = new THREE.Group();
-  chestGroup.position.set(3.82, 0.14, 0.35);
-  const chestBody = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.68, 1.3), darkTimberMat);
-  chestBody.position.set(0, 0.34, 0);
-  chestBody.castShadow = true;
-  chestBody.receiveShadow = true;
-  const chestLid = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.14, 1.34), woodFloorMat);
-  chestLid.position.set(0, 0.72, 0);
-  chestLid.castShadow = true;
-  const chestClasp = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.16), brassMat);
-  chestClasp.position.set(-0.43, 0.64, 0);
-  chestGroup.add(chestBody, chestLid, chestClasp);
-  houseGroup.add(chestGroup);
+  // 5. Explorer Supply Chest against the Right Wall (3.82, 0.14, 0.35)
+  addBoxPart(darkTimberGeos, 0.84, 0.68, 1.3, 3.82, 0.48, 0.35);
+  addBoxPart(woodFloorGeos, 0.88, 0.14, 1.34, 3.82, 0.86, 0.35);
+  addBoxPart(brassGeos, 0.08, 0.14, 0.16, 3.39, 0.78, 0.35);
 
-  // 6. Hanging Veranda Lantern (sways gently)
+  // 5b. E18 Artisanal Workshop Props (0 extra draw calls — merged into existing material buckets)
+  // Wall workshop shelf & folded travel pack mounted above supply chest (right wall x = 4.18)
+  addBoxPart(darkTimberGeos, 0.34, 0.08, 1.46, 4.15, 1.68, 0.35);
+  addBoxPart(brassGeos, 0.24, 0.16, 0.06, 4.18, 1.56, -0.18);
+  addBoxPart(brassGeos, 0.24, 0.16, 0.06, 4.18, 1.56, 0.88);
+  addBoxPart(tealAccentGeos, 0.24, 0.26, 0.42, 4.14, 1.85, 0.68);
+  const shelfPotGeo = new THREE.CylinderGeometry(0.09, 0.07, 0.16, 7);
+  shelfPotGeo.translate(4.14, 1.8, -0.05);
+  herbPotGeos.push(shelfPotGeo);
+  const shelfLeafGeo = new THREE.DodecahedronGeometry(0.11, 0);
+  shelfLeafGeo.translate(4.14, 1.94, -0.05);
+  herbLeafGeos.push(shelfLeafGeo);
+
+  // Rolled blueprint scroll, wooden journal & brass compass dial atop Darío's study desk
+  const scrollGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.66, 7);
+  scrollGeo.rotateZ(Math.PI / 2);
+  scrollGeo.rotateY(-0.22);
+  scrollGeo.translate(0.76, 1.1, -2.72);
+  parchmentGeos.push(scrollGeo);
+  addBoxPart(tealAccentGeos, 0.34, 0.06, 0.24, 1.94, 1.07, -2.22, -0.18);
+  const deskCompassGeo = new THREE.CylinderGeometry(0.1, 0.11, 0.04, 8);
+  deskCompassGeo.translate(1.74, 1.06, -2.68);
+  brassGeos.push(deskCompassGeo);
+
+  // Woven Aldea Brisa wall tapestry hanging between bookshelf and back window
+  addBoxPart(darkTimberGeos, 0.82, 0.06, 0.08, -0.16, 2.82, -3.58);
+  addBoxPart(tealAccentGeos, 0.68, 0.92, 0.04, -0.16, 2.34, -3.59);
+  addBoxPart(brassGeos, 0.56, 0.06, 0.05, -0.16, 2.02, -3.57);
+
+  // Exterior veranda flower boxes mounted outside front railings (z = 4.38)
+  for (const sideX of [-2.85, 2.85]) {
+    addBoxPart(darkTimberGeos, 1.56, 0.26, 0.3, sideX, 0.92, 4.39);
+    addBoxPart(herbPotGeos, 1.44, 0.12, 0.22, sideX, 1.02, 4.39);
+    for (const bx of [-0.46, 0, 0.46]) {
+      const bushGeo = new THREE.DodecahedronGeometry(0.17, 0);
+      bushGeo.scale(1.2, 0.78, 0.95);
+      bushGeo.translate(sideX + bx, 1.16, 4.39);
+      herbLeafGeos.push(bushGeo);
+    }
+  }
+
+  // 6. Safe-point resonance pad on veranda threshold
+  const safeRingGeo = new THREE.TorusGeometry(0.68, 0.045, 6, 16);
+  safeRingGeo.rotateX(Math.PI / 2);
+  safeRingGeo.translate(0, 0.18, 3.2);
+  brassGeos.push(safeRingGeo);
+
+  // Commit merged static meshes (1 draw call per shared material)
+  const addMerged = (
+    geos: THREE.BufferGeometry[],
+    mat: THREE.MeshStandardMaterial,
+    castShadow: boolean,
+    receiveShadow: boolean
+  ) => {
+    if (geos.length === 0) return;
+    const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
+    mesh.castShadow = castShadow;
+    mesh.receiveShadow = receiveShadow;
+    houseGroup.add(mesh);
+  };
+
+  addMerged(woodFloorGeos, woodFloorMat, true, true);
+  addMerged(darkTimberGeos, darkTimberMat, true, true);
+  addMerged(plasterWallGeos, plasterWallMat, true, true);
+  addMerged(tealAccentGeos, tealAccentMat, true, false);
+  addMerged(parchmentGeos, parchmentMat, false, true);
+  addMerged(brassGeos, brassMat, false, false);
+  addMerged(windowSkyGeos, windowSkyMat, false, false);
+  addMerged(windowHillGeos, windowHillMat, false, false);
+  addMerged(windowGlassGeos, windowGlassMat, false, false);
+  addMerged(herbPotGeos, herbPotMat, false, false);
+  addMerged(herbLeafGeos, herbLeafMat, false, false);
+
+  // 7. Hanging Veranda Lantern (sways gently)
   const lanternPivot = new THREE.Group();
   lanternPivot.position.set(0, 3.62, 3.5);
   const lanternChain = new THREE.Mesh(
@@ -612,12 +622,6 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   lanternPivot.add(lanternBulb);
   houseGroup.add(lanternPivot);
 
-  // 7. Safe-point resonance pad on veranda threshold
-  const safeRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.045, 6, 16), brassMat);
-  safeRing.rotation.x = Math.PI / 2;
-  safeRing.position.set(0, 0.18, 3.2);
-  houseGroup.add(safeRing);
-
   const resolvedHouse = assetManager.resolveSlot('diorama.cottage', () => houseGroup, {
     scopeId,
   });
@@ -633,8 +637,6 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     flatShading: true,
   });
   const pineInstances = new THREE.InstancedMesh(pineCanopyGeo, pineCanopyMat, treeCount);
-  const dummy = new THREE.Object3D();
-  const tintColor = new THREE.Color();
   const exteriorTreeCoords: readonly [number, number, number][] = [
     [-7.1, 0.2, 1.05],
     [-7.2, 3.1, 0.92],
@@ -646,7 +648,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   exteriorTreeCoords.forEach(([x, z, s], idx) => {
     dummy.position.set(x, 0.72 * s, z);
     dummy.scale.set(s, s, s);
-    dummy.rotation.y = idx * 1.1;
+    dummy.rotation.set(0, idx * 1.1, 0);
     dummy.updateMatrix();
     pineInstances.setMatrixAt(idx, dummy.matrix);
     tintColor.set(theme.foliageTints[idx % theme.foliageTints.length]);
@@ -674,7 +676,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
         return;
       }
       signalShard.rotation.y = elapsed * 1.15;
-      signalShard.position.y = 1.32 + Math.sin(elapsed * 2.2) * 0.06;
+      signalShard.position.y = 1.46 + Math.sin(elapsed * 2.2) * 0.06;
       lanternPivot.rotation.z = Math.sin(elapsed * 1.3) * 0.045;
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
@@ -690,7 +692,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
       // Interior poly count stays well under low-tier budget on every preset
     },
     getInstanceCount(): number {
-      return treeCount;
+      return treeCount + 12 + 7;
     },
     dispose(): void {
       // Geometry/material cleanup handled deterministically by WorldSceneManager + disposeScope

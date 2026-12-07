@@ -243,3 +243,57 @@ test('E16 resolveWorldResumePoint falls back cleanly for null or legacy slots wi
     spawnPointId: 'plaza_beacon',
   });
 });
+
+test('E17 storyFlags and trackedQuestId persist across local slots, sanitization, and v2 server payloads', () => {
+  const initialSlots = createSeedDemoSaveSlots();
+  const narrativeFlags = {
+    flag_inspected_dario_desk: true,
+    flag_talked_alma_casa: true,
+    flag_accepted_wind_survey: true,
+  } as const;
+
+  const updated = saveProfileToDemoSlot(
+    initialSlots,
+    3,
+    {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      name: 'Mito',
+      appearance: { ...CANONICAL_MITO_APPEARANCE },
+      isConfirmed: true,
+      updatedAt: '2026-12-07T09:00:00.000Z',
+    },
+    true,
+    '2026-12-07T09:05:00.000Z',
+    false,
+    {
+      zoneId: 'aldea_brisa_plaza',
+      safePointId: 'faro_red_raiz',
+      storyFlags: narrativeFlags,
+      trackedQuestId: 'quest_wind_survey',
+    }
+  );
+
+  const slot3 = updated[2];
+  assert.deepEqual(slot3.payload?.storyFlags, narrativeFlags);
+  assert.equal(slot3.payload?.trackedQuestId, 'quest_wind_survey');
+
+  const sanitized = sanitizeDemoSaveSlots([slot3]);
+  assert.deepEqual(sanitized[2].payload?.storyFlags, narrativeFlags);
+  assert.equal(sanitized[2].payload?.trackedQuestId, 'quest_wind_survey');
+
+  const serverPayload = toServerSavePayload(slot3);
+  assert.ok(serverPayload);
+  assert.deepEqual(serverPayload.storyFlags, narrativeFlags);
+
+  const restored = applyServerSaveToSlot({
+    id: '44444444-4444-4444-8444-444444444444',
+    ownerId: '22222222-2222-4222-8222-222222222222',
+    slotNumber: 3,
+    schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+    contentVersion: '0.17.0-e17',
+    revision: 2,
+    updatedAt: '2026-12-07T09:06:00.000Z',
+    payload: serverPayload,
+  });
+  assert.deepEqual(restored.payload?.storyFlags, narrativeFlags);
+});

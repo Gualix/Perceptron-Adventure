@@ -64,10 +64,7 @@ export function ProtagonistPortrait({
           {/* Back hair for longer styles */}
           {appearance.hairstyle === 'wavy-shoulder' ||
           appearance.hairstyle === 'side-part-bob' ? (
-            <polygon
-              points="26,38 30,22 70,22 74,38 72,64 28,64"
-              fill={hair.shadeHex}
-            />
+            <polygon points="26,38 30,22 70,22 74,38 72,64 28,64" fill={hair.shadeHex} />
           ) : null}
           {appearance.hairstyle === 'high-ponytail' ? (
             <polygon points="56,14 76,20 78,48 64,44 62,24" fill={hair.shadeHex} />

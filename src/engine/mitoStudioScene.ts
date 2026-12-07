@@ -40,10 +40,10 @@ function getPresetCameraFrame(
   angle: StudioAnglePreset,
   zoom: StudioZoomPreset
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
-  const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.68 : Math.PI;
-  const distance = zoom === 1 ? 3.55 : zoom === 1.25 ? 2.65 : 1.92;
-  const targetY = zoom === 1 ? 0.88 : zoom === 1.25 ? 1.1 : 1.36;
-  const cameraY = targetY + (zoom === 1 ? 0.24 : zoom === 1.25 ? 0.14 : 0.08);
+  const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.62 : Math.PI;
+  const distance = zoom === 1 ? 3.45 : zoom === 1.25 ? 2.45 : 1.48;
+  const targetY = zoom === 1 ? 0.88 : zoom === 1.25 ? 1.12 : 1.44;
+  const cameraY = targetY + (zoom === 1 ? 0.22 : zoom === 1.25 ? 0.12 : 0.04);
   return {
     position: new THREE.Vector3(
       Math.sin(yaw) * distance,
@@ -155,15 +155,15 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   controls.enablePan = false;
   controls.enableDamping = !isSoftwareWebGL;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 1.65;
+  controls.minDistance = 1.15;
   controls.maxDistance = 5.0;
   controls.minPolarAngle = 0.45;
   controls.maxPolarAngle = Math.PI * 0.56;
   controls.update();
 
-  // Soft matte studio 3-point lighting matching Aldea Brisa without specular glare
-  const keyLight = new THREE.DirectionalLight('#f4ecd8', 1.38);
-  keyLight.position.set(3.5, 5.2, 4.2);
+  // Soft matte studio 3-point + warm facial bounce lighting without specular glare
+  const keyLight = new THREE.DirectionalLight('#f4ecd8', 1.32);
+  keyLight.position.set(3.2, 4.8, 4.4);
   keyLight.castShadow = !isSoftwareWebGL;
   keyLight.shadow.mapSize.set(1024, 1024);
   keyLight.shadow.camera.left = -2;
@@ -173,10 +173,14 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   keyLight.shadow.bias = -0.0006;
   scene.add(keyLight);
 
-  const hemiLight = new THREE.HemisphereLight('#c5d2e0', '#5a7054', 0.72);
+  const hemiLight = new THREE.HemisphereLight('#cad6e4', '#5a7054', 0.76);
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight('#8da6bc', 0.3);
+  const softFillLight = new THREE.DirectionalLight('#f2dfcc', 0.28);
+  softFillLight.position.set(-2.6, 1.8, 3.2);
+  scene.add(softFillLight);
+
+  const rimLight = new THREE.DirectionalLight('#8da6bc', 0.34);
   rimLight.position.set(-3.4, 2.8, -3.2);
   scene.add(rimLight);
 
@@ -298,10 +302,37 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
 
   cancelNextFrame = managed.scheduleNextFrame(tick);
 
+  let refreshQueued = false;
+  const requestImmediateRefresh = () => {
+    if (disposed || refreshQueued) return;
+    refreshQueued = true;
+    window.requestAnimationFrame(() => {
+      refreshQueued = false;
+      if (disposed) return;
+      if (transitioningCamera && isSoftwareWebGL) {
+        camera.position.copy(targetCameraPos);
+        controls.target.copy(targetLookAt);
+        transitioningCamera = false;
+      }
+      const walkRatio = currentPose === 'idle' ? 0 : currentPose === 'walk' ? 0.65 : 1;
+      rig.animate(
+        elapsed,
+        currentReducedMotion,
+        walkRatio,
+        0.05,
+        currentPose === 'run',
+        0
+      );
+      controls.update();
+      renderer.render(scene, camera);
+    });
+  };
+
   return {
     updateAppearance(appearance: AvatarAppearance) {
       if (disposed) return;
       rig.updateAppearance(appearance);
+      requestImmediateRefresh();
     },
 
     setViewPreset(angle: StudioAnglePreset, zoom: StudioZoomPreset) {
@@ -310,14 +341,17 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
       targetCameraPos.copy(frame.position);
       targetLookAt.copy(frame.target);
       transitioningCamera = true;
+      requestImmediateRefresh();
     },
 
     setAnimationPose(pose: PreviewAnimationPose) {
       currentPose = pose;
+      requestImmediateRefresh();
     },
 
     setReducedMotion(reducedMotion: boolean) {
       currentReducedMotion = reducedMotion;
+      requestImmediateRefresh();
     },
 
     getTelemetry() {

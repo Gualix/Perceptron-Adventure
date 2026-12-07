@@ -1,5 +1,92 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { DioramaPalette } from '../core/settings';
+
+const _instDummy = new THREE.Object3D();
+
+/**
+ * Normalizes and merges an array of static BufferGeometries sharing a single material
+ * into one draw call, disposing all intermediate input geometries cleanly.
+ */
+export function mergeStaticGeometries(
+  parts: readonly THREE.BufferGeometry[]
+): THREE.BufferGeometry {
+  const normalized: THREE.BufferGeometry[] = [];
+  for (const part of parts) {
+    const g = part.index ? part.toNonIndexed() : part.clone();
+    if (!g.getAttribute('normal')) {
+      g.computeVertexNormals();
+    }
+    if (!g.getAttribute('uv')) {
+      const count = g.getAttribute('position').count;
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    // Strip extra attributes beyond position/normal/uv so mergeGeometries never fails
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') {
+        g.deleteAttribute(key);
+      }
+    }
+    normalized.push(g);
+    part.dispose();
+  }
+
+  const merged = mergeGeometries(normalized, false);
+  for (const g of normalized) {
+    g.dispose();
+  }
+  if (!merged) {
+    throw new Error('Failed to merge static procedural geometries');
+  }
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Merges static sibling THREE.Mesh children inside a Group that share the exact same
+ * Material instance into a single draw call (preserving local transforms, castShadow,
+ * and receiveShadow, while leaving animated objects in `skip` untouched).
+ */
+export function batchGroupMeshesByMaterial(
+  group: THREE.Group,
+  skip?: ReadonlySet<THREE.Object3D>
+): void {
+  const buckets = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const child of group.children) {
+    if (skip?.has(child)) continue;
+    if (child instanceof THREE.InstancedMesh) continue;
+    if (!(child as THREE.Mesh).isMesh) continue;
+    const mesh = child as THREE.Mesh;
+    if (Array.isArray(mesh.material) || !mesh.geometry) continue;
+    const list = buckets.get(mesh.material);
+    if (list) {
+      list.push(mesh);
+    } else {
+      buckets.set(mesh.material, [mesh]);
+    }
+  }
+
+  for (const [mat, meshes] of buckets.entries()) {
+    if (meshes.length < 2) continue;
+    const parts: THREE.BufferGeometry[] = [];
+    let castShadow = false;
+    let receiveShadow = false;
+    for (const mesh of meshes) {
+      mesh.updateMatrix();
+      const baked = mesh.geometry.clone();
+      baked.applyMatrix4(mesh.matrix);
+      parts.push(baked);
+      castShadow = castShadow || mesh.castShadow;
+      receiveShadow = receiveShadow || mesh.receiveShadow;
+      group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+    const mergedMesh = new THREE.Mesh(mergeStaticGeometries(parts), mat);
+    mergedMesh.castShadow = castShadow;
+    mergedMesh.receiveShadow = receiveShadow;
+    group.add(mergedMesh);
+  }
+}
 
 export interface DioramaPaletteTheme {
   readonly skyTop: string;
@@ -180,7 +267,8 @@ export interface TerracedIslandHandle {
   readonly group: THREE.Group;
   readonly waterMesh: THREE.Mesh;
   readonly rippleRing: THREE.Mesh;
-  readonly waterfallPuffs: readonly THREE.Mesh[];
+  readonly waterfallMistMesh: THREE.InstancedMesh;
+  updateWaterfallMist(elapsed: number): void;
   readonly strataMaterials: readonly THREE.MeshStandardMaterial[];
   readonly grassPrimaryMat: THREE.MeshStandardMaterial;
   readonly grassSecondaryMat: THREE.MeshStandardMaterial;
@@ -325,26 +413,35 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
     group.add(padMesh);
   });
 
-  // Stone stepping stairs climbing smoothly onto the Windmill terrace hill
+  // Stone stepping stairs climbing smoothly onto the Windmill terrace hill (instanced)
   const plazaStoneMat = new THREE.MeshStandardMaterial({
     color: '#b8b2a6',
     roughness: 0.82,
     metalness: 0.06,
     flatShading: true,
   });
+  const stairInst = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.75, 0.22, 0.68),
+    plazaStoneMat,
+    4
+  );
+  stairInst.receiveShadow = true;
+  stairInst.castShadow = true;
   for (let s = 0; s < 4; s += 1) {
     const t = s / 3;
-    const step = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.68), plazaStoneMat);
-    step.position.set(
+    _instDummy.position.set(
       THREE.MathUtils.lerp(-3.55, -5.05, t),
       THREE.MathUtils.lerp(0.68, 1.32, t),
       THREE.MathUtils.lerp(-2.65, -3.75, t)
     );
-    step.rotation.y = 0.68;
-    step.receiveShadow = true;
-    step.castShadow = true;
-    group.add(step);
+    _instDummy.rotation.set(0, 0.68, 0);
+    _instDummy.scale.set(1, 1, 1);
+    _instDummy.updateMatrix();
+    stairInst.setMatrixAt(s, _instDummy.matrix);
   }
+  stairInst.instanceMatrix.needsUpdate = true;
+  stairInst.computeBoundingSphere();
+  group.add(stairInst);
 
   // Circular village stone plaza apron around the central Root Network beacon
   const plazaApron = new THREE.Mesh(
@@ -388,7 +485,7 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
   rippleRing.position.set(pondX, 0.65, pondZ);
   group.add(rippleRing);
 
-  // Lily pads resting flush on the pond surface
+  // Lily pads resting flush on the pond surface (instanced)
   const lilyMat = new THREE.MeshStandardMaterial({
     color: '#3f8a4c',
     roughness: 0.72,
@@ -399,11 +496,21 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
     [pondX + 1.3, pondZ + 0.6, 0.36],
     [pondX + 0.4, pondZ - 1.4, 0.3],
   ];
-  for (const [lx, lz, lr] of lilyCoords) {
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(lr, lr, 0.05, 9), lilyMat);
-    pad.position.set(lx, 0.65, lz);
-    group.add(pad);
-  }
+  const lilyInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(1, 1, 0.05, 9),
+    lilyMat,
+    lilyCoords.length
+  );
+  lilyCoords.forEach(([lx, lz, lr], idx) => {
+    _instDummy.position.set(lx, 0.65, lz);
+    _instDummy.rotation.set(0, 0, 0);
+    _instDummy.scale.set(lr, 1, lr);
+    _instDummy.updateMatrix();
+    lilyInst.setMatrixAt(idx, _instDummy.matrix);
+  });
+  lilyInst.instanceMatrix.needsUpdate = true;
+  lilyInst.computeBoundingSphere();
+  group.add(lilyInst);
 
   // Procedural overflow stream & cascading waterfall pouring off the SE island cliff
   const streamChannel = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 5.2), waterMat);
@@ -435,20 +542,34 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
     opacity: 0.72,
     flatShading: true,
   });
-  const waterfallPuffs: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i += 1) {
-    const puff = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.32 + (i % 2) * 0.12, 0),
-      mistMat
-    );
-    const xOff = (i - 1.5) * 0.38;
-    const baseY = -1.4 - i * 1.55;
-    puff.position.set(xOff, baseY, 0.42);
-    puff.userData.baseX = xOff;
-    puff.userData.phase = i * 0.27;
-    waterfallGroup.add(puff);
-    waterfallPuffs.push(puff);
-  }
+  const waterfallMistSpecs = [0, 1, 2, 3].map((i) => ({
+    baseX: (i - 1.5) * 0.38,
+    baseScale: 0.32 + (i % 2) * 0.12,
+    phase: i * 0.27,
+  }));
+  const waterfallMistMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    mistMat,
+    waterfallMistSpecs.length
+  );
+  waterfallMistMesh.frustumCulled = false;
+  const updateWaterfallMist = (elapsed: number) => {
+    for (let i = 0; i < waterfallMistSpecs.length; i += 1) {
+      const spec = waterfallMistSpecs[i];
+      const phase = (((elapsed * 0.48 + spec.phase) % 1) + 1) % 1;
+      const y = -0.6 - phase * 6.2;
+      const x = spec.baseX + Math.sin(elapsed * 2.2 + i) * 0.1;
+      const mistScale = spec.baseScale * (0.35 + Math.sin(phase * Math.PI) * 0.85);
+      _instDummy.position.set(x, y, 0.42);
+      _instDummy.rotation.set(0, 0, 0);
+      _instDummy.scale.setScalar(mistScale);
+      _instDummy.updateMatrix();
+      waterfallMistMesh.setMatrixAt(i, _instDummy.matrix);
+    }
+    waterfallMistMesh.instanceMatrix.needsUpdate = true;
+  };
+  updateWaterfallMist(0);
+  waterfallGroup.add(waterfallMistMesh);
   group.add(waterfallGroup);
 
   // Floating satellite islet aligned cleanly East-West at z = -1.6 (top surface flush at Y = 0.28)
@@ -567,11 +688,16 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
   farIslet.add(farTop);
   group.add(farIslet);
 
+  // Batch static same-material island meshes (grass cushions, bridge ropes) while keeping animated refs intact
+  batchGroupMeshesByMaterial(group, new Set<THREE.Object3D>([waterMesh, rippleRing]));
+  batchGroupMeshesByMaterial(bridgeGroup);
+
   return {
     group,
     waterMesh,
     rippleRing,
-    waterfallPuffs,
+    waterfallMistMesh,
+    updateWaterfallMist,
     strataMaterials,
     grassPrimaryMat,
     grassSecondaryMat,
@@ -584,7 +710,8 @@ export function buildTerracedIsland(theme: DioramaPaletteTheme): TerracedIslandH
 
 export interface CottageBuildResult {
   readonly lod: THREE.LOD;
-  readonly smokePuffs: readonly THREE.Mesh[];
+  readonly smokeMesh: THREE.InstancedMesh;
+  updateSmoke(elapsed: number, seedOffset: number): void;
   readonly roofMat: THREE.MeshStandardMaterial;
 }
 
@@ -641,13 +768,25 @@ export function buildCompositeCottageLod(options: {
     flatShading: true,
   });
 
-  // --- LOD 0: High Detail (10+ composite parts, grounded at Y = 0) ---
+  // --- LOD 0: High Detail (composite parts merged per material + instanced smoke, grounded at Y = 0) ---
   const high = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.45, 2.7), plinthMat);
-  plinth.position.y = 0.225;
-  plinth.castShadow = true;
-  plinth.receiveShadow = true;
-  high.add(plinth);
+
+  // Merge plinth + door jambs + stone chimney into 1 masonry draw call
+  const plinthGeo = new THREE.BoxGeometry(3.2, 0.45, 2.7);
+  plinthGeo.translate(0, 0.225, 0);
+  const leftJambGeo = new THREE.BoxGeometry(0.12, 1.12, 0.18);
+  leftJambGeo.translate(-0.42, 1.0, 1.24);
+  const rightJambGeo = new THREE.BoxGeometry(0.12, 1.12, 0.18);
+  rightJambGeo.translate(0.42, 1.0, 1.24);
+  const chimneyGeo = new THREE.BoxGeometry(0.5, 1.35, 0.5);
+  chimneyGeo.translate(0.85, 3.05, -0.45);
+  const masonryMesh = new THREE.Mesh(
+    mergeStaticGeometries([plinthGeo, leftJambGeo, rightJambGeo, chimneyGeo]),
+    plinthMat
+  );
+  masonryMesh.castShadow = true;
+  masonryMesh.receiveShadow = true;
+  high.add(masonryMesh);
 
   const walls = new THREE.Mesh(new THREE.BoxGeometry(2.96, 1.85, 2.46), wallMat);
   walls.position.y = 1.375;
@@ -675,7 +814,7 @@ export function buildCompositeCottageLod(options: {
   roofMesh.receiveShadow = true;
   high.add(roofMesh);
 
-  // Recessed arched doorway with solid timber jambs
+  // Recessed arched doorway
   const doorArchShape = new THREE.Shape();
   doorArchShape.moveTo(-0.36, 0);
   doorArchShape.lineTo(-0.36, 0.78);
@@ -690,29 +829,26 @@ export function buildCompositeCottageLod(options: {
   doorMesh.position.set(0, 0.45, 1.21);
   high.add(doorMesh);
 
-  for (const jx of [-0.42, 0.42]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.12, 0.18), plinthMat);
-    jamb.position.set(jx, 1.0, 1.24);
-    high.add(jamb);
-  }
-
-  // Green shuttered windows (front & side)
+  // Merge both green shutter frames into 1 draw call, and both panes + porch lantern into 1 draw call
+  const shutterGeos: THREE.BufferGeometry[] = [];
+  const warmAccentGeos: THREE.BufferGeometry[] = [];
   for (const wx of [-0.95, 0.95]) {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.56, 0.1), shutterMat);
-    frame.position.set(wx, 1.5, 1.23);
-    high.add(frame);
+    const fGeo = new THREE.BoxGeometry(0.56, 0.56, 0.1);
+    fGeo.translate(wx, 1.5, 1.23);
+    shutterGeos.push(fGeo);
 
-    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.38, 0.12), windowGlowMat);
-    pane.position.set(wx, 1.5, 1.25);
-    high.add(pane);
+    const pGeo = new THREE.BoxGeometry(0.38, 0.38, 0.12);
+    pGeo.translate(wx, 1.5, 1.25);
+    warmAccentGeos.push(pGeo);
   }
+  const lanternGeo = new THREE.OctahedronGeometry(0.14, 0);
+  lanternGeo.translate(0.55, 1.52, 1.38);
+  warmAccentGeos.push(lanternGeo);
 
-  // Stone chimney + animated smoke puffs
-  const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.35, 0.5), plinthMat);
-  chimney.position.set(0.85, 3.05, -0.45);
-  chimney.castShadow = true;
-  high.add(chimney);
+  high.add(new THREE.Mesh(mergeStaticGeometries(shutterGeos), shutterMat));
+  high.add(new THREE.Mesh(mergeStaticGeometries(warmAccentGeos), windowGlowMat));
 
+  // Instanced chimney smoke puffs (1 draw call for all 3 puffs rising cleanly above rim)
   const smokeMat = new THREE.MeshStandardMaterial({
     color: '#f5f2ea',
     roughness: 0.95,
@@ -720,22 +856,29 @@ export function buildCompositeCottageLod(options: {
     opacity: 0.72,
     flatShading: true,
   });
-  const smokePuffs: THREE.Mesh[] = [];
-  for (let i = 0; i < 3; i += 1) {
-    const puff = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.24 + i * 0.06, 0),
-      smokeMat
-    );
-    puff.position.set(0.85, 3.9 + i * 0.45, -0.45);
-    puff.userData.phase = i * 2.1;
-    high.add(puff);
-    smokePuffs.push(puff);
-  }
-
-  // Warm porch lantern
-  const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), windowGlowMat);
-  lantern.position.set(0.55, 1.52, 1.38);
-  high.add(lantern);
+  const smokeMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    smokeMat,
+    3
+  );
+  smokeMesh.frustumCulled = false;
+  const updateSmoke = (elapsed: number, seedOffset: number) => {
+    for (let i = 0; i < 3; i += 1) {
+      const baseRadius = 0.24 + i * 0.06;
+      const phase = (((elapsed * 0.42 + i * 0.333 + seedOffset * 0.19) % 1) + 1) % 1;
+      const y = 3.78 + phase * 1.5;
+      const x = 0.85 + Math.sin(elapsed * 1.1 + i + seedOffset) * 0.08 + phase * 0.22;
+      const puffScale = baseRadius * (Math.sin(phase * Math.PI) * 1.05 + 0.18);
+      _instDummy.position.set(x, y, -0.45);
+      _instDummy.rotation.set(0, 0, 0);
+      _instDummy.scale.setScalar(puffScale);
+      _instDummy.updateMatrix();
+      smokeMesh.setMatrixAt(i, _instDummy.matrix);
+    }
+    smokeMesh.instanceMatrix.needsUpdate = true;
+  };
+  updateSmoke(0, 0);
+  high.add(smokeMesh);
 
   // --- LOD 1: Medium Detail ---
   const medium = new THREE.Group();
@@ -759,7 +902,7 @@ export function buildCompositeCottageLod(options: {
   lod.addLevel(low, options.lodLowDist);
   lod.scale.setScalar(scale);
 
-  return { lod, smokePuffs, roofMat };
+  return { lod, smokeMesh, updateSmoke, roofMat };
 }
 
 export interface WindmillBuildResult {
@@ -802,21 +945,23 @@ export function buildCompositeWindmillLod(
   });
 
   const high = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.85, 0.8, 8), trimMat);
-  base.position.y = 0.4;
-  base.castShadow = true;
-  base.receiveShadow = true;
-  high.add(base);
+  const baseGeo = new THREE.CylinderGeometry(1.55, 1.85, 0.8, 8);
+  baseGeo.translate(0, 0.4, 0);
+  const collarGeo = new THREE.CylinderGeometry(1.22, 1.18, 0.25, 8);
+  collarGeo.translate(0, 4.95, 0);
+  const trimTowerMesh = new THREE.Mesh(
+    mergeStaticGeometries([baseGeo, collarGeo]),
+    trimMat
+  );
+  trimTowerMesh.castShadow = true;
+  trimTowerMesh.receiveShadow = true;
+  high.add(trimTowerMesh);
 
   const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.48, 4.4, 8), stoneMat);
   tower.position.y = 2.95;
   tower.castShadow = true;
   tower.receiveShadow = true;
   high.add(tower);
-
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.22, 1.18, 0.25, 8), trimMat);
-  collar.position.y = 4.95;
-  high.add(collar);
 
   const cap = new THREE.Mesh(new THREE.ConeGeometry(1.28, 1.5, 8), capMat);
   cap.position.y = 5.82;
@@ -829,21 +974,25 @@ export function buildCompositeWindmillLod(
   hubMesh.rotation.x = Math.PI / 2;
   rotorHub.add(hubMesh);
 
+  // Merge all 4 spars into 1 mesh and all 4 sails into 1 mesh inside rotorHub
+  const sparGeos: THREE.BufferGeometry[] = [];
+  const sailGeos: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 4; i += 1) {
-    const blade = new THREE.Group();
-    blade.rotation.z = (i * Math.PI) / 2;
+    const rotZ = (i * Math.PI) / 2;
+    const sparGeo = new THREE.BoxGeometry(0.12, 2.75, 0.1);
+    sparGeo.translate(0, 1.42, 0);
+    sparGeo.rotateZ(rotZ);
+    sparGeos.push(sparGeo);
 
-    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.75, 0.1), trimMat);
-    spar.position.y = 1.42;
-    blade.add(spar);
-
-    const cloth = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.15, 0.05), sailMat);
-    cloth.position.set(0.32, 1.55, 0.04);
-    cloth.castShadow = true;
-    blade.add(cloth);
-
-    rotorHub.add(blade);
+    const clothGeo = new THREE.BoxGeometry(0.72, 2.15, 0.05);
+    clothGeo.translate(0.32, 1.55, 0.04);
+    clothGeo.rotateZ(rotZ);
+    sailGeos.push(clothGeo);
   }
+  rotorHub.add(new THREE.Mesh(mergeStaticGeometries(sparGeos), trimMat));
+  const sailsMesh = new THREE.Mesh(mergeStaticGeometries(sailGeos), sailMat);
+  sailsMesh.castShadow = true;
+  rotorHub.add(sailsMesh);
   // Keep rotorHub mounted on the LOD root so the iconic spinning sails remain visible in High & Medium LOD
   lod.add(rotorHub);
 
@@ -915,15 +1064,22 @@ export function buildProceduralRootBeacon(): THREE.Group {
     flatShading: true,
   });
 
-  // 1. Wide stepped octagonal plinth grounded at Y = 0
-  const plinthLower = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.06, 1.24, 0.34, 8),
-    stoneMat
-  );
-  plinthLower.position.y = 0.17;
-  plinthLower.castShadow = true;
-  plinthLower.receiveShadow = true;
-  group.add(plinthLower);
+  // 1. Wide stepped octagonal plinth + 4 diagonal stone buttress fins merged into 1 draw call
+  const plinthGeos: THREE.BufferGeometry[] = [];
+  const plinthLowerGeo = new THREE.CylinderGeometry(1.06, 1.24, 0.34, 8);
+  plinthLowerGeo.translate(0, 0.17, 0);
+  plinthGeos.push(plinthLowerGeo);
+  for (let i = 0; i < 4; i += 1) {
+    const angle = (i * Math.PI) / 2 + Math.PI / 4;
+    const finGeo = new THREE.BoxGeometry(0.18, 0.72, 0.38);
+    finGeo.rotateY(-angle);
+    finGeo.translate(Math.cos(angle) * 0.78, 0.42, Math.sin(angle) * 0.78);
+    plinthGeos.push(finGeo);
+  }
+  const plinthMesh = new THREE.Mesh(mergeStaticGeometries(plinthGeos), stoneMat);
+  plinthMesh.castShadow = true;
+  plinthMesh.receiveShadow = true;
+  group.add(plinthMesh);
 
   const plinthUpper = new THREE.Mesh(
     new THREE.CylinderGeometry(0.78, 0.96, 0.38, 8),
@@ -934,62 +1090,65 @@ export function buildProceduralRootBeacon(): THREE.Group {
   plinthUpper.receiveShadow = true;
   group.add(plinthUpper);
 
-  // 2. Four diagonal stone buttress fins around pedestal
-  for (let i = 0; i < 4; i += 1) {
-    const angle = (i * Math.PI) / 2 + Math.PI / 4;
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.72, 0.38), stoneMat);
-    fin.position.set(Math.cos(angle) * 0.78, 0.42, Math.sin(angle) * 0.78);
-    fin.rotation.y = -angle;
-    fin.castShadow = true;
-    group.add(fin);
-  }
+  // 2. Discreet matte antique-gold cradle & upper halo merged into 1 draw call
+  const lowerRingGeo = new THREE.TorusGeometry(0.7, 0.08, 6, 12);
+  lowerRingGeo.rotateX(Math.PI / 2);
+  lowerRingGeo.translate(0, 0.88, 0);
+  const upperHaloGeo = new THREE.TorusGeometry(0.46, 0.05, 6, 12);
+  upperHaloGeo.rotateX(Math.PI / 2);
+  upperHaloGeo.translate(0, 2.45, 0);
+  const brassMesh = new THREE.Mesh(
+    mergeStaticGeometries([lowerRingGeo, upperHaloGeo]),
+    brassMat
+  );
+  brassMesh.castShadow = true;
+  group.add(brassMesh);
 
-  // 3. Discreet matte antique-gold cradle & ring
-  const lowerRing = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.08, 6, 12), brassMat);
-  lowerRing.rotation.x = Math.PI / 2;
-  lowerRing.position.y = 0.88;
-  lowerRing.castShadow = true;
-  group.add(lowerRing);
-
-  const upperHalo = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.05, 6, 12), brassMat);
-  upperHalo.rotation.x = Math.PI / 2;
-  upperHalo.position.y = 2.45;
-  group.add(upperHalo);
-
-  // 4. Primary faceted levitating matte turquoise crystal spire
+  // 3. Primary faceted levitating matte turquoise crystal spire
   const spire = new THREE.Mesh(new THREE.OctahedronGeometry(0.54, 0), crystalMat);
   spire.scale.set(0.84, 1.65, 0.84);
   spire.position.y = 1.82;
   spire.castShadow = true;
   group.add(spire);
 
-  // 5. Three orbiting miniature crystal shards (strict matte, zero decorative PointLight)
+  // 4. Three orbiting miniature crystal shards (1 InstancedMesh draw call, strict matte)
+  const shardInst = new THREE.InstancedMesh(
+    new THREE.OctahedronGeometry(0.16, 0),
+    shardMat,
+    3
+  );
   for (let i = 0; i < 3; i += 1) {
     const angle = (i * Math.PI * 2) / 3;
-    const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), shardMat);
-    shard.scale.set(0.75, 1.45, 0.75);
-    shard.position.set(
+    _instDummy.position.set(
       Math.cos(angle) * 0.92,
       1.68 + (i % 2) * 0.24,
       Math.sin(angle) * 0.92
     );
-    shard.rotation.z = 0.18;
-    group.add(shard);
+    _instDummy.rotation.set(0, 0, 0.18);
+    _instDummy.scale.set(0.75, 1.45, 0.75);
+    _instDummy.updateMatrix();
+    shardInst.setMatrixAt(i, _instDummy.matrix);
   }
+  shardInst.instanceMatrix.needsUpdate = true;
+  shardInst.computeBoundingSphere();
+  group.add(shardInst);
 
   return group;
 }
 
 export interface HighAltitudeCloudsHandle {
   readonly group: THREE.Group;
+  readonly cloudMesh: THREE.InstancedMesh;
+  readonly cloudAltitudes: readonly number[];
+  readonly cloudRadii: readonly number[];
   update(dt: number, elapsed: number, reducedMotion: boolean): void;
   applyPalette(theme: DioramaPaletteTheme): void;
 }
 
 /**
  * Builds distant high-altitude Low Poly matte cloud clusters orbiting strictly in the
- * upper sky ring (altitude y in [21, 29], horizontal radius in [48, 72]) so they never
- * intersect terrain, windmills, cottages, or player camera paths.
+ * upper sky ring (altitude y in [21, 29], horizontal radius in [48, 72]) using a single
+ * GPU InstancedMesh (1 draw call total) so they never intersect terrain or bloat draw calls.
  */
 export function buildHighAltitudeClouds(
   theme: DioramaPaletteTheme,
@@ -1011,57 +1170,104 @@ export function buildHighAltitudeClouds(
     flatShading: true,
   });
 
-  const entries: {
-    readonly mesh: THREE.Group;
+  interface CloudLobeSpec {
+    readonly localX: number;
+    readonly localY: number;
+    readonly localZ: number;
+    readonly scaleX: number;
+    readonly scaleY: number;
+    readonly scaleZ: number;
+  }
+
+  interface CloudClusterSpec {
     readonly radius: number;
     readonly baseY: number;
     readonly speed: number;
     angle: number;
-  }[] = [];
+    readonly lobes: readonly CloudLobeSpec[];
+  }
+
+  const clusters: CloudClusterSpec[] = [];
+  const cloudAltitudes: number[] = [];
+  const cloudRadii: number[] = [];
+  let totalLobes = 0;
 
   const cloudCount = 7;
   for (let i = 0; i < cloudCount; i += 1) {
-    const cluster = new THREE.Group();
-    const lobes = 3 + (i % 2);
-    for (let j = 0; j < lobes; j += 1) {
-      const t = j / Math.max(1, lobes - 1) - 0.5;
-      const lobe = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(2.6 - Math.abs(t) * 1.1, 0),
-        cloudMat
-      );
-      lobe.scale.set(1.45, 0.58, 1.05);
-      lobe.position.set(t * 5.2, (1 - Math.abs(t) * 1.4) * 0.6, (j % 2 === 0 ? 0.5 : -0.5));
-      cluster.add(lobe);
+    const lobeCount = 3 + (i % 2);
+    const lobes: CloudLobeSpec[] = [];
+    for (let j = 0; j < lobeCount; j += 1) {
+      const t = j / Math.max(1, lobeCount - 1) - 0.5;
+      const r = 2.6 - Math.abs(t) * 1.1;
+      lobes.push({
+        localX: t * 5.2,
+        localY: (1 - Math.abs(t) * 1.4) * 0.6,
+        localZ: j % 2 === 0 ? 0.5 : -0.5,
+        scaleX: r * 1.45,
+        scaleY: r * 0.58,
+        scaleZ: r * 1.05,
+      });
+      totalLobes += 1;
     }
     const radius = 50 + rand() * 20;
     const baseY = 21.5 + rand() * 7.5;
     const angle = (i / cloudCount) * Math.PI * 2 + rand() * 0.4;
     const speed = 0.008 + rand() * 0.007;
-
-    cluster.position.set(Math.cos(angle) * radius, baseY, Math.sin(angle) * radius);
-    cluster.rotation.y = -angle;
-    group.add(cluster);
-    entries.push({ mesh: cluster, radius, baseY, speed, angle });
+    cloudAltitudes.push(baseY);
+    cloudRadii.push(radius);
+    clusters.push({ radius, baseY, speed, angle, lobes });
   }
+
+  const cloudMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    cloudMat,
+    totalLobes
+  );
+  cloudMesh.name = 'HighAltitudeCloudInstances';
+  cloudMesh.frustumCulled = false;
+
+  const syncMatrices = (elapsed: number) => {
+    let idx = 0;
+    for (let c = 0; c < clusters.length; c += 1) {
+      const cluster = clusters[c];
+      const cx = Math.cos(cluster.angle) * cluster.radius;
+      const cz = Math.sin(cluster.angle) * cluster.radius;
+      const cy = cluster.baseY + Math.sin(elapsed * 0.35 + c) * 0.3;
+      const rotY = -cluster.angle;
+      const cosR = Math.cos(rotY);
+      const sinR = Math.sin(rotY);
+
+      for (let j = 0; j < cluster.lobes.length; j += 1) {
+        const lobe = cluster.lobes[j];
+        const wx = cx + lobe.localX * cosR + lobe.localZ * sinR;
+        const wz = cz - lobe.localX * sinR + lobe.localZ * cosR;
+        _instDummy.position.set(wx, cy + lobe.localY, wz);
+        _instDummy.rotation.set(0, rotY, 0);
+        _instDummy.scale.set(lobe.scaleX, lobe.scaleY, lobe.scaleZ);
+        _instDummy.updateMatrix();
+        cloudMesh.setMatrixAt(idx, _instDummy.matrix);
+        idx += 1;
+      }
+    }
+    cloudMesh.instanceMatrix.needsUpdate = true;
+  };
+  syncMatrices(0);
+  group.add(cloudMesh);
 
   return {
     group,
+    cloudMesh,
+    cloudAltitudes,
+    cloudRadii,
     update(dt: number, elapsed: number, reducedMotion: boolean) {
       if (reducedMotion) return;
-      for (let i = 0; i < entries.length; i += 1) {
-        const entry = entries[i];
-        entry.angle += dt * entry.speed;
-        entry.mesh.position.set(
-          Math.cos(entry.angle) * entry.radius,
-          entry.baseY + Math.sin(elapsed * 0.35 + i) * 0.3,
-          Math.sin(entry.angle) * entry.radius
-        );
-        entry.mesh.rotation.y = -entry.angle;
+      for (let i = 0; i < clusters.length; i += 1) {
+        clusters[i].angle += dt * clusters[i].speed;
       }
+      syncMatrices(elapsed);
     },
     applyPalette(nextTheme: DioramaPaletteTheme) {
       cloudMat.color.set(nextTheme.skyBottom);
     },
   };
 }
-

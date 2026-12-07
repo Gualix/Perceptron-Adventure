@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { QUALITY_PRESETS, type RenderQualityPreset } from '../../core/engineBenchmark';
 import {
+  batchGroupMeshesByMaterial,
   buildHighAltitudeClouds,
   type DioramaPaletteTheme,
 } from '../dioramaProps';
@@ -165,7 +166,9 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     );
     bridgeGroup.add(rope);
   }
+  batchGroupMeshesByMaterial(bridgeGroup);
   terrainGroup.add(bridgeGroup);
+  batchGroupMeshesByMaterial(terrainGroup);
 
   const resolvedTerrain = assetManager.resolveSlot('diorama.island', () => terrainGroup, {
     scopeId,
@@ -238,8 +241,10 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     cluster.add(floater);
     floatingShards.push(floater);
 
+    batchGroupMeshesByMaterial(cluster, new Set([floater]));
     landmarkGroup.add(cluster);
   }
+  batchGroupMeshesByMaterial(landmarkGroup, new Set<THREE.Object3D>([relayRing]));
 
   const resolvedLandmarks = assetManager.resolveSlot(
     'diorama.beacon',
@@ -269,18 +274,18 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   const tint = new THREE.Color();
 
   const isClearOnSendero = (x: number, z: number): boolean => {
-    // Keep bridge corridor and approaches completely open
-    if (Math.abs(x) < 2.8 && z > -5.5 && z < 6.8) {
+    // Keep suspension bridge corridor, south landing, and north approach completely open
+    if (Math.abs(x) < 3.4 && z > -6.4 && z < 11.6) {
       return false;
     }
     // Keep return portal, relay archway, and crystal clusters clear
     const keepOut: readonly [number, number, number][] = [
-      [0, 13.4, 2.5],
-      [0, -10.8, 3.8],
-      [-4.8, -8.2, 1.9],
-      [4.9, -7.6, 1.9],
-      [-4.2, 7.6, 1.8],
-      [4.5, 8.8, 1.8],
+      [0, 13.4, 2.8],
+      [0, -10.8, 4.0],
+      [-4.8, -8.2, 2.0],
+      [4.9, -7.6, 2.0],
+      [-4.2, 7.6, 2.0],
+      [4.5, 8.8, 2.0],
     ];
     for (const [cx, cz, r] of keepOut) {
       if (Math.hypot(x - cx, z - cz) < r) {
@@ -290,14 +295,27 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     return true;
   };
 
+  // Safe outer-rim angle helper guaranteed to stay off the central bridge axis (|x| >= 3.6)
+  const pickSafeRimPoint = (
+    onNorth: boolean,
+    idx: number,
+    baseR: number
+  ): [number, number] => {
+    const centerZ = onNorth ? -10.8 : 10.0;
+    const side = idx % 2 === 0 ? -1 : 1;
+    const spread = ((idx % 5) - 2) * 0.24;
+    const x = side * Math.max(4.4, baseR * Math.cos(spread));
+    const z = centerZ + baseR * Math.sin(spread) * 0.65;
+    return [x, z];
+  };
+
   for (let i = 0; i < maxTrees; i += 1) {
     const onNorth = i % 2 === 0;
     const centerZ = onNorth ? -10.8 : 10.0;
-    let x = 0;
-    let z = centerZ;
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const angle = (i / maxTrees) * Math.PI * 2 + rand() * 0.7;
-      const r = onNorth ? 6.6 + rand() * 1.4 : 5.4 + rand() * 1.3;
+    let [x, z] = pickSafeRimPoint(onNorth, i, onNorth ? 7.2 : 5.8);
+    for (let attempt = 0; attempt < 28; attempt += 1) {
+      const angle = (i / maxTrees) * Math.PI * 2 + rand() * 1.1;
+      const r = onNorth ? 6.6 + rand() * 1.4 : 5.5 + rand() * 1.3;
       const cx = Math.cos(angle) * r;
       const cz = centerZ + Math.sin(angle) * r;
       if (isClearOnSendero(cx, cz)) {
@@ -318,6 +336,7 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     pines.setColorAt(i, tint);
   }
   pines.instanceMatrix.needsUpdate = true;
+  pines.computeBoundingSphere();
   if (pines.instanceColor) {
     pines.instanceColor.needsUpdate = true;
   }
@@ -325,11 +344,10 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   for (let i = 0; i < maxRocks; i += 1) {
     const onNorth = i % 2 === 0;
     const centerZ = onNorth ? -10.8 : 10.0;
-    let x = 0;
-    let z = centerZ;
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    let [x, z] = pickSafeRimPoint(onNorth, i + 1, onNorth ? 7.0 : 5.6);
+    for (let attempt = 0; attempt < 28; attempt += 1) {
       const angle = rand() * Math.PI * 2;
-      const r = onNorth ? 6.4 + rand() * 1.6 : 5.2 + rand() * 1.5;
+      const r = onNorth ? 6.4 + rand() * 1.6 : 5.3 + rand() * 1.5;
       const cx = Math.cos(angle) * r;
       const cz = centerZ + Math.sin(angle) * r;
       if (isClearOnSendero(cx, cz)) {
@@ -347,10 +365,123 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     boulders.setMatrixAt(i, dummy.matrix);
   }
   boulders.instanceMatrix.needsUpdate = true;
+  boulders.computeBoundingSphere();
 
   const skyClouds = buildHighAltitudeClouds(theme, 8821);
   assetManager.trackInScope(scopeId, skyClouds.group);
   root.add(skyClouds.group);
+
+  // 5. E18 Trailhead & Clearing Directional Signposts, Cliffside Lantern Posts & Instanced Cairns
+  const trailPropsGroup = new THREE.Group();
+  trailPropsGroup.name = 'SenderoE18WayfindingProps';
+  const signPlaqueMat = new THREE.MeshStandardMaterial({
+    color: '#e5dcc5',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const addTrailSign = (
+    sx: number,
+    sy: number,
+    sz: number,
+    arrows: readonly { readonly yaw: number; readonly h: number }[]
+  ) => {
+    const post = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.085, 0.11, 2.1, 6),
+      timberMat
+    );
+    post.position.set(sx, sy + 1.05, sz);
+    post.castShadow = true;
+    trailPropsGroup.add(post);
+
+    const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), amberCrystalMat);
+    finial.position.set(sx, sy + 2.2, sz);
+    trailPropsGroup.add(finial);
+
+    for (const arrow of arrows) {
+      const dx = Math.sin(arrow.yaw);
+      const dz = Math.cos(arrow.yaw);
+      const board = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.22, 0.72),
+        signPlaqueMat
+      );
+      board.position.set(sx + dx * 0.34, sy + arrow.h, sz + dz * 0.34);
+      board.rotation.y = arrow.yaw;
+      board.castShadow = true;
+      trailPropsGroup.add(board);
+
+      const tipGeo = new THREE.ConeGeometry(0.13, 0.24, 4);
+      tipGeo.rotateX(Math.PI / 2);
+      const tip = new THREE.Mesh(tipGeo, signPlaqueMat);
+      tip.position.set(sx + dx * 0.76, sy + arrow.h, sz + dz * 0.76);
+      tip.rotation.y = arrow.yaw;
+      trailPropsGroup.add(tip);
+    }
+  };
+
+  // Trailhead signpost (2.4, 0.64, 12.1) & North Clearing signpost (-3.4, 1.84, -6.4)
+  addTrailSign(2.4, 0.64, 12.1, [
+    { yaw: Math.PI, h: 1.82 }, // North -> Suspension Bridge & Relay Arch
+    { yaw: 0, h: 1.46 }, // South -> Return to Aldea Brisa
+  ]);
+  addTrailSign(-3.4, 1.84, -6.4, [
+    { yaw: Math.PI + 0.35, h: 1.82 }, // North -> Resonance Relay Arch
+    { yaw: 0.25, h: 1.46 }, // South -> Suspension Bridge
+  ]);
+
+  // 4 Cliffside timber lantern posts flanking the plateaus (strictly |x| >= 3.4)
+  const cliffLanterns: readonly [number, number, number][] = [
+    [-3.4, 0.64, 11.4],
+    [3.4, 0.64, 11.4],
+    [-3.5, 1.84, -6.2],
+    [3.5, 1.84, -6.2],
+  ];
+  for (const [lx, ly, lz] of cliffLanterns) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 6), timberMat);
+    post.position.set(lx, ly + 1.1, lz);
+    post.castShadow = true;
+    trailPropsGroup.add(post);
+
+    const cap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.1, 0.26, 6),
+      amberCrystalMat
+    );
+    cap.position.set(lx, ly + 2.28, lz);
+    trailPropsGroup.add(cap);
+  }
+  batchGroupMeshesByMaterial(trailPropsGroup);
+
+  // 6 Instanced stacked stone trail cairns strictly outside |x| < 3.0 corridor
+  const cairnCoords: readonly [number, number, number][] = [
+    [-3.6, 0.64, 10.6],
+    [3.6, 0.64, 10.2],
+    [-3.8, 0.64, 5.6],
+    [3.8, 0.64, 5.4],
+    [-4.2, 1.84, -5.6],
+    [4.2, 1.84, -5.6],
+  ];
+  const cairnInst = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.24, 0.42, 0.72, 6),
+    relayStoneMat,
+    cairnCoords.length
+  );
+  cairnInst.name = 'SenderoTrailCairnInstances';
+  cairnInst.castShadow = true;
+  cairnInst.receiveShadow = true;
+  cairnCoords.forEach(([cx, cy, cz], idx) => {
+    dummy.position.set(cx, cy + 0.36, cz);
+    dummy.rotation.set(0, idx * 0.9, 0);
+    dummy.scale.set(1, 0.9 + (idx % 2) * 0.2, 1);
+    dummy.updateMatrix();
+    cairnInst.setMatrixAt(idx, dummy.matrix);
+  });
+  cairnInst.instanceMatrix.needsUpdate = true;
+  cairnInst.computeBoundingSphere();
+  trailPropsGroup.add(cairnInst);
+
+  assetManager.trackInScope(scopeId, trailPropsGroup);
+  root.add(trailPropsGroup);
 
   const applyCounts = (q: RenderQualityPreset) => {
     const ratio = q === 'low' ? 0.55 : q === 'medium' ? 0.8 : 1.0;
@@ -407,7 +538,7 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
       void QUALITY_PRESETS[nextQuality];
     },
     getInstanceCount(): number {
-      return pines.count + boulders.count;
+      return pines.count + boulders.count + cairnInst.count;
     },
     dispose(): void {
       // Scoped resources disposed cleanly by WorldSceneManager

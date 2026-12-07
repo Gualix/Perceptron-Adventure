@@ -15,6 +15,8 @@ import {
 } from './core/navigation';
 import { createDefaultSettings, type AppSettings } from './core/settings';
 import type { ProtagonistProfile } from './core/avatar';
+import type { StoryFlagMap } from './core/narrativeEngine';
+import { NarrativeProvider, useNarrative } from './components/world/NarrativeContext';
 import {
   extractProfileFromSaveSlot,
   resolveWorldResumePoint,
@@ -67,6 +69,20 @@ function resolveInitialLocale(): LocaleCode {
 }
 
 export default function App() {
+  return (
+    <NarrativeProvider>
+      <AppContent />
+    </NarrativeProvider>
+  );
+}
+
+function AppContent() {
+  const {
+    storyFlags,
+    trackedQuestId,
+    hydrate: hydrateNarrative,
+    reset: resetNarrative,
+  } = useNarrative();
   const [locale, setLocale] = useState<LocaleCode>(() => resolveInitialLocale());
   const [settings, setSettings] = useState<AppSettings>(() => loadStoredSettings());
   const [profile, setProfile] = useState<ProtagonistProfile>(() =>
@@ -143,29 +159,41 @@ export default function App() {
     [locale, settings.telemetryConsent]
   );
 
-  const handleLoadDemoSlot = useCallback((slot: DemoSaveSlot) => {
-    const extracted = extractProfileFromSaveSlot(slot);
-    if (!extracted || !slot.payload) {
-      return;
-    }
-    const resume = resolveWorldResumePoint(slot);
-    setProfile(extracted);
-    saveStoredProtagonistProfile(extracted);
-    setIntroCompleted(slot.payload.introCompleted);
-    saveIntroCompleted(slot.payload.introCompleted);
-    setActiveSlotNumber(slot.slotNumber);
-    setActiveWorldTarget({
-      zoneId: resume.zoneId,
-      spawnPointId: resume.safePointId,
-    });
-  }, []);
+  const handleLoadDemoSlot = useCallback(
+    (slot: DemoSaveSlot) => {
+      const extracted = extractProfileFromSaveSlot(slot);
+      if (!extracted || !slot.payload) {
+        return;
+      }
+      const resume = resolveWorldResumePoint(slot);
+      setProfile(extracted);
+      saveStoredProtagonistProfile(extracted);
+      setIntroCompleted(slot.payload.introCompleted);
+      saveIntroCompleted(slot.payload.introCompleted);
+      setActiveSlotNumber(slot.slotNumber);
+      hydrateNarrative(
+        slot.payload.storyFlags ?? {},
+        slot.payload.trackedQuestId ?? null
+      );
+      setActiveWorldTarget({
+        zoneId: resume.zoneId,
+        spawnPointId: resume.safePointId,
+      });
+    },
+    [hydrateNarrative]
+  );
 
   const handleSaveSafePoint = useCallback(
     async (
       zoneId: WorldZoneId,
-      safePointId: string
+      safePointId: string,
+      nextStoryFlags?: StoryFlagMap,
+      nextTrackedQuestId?: string | null
     ): Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }> => {
       const targetSlot: SaveSlotNumber = activeSlotNumber ?? 1;
+      const flagsToSave = nextStoryFlags ?? storyFlags;
+      const trackedToSave =
+        nextTrackedQuestId !== undefined ? nextTrackedQuestId : trackedQuestId;
       const loaded = await demoSaveRepository.loadAll();
       const updatedSlots = saveProfileToDemoSlot(
         loaded.slots,
@@ -174,7 +202,12 @@ export default function App() {
         introCompleted,
         new Date().toISOString(),
         false,
-        { zoneId, safePointId }
+        {
+          zoneId,
+          safePointId,
+          storyFlags: flagsToSave,
+          trackedQuestId: trackedToSave,
+        }
       );
       await demoSaveRepository.saveAll(updatedSlots);
       const savedSlot = updatedSlots.find((s) => s.slotNumber === targetSlot);
@@ -185,7 +218,7 @@ export default function App() {
         revision: savedSlot?.revision ?? 1,
       };
     },
-    [activeSlotNumber, introCompleted, profile]
+    [activeSlotNumber, introCompleted, profile, storyFlags, trackedQuestId]
   );
 
   const handleNavigate = useCallback((target: ScreenId) => {
@@ -278,6 +311,8 @@ export default function App() {
           onOpenCreator={() => handleNavigate('character-creator')}
           onOpenDemoSaves={() => handleNavigate('continue')}
           onEnterWorld={() => {
+            setActiveSlotNumber(null);
+            resetNarrative();
             setActiveWorldTarget({
               zoneId: 'aldea_brisa_casa',
               spawnPointId: 'mito_desk',

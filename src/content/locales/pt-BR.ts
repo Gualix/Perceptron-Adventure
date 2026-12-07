@@ -792,6 +792,10 @@ export const ptBrCatalog = {
         label: 'Mirante da ilhota leste',
         action: 'Observar horizonte',
       },
+      windmillTerrace: {
+        label: 'Terraço do moinho da Vila Brisa',
+        action: 'Inspecionar moinho',
+      },
     },
     inspect: {
       darioDesk: {
@@ -810,6 +814,177 @@ export const ptBrCatalog = {
         title: 'Marco de ventos da ilhota leste',
         body: 'Ao atravessar a ponte de madeira, este mirante revela as ilhas flutuantes do Arquipélago Sintético. As correntes trazem um eco constante vindo das Colinas do Vento.',
       },
+      windmillTerrace: {
+        title: 'Moinho das Colinas do Vento',
+        body: 'Ergue-se no terraço norte da Vila Brisa para aproveitar as correntes ascendentes que abastecem a oficina e a praça. Suas pás giram com ritmo sereno sobre os caminhos sinalizados do parque.',
+      },
+    },
+  },
+  narrative: {
+    ui: {
+      npcBadge: 'Diálogo',
+      dialogueContinue: 'Continuar',
+      dialogueClose: 'Encerrar',
+      dialogueHint: '1–3 escolher · Enter continuar · Esc fechar',
+      journalButton: 'Diário (J)',
+      journalTitle: 'Diário de missões',
+      journalActiveTab: 'Ativas',
+      journalCompletedTab: 'Concluídas',
+      journalEmptyActive: 'Não há missões ativas no momento.',
+      journalEmptyCompleted: 'Você ainda não concluiu nenhuma missão.',
+      journalObjectivesHeading: 'Objetivos',
+      journalRewardHeading: 'Registro narrativo',
+      journalTrackCta: 'Fixar no HUD',
+      journalTrackedLabel: 'Fixada',
+      journalMainBadge: 'Principal',
+      journalSideBadge: 'Secundária',
+      journalStatusActive: 'Em andamento',
+      journalStatusCompleted: 'Concluída',
+      trackerHeading: 'Objetivo atual',
+      trackerEmpty: 'Vila Brisa tranquila · Explore livremente',
+      questStartedToast: 'Nova missão: {{title}}',
+      questCompletedToast: 'Missão concluída: {{title}}',
+      objectiveCompletedToast: 'Objetivo concluído: {{label}}',
+      indicatorQuestObjective: 'Objetivo ativo',
+      indicatorQuestAvailable: 'Missão disponível',
+      indicatorDialogue: 'Pronto para conversar',
+      portraitLoading: 'Preparando modelo 3D…',
+      portraitAria: 'Modelo 3D procedural de {{name}}',
+    },
+    npcs: {
+      alma: {
+        name: 'Alma',
+        role: 'Mãe de Mito · Artesã da Vila Brisa',
+        triggerLabel: 'Alma',
+        triggerAction: 'Conversar com Alma',
+      },
+      elara: {
+        name: 'Elara',
+        role: 'Arquivista da Rede Raiz',
+        triggerLabel: 'Elara',
+        triggerAction: 'Conversar com Elara',
+      },
+    },
+    dialogues: {
+      almaBeforeDesk: {
+        greet:
+          'Bom dia, {{playerName}}. O vento mudou antes do amanhecer e o farol da praça mal pulsa. Você já examinou o caderno que Darío deixou na mesa?',
+        choiceDesk: 'O que Darío anotou antes de partir?',
+        choiceDario: 'Você acha que a queda do sinal tem relação com ele?',
+        deskHint:
+          'Vá até a mesa no fundo e confira o mapa dele. Assim que tiver a coordenada, fale comigo antes de sair para a praça.',
+        darioMemory:
+          'Seu pai conhecia cada repetidor das Colinas do Vento melhor do que ninguém. Se deixou um ponto marcado no caderno, não foi por acaso.',
+      },
+      almaAfterDesk: {
+        notice:
+          'Como eu suspeitava, {{playerName}}: a coordenada aponta para a Trilha dos Cristais. Não suba antes de falar com Elara junto ao farol da praça.',
+        choiceReady: 'Vou sair para a praça e procurar Elara agora mesmo.',
+        choiceSignal: 'Por que é tão urgente verificar esse repetidor?',
+        explainNetwork:
+          'Sem o pulso estável da Rede Raiz, os moinhos e pontes da Vila Brisa perdem referência. Elara passou a manhã medindo o farol e saberá qual rastro seguir.',
+        sendToElara:
+          'Atravesse a porta para a praça e converse com Elara. Mantenha o passo firme na trilha.',
+      },
+      almaFollowup: {
+        encourage:
+          'Elara espera perto do farol da praça. Quando chegar à Trilha dos Cristais, observe bem o arco de basalto.',
+        afterRelay:
+          'Esse rastro atmosférico no arco repetidor prova que algo despertou além da vila. Logo o vento trará respostas.',
+      },
+      elaraIntro: {
+        beaconReading:
+          'Que bom ver você, {{playerName}}. O farol da Rede Raiz perdeu quase toda a ressonância ao amanhecer, mas um eco nítido continua descendo da Trilha dos Cristais.',
+        trailBrief:
+          'Preciso que você suba até o arco repetidor da trilha e verifique a inscrição. Antes de ir, poderia me ajudar com duas medições rápidas de vento no farol e na ilhota leste?',
+        choiceAcceptSurvey: 'Sim, vou coletar as duas leituras e avisar você.',
+        choiceFocusTrail: 'Vou primeiro à Trilha dos Cristais; falamos depois.',
+        surveyAccepted:
+          'Obrigada. Inspecione o farol central e atravesse a ponte de madeira até o marco de ventos da ilhota leste; depois volte para me contar.',
+        trailFarewell:
+          'Combinado. A passagem para a Trilha dos Cristais fica ao nordeste da praça. Se tiver tempo depois, meu levantamento dos ventos continua aberto.',
+      },
+      elaraSurveyTurnIn: {
+        receiveReadings:
+          'Leituras registradas: o pulso do farol e o eco da ilhota coincidem na mesma frequência atmosférica vinda das Colinas do Vento.',
+        confirmNimbo:
+          'Ótimo trabalho de campo. Com esses dados arquivados na Rede Raiz, poderemos rastrear o que desperta além da trilha.',
+      },
+      elaraFollowup: {
+        offerSurveyAgain:
+          'As correntes sobre a praça continuam firmes. Quer me ajudar com as duas leituras de vento no farol e na ilhota leste?',
+        choiceLater: 'Talvez mais tarde, obrigado.',
+        statusCheck:
+          'O arquivo da Vila Brisa está atualizado. A passagem norte para a Trilha dos Cristais e a ponte da ilhota leste seguem livres.',
+      },
+    },
+    quests: {
+      aldeaSignal: {
+        title: 'O pulso da Vila Brisa',
+        summary:
+          'O sinal da Rede Raiz enfraquece na Vila Brisa. Examine o mapa de Darío, fale com Alma e Elara e siga o eco até o arco repetidor da Trilha dos Cristais.',
+        reward: 'Coordenadas de ressonância registradas no diário da Vila Brisa',
+        objectives: {
+          inspectDesk: {
+            label: 'Examinar o caderno de Darío na mesa',
+            hint: 'Aproxime-se da mesa na Casa de Mito e pressione E.',
+          },
+          talkAlma: {
+            label: 'Conversar com Alma sobre as coordenadas',
+            hint: 'Fale com Alma dentro da Casa de Mito.',
+          },
+          talkElara: {
+            label: 'Consultar Elara na Praça Vila Brisa',
+            hint: 'Saia para a praça e encontre Elara perto do farol central.',
+          },
+          inspectRelay: {
+            label: 'Inspecionar o arco repetidor da Trilha dos Cristais',
+            hint: 'Siga pela passagem norte da praça e cruze a ponte pênsil.',
+          },
+        },
+      },
+      windSurvey: {
+        title: 'Leituras do vento leste',
+        summary:
+          'Elara precisa comparar o pulso enfraquecido do farol central com a brisa constante que alcança o mirante da ilhota leste.',
+        reward: 'Registro de campo da Rede Raiz assinado por Elara',
+        objectives: {
+          inspectBeacon: {
+            label: 'Inspecionar o farol central da praça',
+            hint: 'Aproxime-se da base do farol antigo na Praça Vila Brisa.',
+          },
+          inspectIslet: {
+            label: 'Observar o marco de ventos da ilhota leste',
+            hint: 'Atravesse a ponte de madeira a leste da praça.',
+          },
+          reportElara: {
+            label: 'Entregar ambas as leituras para Elara',
+            hint: 'Volte até Elara na Praça Vila Brisa.',
+          },
+        },
+      },
+    },
+  },
+  minimap: {
+    ariaLabel: 'Bússola e minimapa da zona',
+    mapAria: 'Minimapa tático da zona atual',
+    toggleKey: 'M',
+    collapseAria: 'Recolher minimapa',
+    expandAria: 'Expandir minimapa',
+    distanceMeters: '{{meters}} m',
+    viaPortal: 'Via {{portal}}',
+    legendPortal: 'Saída',
+    legendNpc: 'NPC',
+    legendInspect: 'Ponto',
+    cardinals: {
+      N: 'N',
+      NE: 'NE',
+      E: 'L',
+      SE: 'SE',
+      S: 'S',
+      SW: 'SO',
+      W: 'O',
+      NW: 'NO',
     },
   },
 } as const satisfies TranslationCatalog;

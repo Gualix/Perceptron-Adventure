@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { CANONICAL_MITO_APPEARANCE } from '../content/avatarCatalog';
+import { CANONICAL_MITO_APPEARANCE, SKIN_TONE_OPTIONS } from '../content/avatarCatalog';
+import {
+  ALDEA_BRISA_NARRATIVE_CATALOG,
+  getNpcsForZone,
+} from '../content/narrativeCatalog';
 import { ALPHA_ZONE_IDS, type WorldZoneId } from '../core/worldManifest';
 import { ProceduralAssetManager } from './assetManager';
-import { DIORAMA_PALETTE_THEMES } from './dioramaProps';
+import { buildHighAltitudeClouds, DIORAMA_PALETTE_THEMES } from './dioramaProps';
 import { createMitoRig } from './mitoRigBuilder';
+import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
 import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
 import { buildAldeaBrisaPlazaZone } from './zones/aldeaBrisaPlazaZone';
@@ -287,5 +292,290 @@ test('E16 strict Minimal Soft Neumorphism audit: zero glow, zero clearcoat, matt
     mito.animate(1.2, false, 0.8, 0.016, false, 0.4);
     assertStrictMatteTree(mito.root, `mitoRig/${sample.hairstyle}/${sample.outfit}`);
   }
+  mito.dispose();
+});
+
+function countActiveMeshDrawCalls(root: THREE.Object3D): number {
+  let count = 0;
+  const walk = (node: THREE.Object3D) => {
+    if (!node.visible) return;
+    if (node instanceof THREE.LOD) {
+      // Only LOD 0 (highest detail level) + non-level children (like rotorHub) render simultaneously
+      const levelObjects = new Set(node.levels.map((lvl) => lvl.object));
+      const activeLevel = node.levels[0]?.object;
+      for (const child of node.children) {
+        if (!levelObjects.has(child) || child === activeLevel) {
+          walk(child);
+        }
+      }
+      return;
+    }
+    if ((node as THREE.Mesh).isMesh) {
+      count += 1;
+    }
+    for (const child of node.children) {
+      walk(child);
+    }
+  };
+  walk(root);
+  return count;
+}
+
+test('E16 draw-call budget (<150), single-InstancedMesh high-altitude clouds, and clear Sendero bridge approach', () => {
+  // 1. High-altitude sky clouds must render as 1 InstancedMesh strictly above y>=20 & radius>=45
+  const clouds = buildHighAltitudeClouds(DIORAMA_PALETTE_THEMES.adventure, 4041);
+  assert.ok(clouds.cloudMesh instanceof THREE.InstancedMesh);
+  assert.equal(countActiveMeshDrawCalls(clouds.group), 1);
+  for (const alt of clouds.cloudAltitudes) {
+    assert.ok(alt >= 20, `Cloud altitude ${alt} must stay well above terrain`);
+  }
+  for (const rad of clouds.cloudRadii) {
+    assert.ok(rad >= 45, `Cloud orbit radius ${rad} must stay outside terrain`);
+  }
+  clouds.update(0.1, 2.0, false);
+  disposeObject3DTree(clouds.group);
+
+  // 2. Every Alpha zone + canonical Mito rig must stay cleanly below the 150 draw-call budget
+  const assetManager = new ProceduralAssetManager();
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  const mitoDraws = countActiveMeshDrawCalls(mito.root);
+
+  for (const zoneId of ALPHA_ZONE_IDS) {
+    const scopeId = `budget-audit:${zoneId}`;
+    const zone = buildZone(zoneId, assetManager, scopeId);
+    const zoneNpcs = getNpcsForZone(zoneId);
+    let npcDraws = 0;
+    for (const npcDef of zoneNpcs) {
+      const rig = createProceduralNpcRig(npcDef);
+      rig.setIndicatorState('quest_objective');
+      rig.animate(1.2, false, npcDef.position[0] + 1.0, npcDef.position[1] + 1.0, 0.016);
+      assertStrictMatteTree(rig.root, `npcRig/${npcDef.id}`);
+      npcDraws += countActiveMeshDrawCalls(rig.root);
+      zone.root.add(rig.root);
+      assetManager.trackInScope(scopeId, rig.root);
+    }
+
+    const zoneDraws = countActiveMeshDrawCalls(zone.root);
+    const totalDraws = zoneDraws + mitoDraws;
+    assert.ok(
+      totalDraws < 150,
+      `Zone ${zoneId} (${zoneDraws} incl. ${npcDraws} NPC) + Mito (${mitoDraws}) = ${totalDraws} draw calls must stay under 150`
+    );
+
+    // 3. Verify Sendero bridge approach corridor has zero pine/boulder instances blocking the path
+    if (zoneId === 'sendero_cristales') {
+      const mat = new THREE.Matrix4();
+      const pos = new THREE.Vector3();
+      zone.root.traverse((obj) => {
+        if (
+          obj instanceof THREE.InstancedMesh &&
+          obj.name !== 'HighAltitudeCloudInstances'
+        ) {
+          for (let i = 0; i < obj.count; i += 1) {
+            obj.getMatrixAt(i, mat);
+            pos.setFromMatrixPosition(mat);
+            const blocksBridgeCorridor =
+              Math.abs(pos.x) < 3.0 && pos.z > -6.0 && pos.z < 11.2;
+            assert.equal(
+              blocksBridgeCorridor,
+              false,
+              `Sendero prop instance #${i} at (${pos.x.toFixed(2)}, ${pos.z.toFixed(2)}) must not block bridge approach`
+            );
+          }
+        }
+      });
+    }
+
+    zone.dispose();
+    disposeObject3DTree(zone.root);
+    assetManager.disposeScope(scopeId);
+  }
+
+  // Verify NPC indicator states toggle cleanly for every catalog NPC
+  assert.equal(ALDEA_BRISA_NARRATIVE_CATALOG.npcs.length, 2);
+  for (const npcDef of ALDEA_BRISA_NARRATIVE_CATALOG.npcs) {
+    const rig = createProceduralNpcRig(npcDef);
+    const indicator = rig.root.getObjectByName(`${npcDef.id}:Indicator`);
+    assert.ok(indicator, `NPC ${npcDef.id} must expose a diegetic indicator group`);
+    rig.setIndicatorState('none');
+    assert.equal(indicator.visible, false);
+    rig.setIndicatorState('quest_objective');
+    assert.equal(indicator.visible, true);
+    rig.animate(2.4, true, 0, 0, 0.016);
+    disposeObject3DTree(rig.root);
+  }
+
+  mito.dispose();
+  assetManager.disposeAll();
+});
+
+test('E18 Aldea Brisa zones include batched park/workshop/signpost props and instanced pavers/cairns within strict <150 DC budget', () => {
+  const assetManager = new ProceduralAssetManager();
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  const mitoDraws = countActiveMeshDrawCalls(mito.root);
+
+  // Plaza Aldea Brisa E18 props & instanced park pavers
+  const plazaScope = 'e18:plaza';
+  const plaza = buildZone('aldea_brisa_plaza', assetManager, plazaScope);
+  const plazaProps = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
+  assert.ok(plazaProps, 'Plaza must mount AldeaBrisaE18VillageProps');
+  const parkPavers = plaza.root.getObjectByName('E18ParkSteppingPavers');
+  assert.ok(
+    parkPavers instanceof THREE.InstancedMesh && parkPavers.count === 18,
+    'Plaza must include 18 instanced park stepping pavers'
+  );
+  for (const npcDef of getNpcsForZone('aldea_brisa_plaza')) {
+    const rig = createProceduralNpcRig(npcDef);
+    plaza.root.add(rig.root);
+    assetManager.trackInScope(plazaScope, rig.root);
+  }
+  const plazaTotalDc = countActiveMeshDrawCalls(plaza.root) + mitoDraws;
+  assert.ok(
+    plazaTotalDc < 150,
+    `E18 Plaza + Elara + Mito draw calls (${plazaTotalDc}) must remain strictly under 150`
+  );
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(plazaScope);
+
+  // Sendero de los Cristales E18 wayfinding signposts & instanced trail cairns
+  const senderoScope = 'e18:sendero';
+  const sendero = buildZone('sendero_cristales', assetManager, senderoScope);
+  const senderoProps = sendero.root.getObjectByName('SenderoE18WayfindingProps');
+  assert.ok(senderoProps, 'Sendero must mount SenderoE18WayfindingProps');
+  const trailCairns = sendero.root.getObjectByName('SenderoTrailCairnInstances');
+  assert.ok(
+    trailCairns instanceof THREE.InstancedMesh && trailCairns.count === 6,
+    'Sendero must include 6 instanced stone trail cairns'
+  );
+  const senderoTotalDc = countActiveMeshDrawCalls(sendero.root) + mitoDraws;
+  assert.ok(
+    senderoTotalDc < 150,
+    `E18 Sendero + Mito draw calls (${senderoTotalDc}) must remain strictly under 150`
+  );
+  sendero.dispose();
+  disposeObject3DTree(sendero.root);
+  assetManager.disposeScope(senderoScope);
+
+  mito.dispose();
+  assetManager.disposeAll();
+});
+
+test('Mito refined character modeling: smooth sculpted face/eyes/lips, articulated hands, serene idle breathing/blinking/sway, and reduced-motion reset', () => {
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+
+  // 1. Verify sculpted smooth anatomical meshes & curved eyelid pivots exist
+  const requiredNames = [
+    'MitoSculptedHead',
+    'MitoInnerEars',
+    'MitoNeck',
+    'MitoEyeSclerae',
+    'MitoEyeIrises',
+    'MitoEyeLashes',
+    'MitoLowerEyelids',
+    'MitoLeftEyelidPivot',
+    'MitoRightEyelidPivot',
+    'MitoUpperLip',
+    'MitoLowerLip',
+    'MitoLeftHandMesh',
+    'MitoRightHandMesh',
+  ];
+  for (const name of requiredNames) {
+    assert.ok(
+      mito.root.getObjectByName(name),
+      `Mito rig must expose sculpted mesh/pivot "${name}"`
+    );
+  }
+
+  const headMesh = mito.root.getObjectByName('MitoSculptedHead') as THREE.Mesh;
+  const leftHandMesh = mito.leftHand.getObjectByName('MitoLeftHandMesh') as THREE.Mesh;
+  const rightHandMesh = mito.rightHand.getObjectByName('MitoRightHandMesh') as THREE.Mesh;
+  assert.ok(headMesh.isMesh && leftHandMesh.isMesh && rightHandMesh.isMesh);
+  assert.equal(
+    (headMesh.material as THREE.MeshStandardMaterial).flatShading,
+    false,
+    'Mito sculpted head must use smooth shading (flatShading === false)'
+  );
+  assert.equal(
+    (leftHandMesh.material as THREE.MeshStandardMaterial).flatShading,
+    false,
+    'Mito sculpted hands must use smooth shading (flatShading === false)'
+  );
+  // Sculpted hand geometry must carry rich multi-finger vertex detail in a single draw call
+  assert.ok(
+    leftHandMesh.geometry.attributes.position.count > 400,
+    'Sculpted hand mesh should contain detailed palm, thumb, and finger vertices merged into 1 draw call'
+  );
+  assert.equal(countActiveMeshDrawCalls(mito.leftHand), 1);
+  assert.equal(countActiveMeshDrawCalls(mito.rightHand), 1);
+
+  // 2. Verify serene idle kinematics: subtle breathing, grounded sway, shoulder lift, relaxed wrists, organic blink
+  let minChestZ = Infinity;
+  let maxChestZ = -Infinity;
+  let minHipX = Infinity;
+  let maxHipX = -Infinity;
+  let minShoulderY = Infinity;
+  let maxShoulderY = -Infinity;
+
+  for (let i = 0; i <= 80; i += 1) {
+    const t = i * 0.1;
+    mito.animate(t, false, 0, 0.1, false, 0);
+    minChestZ = Math.min(minChestZ, mito.torsoGroup.scale.z);
+    maxChestZ = Math.max(maxChestZ, mito.torsoGroup.scale.z);
+    minHipX = Math.min(minHipX, mito.hipsGroup.position.x);
+    maxHipX = Math.max(maxHipX, mito.hipsGroup.position.x);
+    minShoulderY = Math.min(minShoulderY, mito.leftArm.position.y);
+    maxShoulderY = Math.max(maxShoulderY, mito.leftArm.position.y);
+  }
+  assert.ok(
+    maxChestZ - minChestZ > 0.02 && maxChestZ - minChestZ < 0.06,
+    `Serene idle chest breathing should be subtle and organic (range=${(maxChestZ - minChestZ).toFixed(4)})`
+  );
+  assert.ok(
+    maxHipX - minHipX > 0.01 && maxHipX - minHipX < 0.03,
+    `Serene idle grounded hip sway should stay subtle (range=${(maxHipX - minHipX).toFixed(4)})`
+  );
+  assert.ok(
+    maxShoulderY - minShoulderY > 0.008 && maxShoulderY - minShoulderY < 0.025,
+    `Serene idle shoulder lift should track breathing subtly (range=${(maxShoulderY - minShoulderY).toFixed(4)})`
+  );
+
+  // Curved eyelid blink sweep: open at t=1.0s, closed near single-blink peak t=3.21s & double-blink peak t=6.90s
+  const leftLid = mito.root.getObjectByName('MitoLeftEyelidPivot')!;
+  const rightLid = mito.root.getObjectByName('MitoRightEyelidPivot')!;
+  mito.animate(1.0, false, 0, 0.016, false, 0);
+  const openRot = leftLid.rotation.x;
+  mito.animate(3.21, false, 0, 0.016, false, 0);
+  const closedRot = leftLid.rotation.x;
+  mito.animate(6.905, false, 0, 0.016, false, 0);
+  const doubleBlinkRot = rightLid.rotation.x;
+  assert.ok(
+    closedRot - openRot > 1.0,
+    `Curved upper eyelids must sweep closed during serene blink (open=${openRot.toFixed(2)}, closed=${closedRot.toFixed(2)})`
+  );
+  assert.ok(
+    doubleBlinkRot - openRot > 0.9,
+    `Curved upper eyelids must also sweep closed during occasional double-blink (rot=${doubleBlinkRot.toFixed(2)})`
+  );
+
+  // 3. Verify reducedMotion cleanly resets torso scale, grounded hips, and open eyelids
+  mito.animate(3.21, true, 0, 0.016, false, 0);
+  assert.equal(mito.torsoGroup.scale.x, 1);
+  assert.equal(mito.torsoGroup.scale.y, 1);
+  assert.equal(mito.torsoGroup.scale.z, 1);
+  assert.equal(mito.hipsGroup.position.x, 0);
+  assert.equal(leftLid.rotation.x, openRot);
+
+  // 4. Verify strict matte compliance across all skin tones and facial features
+  for (let i = 0; i < SKIN_TONE_OPTIONS.length; i += 1) {
+    const skinTone = SKIN_TONE_OPTIONS[i].id;
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      skinTone,
+      facialFeature: i === 0 ? 'bandaid' : 'rosy-cheeks',
+    });
+    assertStrictMatteTree(mito.root, `mitoRefined/${skinTone}`);
+  }
+
   mito.dispose();
 });

@@ -786,6 +786,10 @@ export const jaCatalog = {
         label: '東の小島の展望石',
         action: '地平線を見る',
       },
+      windmillTerrace: {
+        label: 'ブリーズ村の風車テラス',
+        action: '風車を調べる',
+      },
     },
     inspect: {
       darioDesk: {
@@ -804,6 +808,177 @@ export const jaCatalog = {
         title: '東の小島の風見石',
         body: '木の橋を渡った先にある静かな見晴らし台。合成群島の浮島が遠くに連なり、風の丘から一定の共鳴が風に乗って届いている。',
       },
+      windmillTerrace: {
+        title: '風の丘の合成風車',
+        body: 'ブリーズ村北の高台に建つ木と石の風車。上昇気流を受けて広場と工房へ力を届けている。下の道標が公園の小道やクリスタルの小道への方角を示している。',
+      },
+    },
+  },
+  narrative: {
+    ui: {
+      npcBadge: '会話',
+      dialogueContinue: '次へ',
+      dialogueClose: '閉じる',
+      dialogueHint: '1–3 選択 · Enter 続行 · Esc 閉じる',
+      journalButton: '日誌 (J)',
+      journalTitle: '任務日誌',
+      journalActiveTab: '進行中',
+      journalCompletedTab: '完了済み',
+      journalEmptyActive: '現在進行中の任務はありません。',
+      journalEmptyCompleted: 'まだ完了した任務はありません。',
+      journalObjectivesHeading: '目標',
+      journalRewardHeading: '記録報酬',
+      journalTrackCta: 'HUDに固定',
+      journalTrackedLabel: '追跡中',
+      journalMainBadge: 'メイン',
+      journalSideBadge: 'サブ',
+      journalStatusActive: '進行中',
+      journalStatusCompleted: '完了',
+      trackerHeading: '現在の目標',
+      trackerEmpty: 'ブリーズ村は穏やか · 自由に探索できます',
+      questStartedToast: '新しい任務: {{title}}',
+      questCompletedToast: '任務完了: {{title}}',
+      objectiveCompletedToast: '目標達成: {{label}}',
+      indicatorQuestObjective: '進行中の目標',
+      indicatorQuestAvailable: '受注可能な任務',
+      indicatorDialogue: '会話可能',
+      portraitLoading: '3Dモデルを準備中…',
+      portraitAria: '{{name}}のプロシージャル3Dモデル',
+    },
+    npcs: {
+      alma: {
+        name: 'アルマ',
+        role: 'ミトの母 · ブリーズ村の職人',
+        triggerLabel: 'アルマ',
+        triggerAction: 'アルマと話す',
+      },
+      elara: {
+        name: 'エララ',
+        role: 'ルートネットワーク記録官',
+        triggerLabel: 'エララ',
+        triggerAction: 'エララと話す',
+      },
+    },
+    dialogues: {
+      almaBeforeDesk: {
+        greet:
+          'おはよう、{{playerName}}。夜明け前に風向きが変わって、広場の灯台の脈動も弱まっているわ。ダリオが机に残した手帳はもう見た？',
+        choiceDesk: 'ダリオは出発前に何を書き残したの？',
+        choiceDario: '信号が弱まったのは父さんと関係があるのかな？',
+        deskHint:
+          '奥の机で地図を確かめてきて。座標がわかったら、広場へ出る前にもう一度私に声をかけてね。',
+        darioMemory:
+          'お父さんは風の丘の中継器を誰よりも知っていたわ。手帳に印を残したのなら、きっと理由があるはずよ。',
+      },
+      almaAfterDesk: {
+        notice:
+          'やっぱりね、{{playerName}}。その座標はクリスタルの小道を示しているわ。向かう前に、広場の灯台にいるエララの話を聞いていきなさい。',
+        choiceReady: 'わかった、すぐ広場へ出てエララを探すよ。',
+        choiceSignal: 'あの中継器を急いで調べる必要があるの？',
+        explainNetwork:
+          'ルートネットワークが乱れると、風車も橋の指針も不安定になるの。エララが朝から灯台を計測しているから、追うべき手がかりを教えてくれるはずよ。',
+        sendToElara:
+          '玄関から広場へ出てエララと話してきて。小道では足元に気をつけるのよ。',
+      },
+      almaFollowup: {
+        encourage:
+          'エララは広場の灯台のそばで待っているわ。クリスタルの小道に着いたら、玄武岩の中継アーチをよく見てね。',
+        afterRelay:
+          '中継アーチの大気痕跡は、村の向こうで何かが目覚めた証拠ね。きっと風が次の答えを運んでくれるわ。',
+      },
+      elaraIntro: {
+        beaconReading:
+          '来てくれて助かるわ、{{playerName}}。夜明けにルートネットワーク灯台の共鳴が大きく落ちたのだけれど、クリスタルの小道から澄んだ反響が届いているの。',
+        trailBrief:
+          '小道の中継アーチまで登って碑文を確かめてほしいの。それと出発前に、広場の灯台と東の小島で風の計測も手伝ってもらえるかしら？',
+        choiceAcceptSurvey: 'いいよ、二つの風の計測を済ませて報告する。',
+        choiceFocusTrail: '先にクリスタルの小道へ向かうよ。また後で話そう。',
+        surveyAccepted:
+          'ありがとう。広場中央の灯台を調べ、木の橋を渡って東の小島の風見石を確認したら戻ってきてちょうだい。',
+        trailFarewell:
+          'わかったわ。クリスタルの小道への入口は広場の北東よ。時間ができたら、風の調査はいつでも声をかけてね。',
+      },
+      elaraSurveyTurnIn: {
+        receiveReadings:
+          '記録を受け取ったわ。広場の灯台の脈動と東の小島の反響が、風の丘から下る大気周波数とぴったり一致している。',
+        confirmNimbo:
+          '立派な現地調査ね。これでルートネットワークの記録台帳が整ったわ。小道の先で目覚めつつある存在も追いやすくなるはずよ。',
+      },
+      elaraFollowup: {
+        offerSurveyAgain:
+          '広場の上空の気流はまだ安定しているわ。灯台と東の小島で風の計測を手伝ってくれる？',
+        choiceLater: 'また後にするよ、ありがとう。',
+        statusCheck:
+          'ブリーズ村の記録は最新よ。北のクリスタルの小道も、東の小島の木橋も通れる状態だわ。',
+      },
+    },
+    quests: {
+      aldeaSignal: {
+        title: 'ブリーズ村の脈動',
+        summary:
+          'ブリーズ村でルートネットワークの信号が弱まっている。ダリオの地図を確かめ、アルマとエララに相談してクリスタルの小道の中継アーチを目指そう。',
+        reward: 'ブリーズ村の日誌に共鳴座標を記録',
+        objectives: {
+          inspectDesk: {
+            label: '机の上のダリオの手帳を調べる',
+            hint: 'ミトの家の机に近づき、Eキーで調べます。',
+          },
+          talkAlma: {
+            label: '座標についてアルマと話す',
+            hint: 'ミトの家の中にいるアルマに話しかけます。',
+          },
+          talkElara: {
+            label: 'ブリーズ村広場でエララに相談する',
+            hint: '広場へ出て中央の灯台近くにいるエララを探します。',
+          },
+          inspectRelay: {
+            label: 'クリスタルの小道の中継アーチを調べる',
+            hint: '広場の北側から小道へ進み、吊り橋を渡ります。',
+          },
+        },
+      },
+      windSurvey: {
+        title: '東風の現地計測',
+        summary:
+          'エララは弱まった中央灯台の脈動と、東の小島の見晴らし台に届く風向きを照合しようとしている。',
+        reward: 'エララ署名のルートネットワーク観測記録',
+        objectives: {
+          inspectBeacon: {
+            label: '広場中央の灯台を調べる',
+            hint: 'ブリーズ村広場の古い灯台の根元に近づきます。',
+          },
+          inspectIslet: {
+            label: '東の小島の風見石を観察する',
+            hint: '広場の東にある木の橋を渡ります。',
+          },
+          reportElara: {
+            label: '二つの計測結果をエララに報告する',
+            hint: 'ブリーズ村広場のエララのもとへ戻ります。',
+          },
+        },
+      },
+    },
+  },
+  minimap: {
+    ariaLabel: 'エリアコンパスとミニマップ',
+    mapAria: '現在エリアのミニマップ',
+    toggleKey: 'M',
+    collapseAria: 'ミニマップを折りたたむ',
+    expandAria: 'ミニマップを展開する',
+    distanceMeters: '{{meters}} m',
+    viaPortal: '{{portal}}経由',
+    legendPortal: '出口',
+    legendNpc: 'NPC',
+    legendInspect: '地点',
+    cardinals: {
+      N: '北',
+      NE: '北東',
+      E: '東',
+      SE: '南東',
+      S: '南',
+      SW: '南西',
+      W: '西',
+      NW: '北西',
     },
   },
 } as const satisfies TranslationCatalog;

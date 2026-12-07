@@ -4,6 +4,7 @@ import {
   CANONICAL_MITO_APPEARANCE,
   type AvatarAppearance,
 } from '../content/avatarCatalog';
+import { getNpcsForZone } from '../content/narrativeCatalog';
 import {
   computeFrameTimeStats,
   QUALITY_PRESETS,
@@ -11,10 +12,12 @@ import {
   type RenderQualityPreset,
   type SceneTelemetrySnapshot,
 } from '../core/engineBenchmark';
+import type { NpcIndicatorState } from '../core/narrativeEngine';
 import type { DioramaPalette } from '../core/settings';
 import {
   findNearestActiveTrigger,
   getZoneNavigationLayout,
+  resolveZoneCameraPosition,
   SPRINT_SPEED_MPS,
   stepCharacterMovement,
   type CharacterMotionState,
@@ -32,8 +35,13 @@ import {
   type ZoneSpawnPoint,
 } from '../core/worldManifest';
 import { ProceduralAssetManager } from './assetManager';
-import { createSkyDome, DIORAMA_PALETTE_THEMES } from './dioramaProps';
+import {
+  createSkyDome,
+  DIORAMA_PALETTE_THEMES,
+  mergeStaticGeometries,
+} from './dioramaProps';
 import { createMitoRig } from './mitoRigBuilder';
+import { createProceduralNpcRig, type ProceduralNpcRig } from './npcRigBuilder';
 import {
   countObjectTriangles,
   createManagedWebGLContext,
@@ -54,6 +62,7 @@ export interface SceneManagerTelemetry extends SceneTelemetrySnapshot {
   readonly lastLeakTestReport: LeakStressTestReport | null;
   readonly cameraMode: CameraControlMode;
   readonly playerPosition: readonly [number, number, number];
+  readonly playerYaw: number;
   readonly playerMoving: boolean;
   readonly activeTrigger: ZoneTrigger | null;
   readonly lastInteractionId: string | null;
@@ -67,10 +76,13 @@ export interface WorldSceneManagerOptions {
   readonly initialPalette: DioramaPalette;
   readonly initialAppearance?: AvatarAppearance;
   readonly initialCameraMode?: CameraControlMode;
+  readonly initialNpcIndicators?: Readonly<Record<string, NpcIndicatorState>>;
   readonly reducedMotion: boolean;
   readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
   readonly onContextLostChange: (lost: boolean) => void;
   readonly onInspect?: (trigger: ZoneTrigger | null) => void;
+  readonly onNpcInteract?: (npcId: string) => void;
+  readonly onZoneEntered?: (zoneId: WorldZoneId) => void;
 }
 
 export interface WorldSceneManagerController {
@@ -80,6 +92,9 @@ export interface WorldSceneManagerController {
   setReducedMotion(reducedMotion: boolean): void;
   setCameraMode(mode: CameraControlMode): void;
   setAppearance(appearance: AvatarAppearance): void;
+  setInputPaused(paused: boolean): void;
+  setNpcIndicator(npcId: string, state: NpcIndicatorState): void;
+  setNpcIndicators(indicators: Readonly<Record<string, NpcIndicatorState>>): void;
   setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
   interact(): Promise<ZoneTrigger | null>;
   resetCamera(): void;
@@ -133,6 +148,8 @@ const ZONE_FOLLOW_FRAMING: Readonly<Record<WorldZoneId, FollowCameraFraming>> = 
 // Reusable scratch helpers (zero per-frame GC allocation)
 const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
+const _camLookScratch = { x: 0, y: 0, z: 0 };
+const _camDesiredScratch = { x: 0, y: 0, z: 0 };
 
 function getJsHeapUsedMb(): number | null {
   const perf = performance as Performance & {
@@ -221,53 +238,64 @@ function buildZoneTriggerMarkers(
     flatShading: true,
   });
 
+  const portalRingGeos: THREE.BufferGeometry[] = [];
+  const portalPostGeos: THREE.BufferGeometry[] = [];
+  const inspectRingGeos: THREE.BufferGeometry[] = [];
+
   for (const trigger of layout.triggers) {
+    // Procedural 3D NPCs carry their own body silhouette + floating diegetic quest indicator
+    if (trigger.kind === 'npc') {
+      continue;
+    }
     const baseGroundY = groundHeightAt(trigger.x, trigger.z);
-    const markerRoot = new THREE.Group();
-    markerRoot.name = `Trigger:${trigger.id}`;
-    markerRoot.position.set(trigger.x, baseGroundY, trigger.z);
 
     if (trigger.kind === 'portal') {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.86, 0.055, 6, 20),
-        portalRingMat
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.04;
-      markerRoot.add(ring);
+      const ringGeo = new THREE.TorusGeometry(0.86, 0.055, 6, 20);
+      ringGeo.rotateX(Math.PI / 2);
+      ringGeo.translate(trigger.x, baseGroundY + 0.04, trigger.z);
+      portalRingGeos.push(ringGeo);
 
       for (const side of [-1, 1] as const) {
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.08, 0.12, 0.62, 6),
-          portalPostMat
-        );
-        post.position.set(side * 0.92, 0.31, 0);
-        markerRoot.add(post);
+        const postGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.62, 6);
+        postGeo.translate(trigger.x + side * 0.92, baseGroundY + 0.31, trigger.z);
+        portalPostGeos.push(postGeo);
 
-        const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), portalRingMat);
-        cap.position.set(side * 0.92, 0.72, 0);
-        markerRoot.add(cap);
+        const capGeo = new THREE.OctahedronGeometry(0.11, 0);
+        capGeo.translate(trigger.x + side * 0.92, baseGroundY + 0.72, trigger.z);
+        portalRingGeos.push(capGeo);
       }
     } else {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(0.62, 0.045, 6, 18),
-        inspectRingMat
-      );
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.04;
-      markerRoot.add(ring);
+      const ringGeo = new THREE.TorusGeometry(0.62, 0.045, 6, 18);
+      ringGeo.rotateX(Math.PI / 2);
+      ringGeo.translate(trigger.x, baseGroundY + 0.04, trigger.z);
+      inspectRingGeos.push(ringGeo);
 
       const diamond = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.14, 0),
         inspectMarkerMat
       );
-      const baseY = 0.96;
-      diamond.position.y = baseY;
-      markerRoot.add(diamond);
+      const baseY = baseGroundY + 0.96;
+      diamond.position.set(trigger.x, baseY, trigger.z);
+      diamond.name = `TriggerDiamond:${trigger.id}`;
+      group.add(diamond);
       animatedDiamonds.push({ mesh: diamond, baseY });
     }
+  }
 
-    group.add(markerRoot);
+  if (portalRingGeos.length > 0) {
+    const mesh = new THREE.Mesh(mergeStaticGeometries(portalRingGeos), portalRingMat);
+    mesh.name = `PortalRings:${zoneId}`;
+    group.add(mesh);
+  }
+  if (portalPostGeos.length > 0) {
+    const mesh = new THREE.Mesh(mergeStaticGeometries(portalPostGeos), portalPostMat);
+    mesh.name = `PortalPosts:${zoneId}`;
+    group.add(mesh);
+  }
+  if (inspectRingGeos.length > 0) {
+    const mesh = new THREE.Mesh(mergeStaticGeometries(inspectRingGeos), inspectRingMat);
+    mesh.name = `InspectRings:${zoneId}`;
+    group.add(mesh);
   }
 
   return { group, animatedDiamonds };
@@ -298,6 +326,10 @@ export function createWorldSceneManager(
   );
   let activeZone: WorldZoneInstance | null = null;
   let activeScopeId: string | null = null;
+  let activeNpcRigs: readonly ProceduralNpcRig[] = [];
+  let npcIndicators: Readonly<Record<string, NpcIndicatorState>> =
+    options.initialNpcIndicators ?? {};
+  let inputPaused = false;
   let activeTriggerDiamonds: readonly {
     readonly mesh: THREE.Mesh;
     readonly baseY: number;
@@ -452,6 +484,29 @@ export function createWorldSceneManager(
     mitoRig.root.rotation.y = playerState.yaw;
   };
 
+  const containCameraPosition = (
+    lookTarget: THREE.Vector3,
+    camPos: THREE.Vector3,
+    mode: CameraControlMode
+  ): boolean => {
+    _camLookScratch.x = lookTarget.x;
+    _camLookScratch.y = lookTarget.y;
+    _camLookScratch.z = lookTarget.z;
+    _camDesiredScratch.x = camPos.x;
+    _camDesiredScratch.y = camPos.y;
+    _camDesiredScratch.z = camPos.z;
+    const resolved = resolveZoneCameraPosition(
+      activeZoneId,
+      _camLookScratch,
+      _camDesiredScratch,
+      mode
+    );
+    if (resolved.clipped) {
+      camPos.set(resolved.position.x, resolved.position.y, resolved.position.z);
+    }
+    return resolved.clipped;
+  };
+
   const computeFollowCameraTargets = () => {
     const framing = ZONE_FOLLOW_FRAMING[activeZoneId];
     const camX = playerState.x + Math.sin(followYaw) * followDistance;
@@ -460,8 +515,9 @@ export function createWorldSceneManager(
       ? activeZone.groundHeightAt(camX, camZ)
       : playerGroundY;
     const camY = Math.max(playerGroundY + framing.heightOffset, groundAtCam + 1.65);
-    _targetCamPos.set(camX, camY, camZ);
     _targetLookAt.set(playerState.x, playerGroundY + framing.lookHeight, playerState.z);
+    _targetCamPos.set(camX, camY, camZ);
+    containCameraPosition(_targetLookAt, _targetCamPos, 'follow');
   };
 
   const snapFollowCamera = () => {
@@ -478,6 +534,7 @@ export function createWorldSceneManager(
     }
     transitionState = 'disposing';
     activeTriggerDiamonds = [];
+    activeNpcRigs = [];
     if (activeZone) {
       activeZone.dispose();
       scene.remove(activeZone.root);
@@ -568,6 +625,7 @@ export function createWorldSceneManager(
         Number(playerGroundY.toFixed(2)),
         Number(playerState.z.toFixed(2)),
       ],
+      playerYaw: Number(playerState.yaw.toFixed(3)),
       playerMoving: playerState.isMoving,
       activeTrigger,
       lastInteractionId,
@@ -637,8 +695,22 @@ export function createWorldSceneManager(
       nextZone.root.add(markers.group);
       assetManager.trackInScope(nextScopeId, markers.group);
 
+      // Spawn procedural Low Poly 3D NPCs defined in the declarative narrative catalog
+      const zoneNpcs = getNpcsForZone(zoneId);
+      const spawnedNpcRigs: ProceduralNpcRig[] = [];
+      for (const npcDef of zoneNpcs) {
+        const npcRig = createProceduralNpcRig(npcDef);
+        const npcY = nextZone.groundHeightAt(npcDef.position[0], npcDef.position[1]);
+        npcRig.root.position.set(npcDef.position[0], npcY, npcDef.position[1]);
+        npcRig.setIndicatorState(npcIndicators[npcDef.id] ?? 'dialogue');
+        nextZone.root.add(npcRig.root);
+        assetManager.trackInScope(nextScopeId, npcRig.root);
+        spawnedNpcRigs.push(npcRig);
+      }
+
       activeZone = nextZone;
       activeScopeId = nextScopeId;
+      activeNpcRigs = spawnedNpcRigs;
       activeTriggerDiamonds = markers.animatedDiamonds;
       activeZoneId = zoneId;
       activeSpawnPoint = resolveZoneSpawnPoint(zoneId, spawnPointId);
@@ -667,6 +739,7 @@ export function createWorldSceneManager(
         renderer.render(scene, camera);
       }
 
+      options.onZoneEntered?.(zoneId);
       options.onTelemetry(buildTelemetry());
     } catch (error) {
       if (!disposed && token === transitionToken) {
@@ -693,6 +766,13 @@ export function createWorldSceneManager(
 
     if (triggered.kind === 'inspect') {
       options.onInspect?.(triggered);
+      options.onTelemetry(buildTelemetry());
+      return triggered;
+    }
+
+    if (triggered.kind === 'npc' && triggered.npcId) {
+      options.onInspect?.(null);
+      options.onNpcInteract?.(triggered.npcId);
       options.onTelemetry(buildTelemetry());
       return triggered;
     }
@@ -804,7 +884,7 @@ export function createWorldSceneManager(
   };
 
   const handleKeyDown = (event: KeyboardEvent) => {
-    if (disposed || isEditableEventTarget(event.target)) {
+    if (disposed || inputPaused || isEditableEventTarget(event.target)) {
       return;
     }
     const { code } = event;
@@ -896,7 +976,7 @@ export function createWorldSceneManager(
     }
 
     // E16 Camera yaw keys (Q / R) in follow mode
-    if (cameraMode === 'follow' && benchmarkState !== 'running') {
+    if (cameraMode === 'follow' && benchmarkState !== 'running' && !inputPaused) {
       const yawTurn =
         (pressedKeys.has('KeyQ') ? 1 : 0) - (pressedKeys.has('KeyR') ? 1 : 0);
       if (yawTurn !== 0) {
@@ -905,7 +985,7 @@ export function createWorldSceneManager(
     }
 
     // E16 Deterministic third-person locomotion & collision step
-    if (activeZone && transitionState === 'active') {
+    if (activeZone && transitionState === 'active' && !inputPaused) {
       const keyMoveX =
         (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
         (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
@@ -960,6 +1040,17 @@ export function createWorldSceneManager(
       }
     } else {
       mitoRig.animate(elapsedSeconds, currentReducedMotion, 0, dt, false, 0);
+    }
+
+    // E17 Animate active zone procedural NPCs (idle breathing, subtle turn toward Mito, quest indicators)
+    for (let i = 0; i < activeNpcRigs.length; i += 1) {
+      activeNpcRigs[i].animate(
+        elapsedSeconds,
+        currentReducedMotion,
+        playerState.x,
+        playerState.z,
+        dt
+      );
     }
 
     // Subtle matte bob on inspection diamonds
@@ -1040,6 +1131,7 @@ export function createWorldSceneManager(
           dt
         );
       }
+      containCameraPosition(controls.target, camera.position, 'follow');
       camera.lookAt(controls.target);
     } else {
       if (cameraGliding) {
@@ -1090,6 +1182,9 @@ export function createWorldSceneManager(
         }
       }
       controls.update();
+      if (containCameraPosition(controls.target, camera.position, 'orbit')) {
+        camera.lookAt(controls.target);
+      }
     }
 
     activeZone?.update(dt, elapsedSeconds, currentReducedMotion);
@@ -1098,7 +1193,8 @@ export function createWorldSceneManager(
       renderer.render(scene, camera);
     }
 
-    if (now - lastTelemetryEmit >= 350) {
+    const telemetryIntervalMs = playerState.isMoving ? 180 : 350;
+    if (now - lastTelemetryEmit >= telemetryIntervalMs) {
       lastTelemetryEmit = now;
       options.onTelemetry(buildTelemetry());
     }
@@ -1139,6 +1235,27 @@ export function createWorldSceneManager(
     setAppearance(appearance) {
       if (!disposed) {
         mitoRig.updateAppearance(appearance);
+      }
+    },
+    setInputPaused(paused) {
+      inputPaused = paused;
+      if (paused) {
+        pressedKeys.clear();
+        pointerDraggingFollow = false;
+      }
+    },
+    setNpcIndicator(npcId, state) {
+      npcIndicators = { ...npcIndicators, [npcId]: state };
+      for (const rig of activeNpcRigs) {
+        if (rig.npcId === npcId) {
+          rig.setIndicatorState(state);
+        }
+      }
+    },
+    setNpcIndicators(indicators) {
+      npcIndicators = indicators;
+      for (const rig of activeNpcRigs) {
+        rig.setIndicatorState(indicators[rig.npcId] ?? 'dialogue');
       }
     },
     setVirtualMovement(moveX, moveZ, sprint = false) {

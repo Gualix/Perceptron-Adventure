@@ -12,6 +12,7 @@ import {
   validateProtagonistName,
   type ProtagonistProfile,
 } from './avatar';
+import { sanitizeStoryFlagsMap, type StoryFlagMap } from './narrativeEngine';
 import { CURRENT_SAVE_SCHEMA_VERSION, migrateSaveSnapshot } from './saveMigrations';
 import {
   getZoneManifest,
@@ -21,7 +22,7 @@ import {
 } from './worldManifest';
 
 export const SAVE_SCHEMA_VERSION = CURRENT_SAVE_SCHEMA_VERSION;
-export const SAVE_CONTENT_VERSION = '0.16.0-e16';
+export const SAVE_CONTENT_VERSION = '0.17.0-e17';
 
 export type SaveSlotNumber = 1 | 2 | 3;
 export type SaveSyncState =
@@ -39,6 +40,8 @@ const VALID_SYNC_STATES = new Set<SaveSyncState>([
 export interface WorldCheckpoint {
   readonly zoneId: WorldZoneId;
   readonly safePointId: string;
+  readonly storyFlags?: StoryFlagMap;
+  readonly trackedQuestId?: string | null;
 }
 
 export interface DemoSavePayload {
@@ -51,6 +54,8 @@ export interface DemoSavePayload {
   readonly companionIds: readonly string[];
   readonly playMinutes: number;
   readonly introCompleted: boolean;
+  readonly storyFlags?: StoryFlagMap;
+  readonly trackedQuestId?: string | null;
 }
 
 export interface DemoSaveSlot {
@@ -111,6 +116,8 @@ export function createSeedDemoSaveSlots(): readonly DemoSaveSlot[] {
         companionIds: ['nimbo'],
         playMinutes: 18,
         introCompleted: true,
+        storyFlags: {},
+        trackedQuestId: null,
       },
     },
     createEmptySaveSlot(2),
@@ -172,6 +179,13 @@ export function saveProfileToDemoSlot(
         companionIds: slot.payload?.companionIds ?? ['nimbo'],
         playMinutes: Math.max(1, previousMinutes + 5),
         introCompleted,
+        storyFlags: sanitizeStoryFlagsMap(
+          worldCheckpoint?.storyFlags ?? slot.payload?.storyFlags ?? {}
+        ),
+        trackedQuestId:
+          worldCheckpoint?.trackedQuestId !== undefined
+            ? worldCheckpoint.trackedQuestId
+            : (slot.payload?.trackedQuestId ?? null),
       },
     };
   });
@@ -234,11 +248,12 @@ export function toServerSavePayload(slot: DemoSaveSlot): SaveGamePayload | null 
       safePointId: slot.payload.safePointId,
       companionIds: slot.payload.companionIds,
       introCompleted: slot.payload.introCompleted,
+      storyFlags: slot.payload.storyFlags ?? {},
       chapterKey: slot.payload.chapterKey,
       playMinutes: slot.payload.playMinutes,
       appearance: slot.payload.appearance,
     },
-    1
+    SAVE_SCHEMA_VERSION
   );
   if (!migrated.ok || !migrated.snapshot) {
     return null;
@@ -295,6 +310,10 @@ export function applyServerSaveToSlot(serverSave: SaveGameContract): DemoSaveSlo
       companionIds: snap ? [...snap.activeAgentIds] : serverSave.payload.activeAgentIds,
       playMinutes: snap?.playMinutes ?? serverSave.payload.playMinutes ?? 0,
       introCompleted: snap?.introCompleted ?? serverSave.payload.introCompleted,
+      storyFlags: sanitizeStoryFlagsMap(
+        snap?.storyFlags ?? serverSave.payload.storyFlags ?? {}
+      ),
+      trackedQuestId: null,
     },
   };
 }
@@ -336,6 +355,13 @@ function sanitizePayload(raw: unknown, rawSchemaVersion: number): DemoSavePayloa
       companionIds: [...migrated.snapshot.activeAgentIds],
       playMinutes: migrated.snapshot.playMinutes,
       introCompleted: migrated.snapshot.introCompleted,
+      storyFlags: sanitizeStoryFlagsMap(migrated.snapshot.storyFlags),
+      trackedQuestId:
+        typeof r.trackedQuestId === 'string' &&
+        r.trackedQuestId.trim().length > 0 &&
+        r.trackedQuestId.length <= 64
+          ? r.trackedQuestId.trim()
+          : null,
     };
   }
 

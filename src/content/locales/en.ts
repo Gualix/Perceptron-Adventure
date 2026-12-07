@@ -791,6 +791,10 @@ export const enCatalog = {
         label: 'East Islet Wind Lookout',
         action: 'Survey horizon',
       },
+      windmillTerrace: {
+        label: 'Breeze Village Windmill Terrace',
+        action: 'Inspect windmill',
+      },
     },
     inspect: {
       darioDesk: {
@@ -809,6 +813,177 @@ export const enCatalog = {
         title: 'Eastern Islet Wind Cairn',
         body: 'Across the timber footbridge, this quiet overlook faces the drifting islands of the Synthetic Archipelago. Steady breezes carry a faint resonance from the Wind Hills.',
       },
+      windmillTerrace: {
+        title: 'Wind Hills Synthetic Mill',
+        body: 'Perched on the upper northern terrace of Breeze Village, this timber-and-stone mill harnesses steady updrafts for the plaza and workshop. Wooden signposts below mark the park paths and trailhead.',
+      },
+    },
+  },
+  narrative: {
+    ui: {
+      npcBadge: 'Dialogue',
+      dialogueContinue: 'Continue',
+      dialogueClose: 'Finish',
+      dialogueHint: '1–3 choose · Enter continue · Esc close',
+      journalButton: 'Journal (J)',
+      journalTitle: 'Quest Journal',
+      journalActiveTab: 'Active',
+      journalCompletedTab: 'Completed',
+      journalEmptyActive: 'No active quests right now.',
+      journalEmptyCompleted: 'You have not completed any quests yet.',
+      journalObjectivesHeading: 'Objectives',
+      journalRewardHeading: 'Narrative Record',
+      journalTrackCta: 'Pin to HUD',
+      journalTrackedLabel: 'Pinned',
+      journalMainBadge: 'Main',
+      journalSideBadge: 'Side',
+      journalStatusActive: 'Active',
+      journalStatusCompleted: 'Completed',
+      trackerHeading: 'Current Objective',
+      trackerEmpty: 'Breeze Village at ease · Explore freely',
+      questStartedToast: 'New quest: {{title}}',
+      questCompletedToast: 'Quest completed: {{title}}',
+      objectiveCompletedToast: 'Objective complete: {{label}}',
+      indicatorQuestObjective: 'Active objective',
+      indicatorQuestAvailable: 'Quest available',
+      indicatorDialogue: 'Ready to talk',
+      portraitLoading: 'Preparing 3D model…',
+      portraitAria: 'Procedural 3D model of {{name}}',
+    },
+    npcs: {
+      alma: {
+        name: 'Alma',
+        role: 'Mito’s Mother · Breeze Village Artisan',
+        triggerLabel: 'Alma',
+        triggerAction: 'Talk to Alma',
+      },
+      elara: {
+        name: 'Elara',
+        role: 'Root Network Archivist',
+        triggerLabel: 'Elara',
+        triggerAction: 'Talk to Elara',
+      },
+    },
+    dialogues: {
+      almaBeforeDesk: {
+        greet:
+          'Good morning, {{playerName}}. The wind shifted before dawn and the plaza beacon barely pulses. Have you checked the notebook Darío left on the desk?',
+        choiceDesk: 'What did Darío write down before he left?',
+        choiceDario: 'Do you think the signal drop is connected to him?',
+        deskHint:
+          'Step over to the study desk and inspect his map. Once you have the coordinate, come talk to me before heading out to the plaza.',
+        darioMemory:
+          'Your father knew every relay in the Wind Hills better than anyone. If he marked a spot in his notebook, he had a reason.',
+      },
+      almaAfterDesk: {
+        notice:
+          'Just as I thought, {{playerName}}—the coordinate points to the Crystal Trail. Do not head up there without speaking to Elara by the plaza beacon first.',
+        choiceReady: 'I will head out to the plaza and find Elara right away.',
+        choiceSignal: 'Why is checking that relay so urgent?',
+        explainNetwork:
+          'Without a steady Root Network pulse, the mills and sky-bridges of Breeze Village lose their bearings. Elara has been logging beacon readings all morning and will know what to look for.',
+        sendToElara:
+          'Step through the doorway into the plaza and talk with Elara. Keep steady footing up on the trail.',
+      },
+      almaFollowup: {
+        encourage:
+          'Elara is waiting near the plaza beacon. Once you reach the Crystal Trail, inspect the basalt relay arch closely.',
+        afterRelay:
+          'That fresh atmospheric trace on the relay arch proves something awakened beyond the village. The wind will bring answers soon.',
+      },
+      elaraIntro: {
+        beaconReading:
+          'Glad you are here, {{playerName}}. The Root Network beacon lost nearly all resonance at dawn, yet a clear echo still drifts down from the Crystal Trail.',
+        trailBrief:
+          'I need you to climb to the trail relay arch and check its stone inscription. Before you go, could you also help me log quick wind readings at the plaza beacon and the eastern islet?',
+        choiceAcceptSurvey: 'Yes, I will gather both wind readings and report back.',
+        choiceFocusTrail: 'I will head for the Crystal Trail first; let us talk later.',
+        surveyAccepted:
+          'Thank you. Inspect the central beacon and cross the timber footbridge to the eastern islet wind cairn, then bring your observations back to me.',
+        trailFarewell:
+          'Understood. The trailhead to the Crystal Trail lies northeast of the plaza. If you have time later, my wind survey will still be open.',
+      },
+      elaraSurveyTurnIn: {
+        receiveReadings:
+          'Readings logged—both the plaza beacon pulse and the eastern islet echo match the same atmospheric frequency rolling off the Wind Hills.',
+        confirmNimbo:
+          'Solid fieldwork. With both readings archived in the Root Network ledger, we can trace whatever is stirring beyond the trail.',
+      },
+      elaraFollowup: {
+        offerSurveyAgain:
+          'Air currents over the plaza remain steady. Would you like to help me log the wind readings at the beacon and the eastern islet?',
+        choiceLater: 'Maybe later, thanks.',
+        statusCheck:
+          'The Breeze Village archive is up to date. Both the north path to the Crystal Trail and the eastern islet footbridge are clear.',
+      },
+    },
+    quests: {
+      aldeaSignal: {
+        title: 'The Pulse of Breeze Village',
+        summary:
+          'The Root Network signal is fading across Breeze Village. Check Darío’s map, speak with Alma and Elara, and follow the echo to the Crystal Trail relay arch.',
+        reward: 'Resonance coordinates logged in the Breeze Village journal',
+        objectives: {
+          inspectDesk: {
+            label: 'Inspect Darío’s notebook on the desk',
+            hint: 'Approach the desk inside Mito’s House and press E.',
+          },
+          talkAlma: {
+            label: 'Speak with Alma about the coordinates',
+            hint: 'Talk with Alma inside Mito’s House.',
+          },
+          talkElara: {
+            label: 'Meet Elara in Breeze Village Plaza',
+            hint: 'Exit to the plaza and find Elara near the central beacon.',
+          },
+          inspectRelay: {
+            label: 'Inspect the Crystal Trail relay archway',
+            hint: 'Take the north path from the plaza and cross the suspension bridge.',
+          },
+        },
+      },
+      windSurvey: {
+        title: 'Eastern Wind Survey',
+        summary:
+          'Elara needs to compare the weakened central beacon pulse against the steady breeze reaching the eastern islet lookout.',
+        reward: 'Root Network field entry signed by Elara',
+        objectives: {
+          inspectBeacon: {
+            label: 'Inspect the central plaza beacon',
+            hint: 'Approach the ancient beacon in Breeze Village Plaza.',
+          },
+          inspectIslet: {
+            label: 'Inspect the eastern islet wind cairn',
+            hint: 'Cross the wooden footbridge east of the plaza.',
+          },
+          reportElara: {
+            label: 'Report both readings to Elara',
+            hint: 'Return to Elara in Breeze Village Plaza.',
+          },
+        },
+      },
+    },
+  },
+  minimap: {
+    ariaLabel: 'Zone compass and minimap',
+    mapAria: 'Tactical minimap of the active zone',
+    toggleKey: 'M',
+    collapseAria: 'Collapse minimap',
+    expandAria: 'Expand minimap',
+    distanceMeters: '{{meters}} m',
+    viaPortal: 'Via {{portal}}',
+    legendPortal: 'Exit',
+    legendNpc: 'NPC',
+    legendInspect: 'Point',
+    cardinals: {
+      N: 'N',
+      NE: 'NE',
+      E: 'E',
+      SE: 'SE',
+      S: 'S',
+      SW: 'SW',
+      W: 'W',
+      NW: 'NW',
     },
   },
 } as const satisfies TranslationCatalog;

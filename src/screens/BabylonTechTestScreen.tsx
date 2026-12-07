@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BookOpen,
   Box,
   ChevronDown,
   ChevronUp,
@@ -15,8 +16,10 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { getNpcsForZone } from '../content/narrativeCatalog';
 import type { ProtagonistProfile } from '../core/avatar';
 import type { LocaleCode } from '../core/i18n';
+import type { StoryFlagMap } from '../core/narrativeEngine';
 import type { SaveSlotNumber } from '../core/saves';
 import type { DioramaPalette } from '../core/settings';
 import {
@@ -31,6 +34,15 @@ import type {
   SceneManagerTelemetry,
   WorldSceneManagerController,
 } from '../engine/sceneManager';
+import { NPCInstance } from '../components/diorama/NPCInstance';
+import { useNarrative } from '../components/world/NarrativeContext';
+import {
+  DialogueModal,
+  NarrativeToast,
+  QuestHudTracker,
+  QuestJournalModal,
+} from '../components/world/NarrativeHudOverlay';
+import { WorldMinimapHud } from '../components/world/WorldMinimapHud';
 
 interface BabylonTechTestScreenProps {
   readonly locale: LocaleCode;
@@ -43,7 +55,9 @@ interface BabylonTechTestScreenProps {
   readonly onChangePalette: (palette: DioramaPalette) => void;
   readonly onSaveSafePoint: (
     zoneId: WorldZoneId,
-    safePointId: string
+    safePointId: string,
+    storyFlags: StoryFlagMap,
+    trackedQuestId: string | null
   ) => Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }>;
   readonly onBack: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -71,6 +85,26 @@ export function BabylonTechTestScreen({
   onBack,
   t,
 }: BabylonTechTestScreenProps) {
+  const {
+    catalog,
+    storyFlags,
+    trackedQuestId,
+    activeDialogue,
+    notification,
+    evaluatedQuests,
+    trackedQuest,
+    activeObjectives,
+    npcIndicators,
+    activeQuestCount,
+    completedQuestCount,
+    dispatchEvent,
+    startDialogue,
+    advanceDialogue,
+    closeDialogue,
+    setTrackedQuest,
+    dismissNotification,
+  } = useNarrative();
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<WorldSceneManagerController | null>(null);
   const initialPaletteRef = useRef<DioramaPalette>(palette);
@@ -78,7 +112,11 @@ export function BabylonTechTestScreen({
   const initialAppearanceRef = useRef(profile.appearance);
   const initialZoneRef = useRef<WorldZoneId>(initialZoneId);
   const initialSpawnRef = useRef<string | undefined>(initialSpawnPointId);
+  const storyFlagsRef = useRef<StoryFlagMap>(storyFlags);
+  const initialIndicatorsRef = useRef(npcIndicators);
 
+  const [sceneController, setSceneController] =
+    useState<WorldSceneManagerController | null>(null);
   const [quality, setQuality] = useState<RenderQualityPreset>('medium');
   const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -89,8 +127,65 @@ export function BabylonTechTestScreen({
   const [savingSafePoint, setSavingSafePoint] = useState(false);
   const [safePointNotice, setSafePointNotice] = useState<string | null>(null);
   const [activeInspection, setActiveInspection] = useState<ZoneTrigger | null>(null);
+  const [journalOpen, setJournalOpen] = useState(false);
+  const [minimapExpanded, setMinimapExpanded] = useState(true);
 
-  // Lazily import E15/E16 WorldSceneManager ONLY when entering the 3D scene (0 KB in cold title bundle)
+  useEffect(() => {
+    storyFlagsRef.current = storyFlags;
+  }, [storyFlags]);
+
+  const handleOpenNpcDialogue = useCallback(
+    (npcId: string) => {
+      setActiveInspection(null);
+      setJournalOpen(false);
+      startDialogue(npcId);
+    },
+    [startDialogue]
+  );
+
+  const dispatchEventRef = useRef(dispatchEvent);
+  const handleOpenNpcDialogueRef = useRef(handleOpenNpcDialogue);
+
+  useEffect(() => {
+    dispatchEventRef.current = dispatchEvent;
+  }, [dispatchEvent]);
+
+  useEffect(() => {
+    handleOpenNpcDialogueRef.current = handleOpenNpcDialogue;
+  }, [handleOpenNpcDialogue]);
+
+  const narrativeToastMessage = useMemo(() => {
+    if (!notification) {
+      return null;
+    }
+    if (notification.kind === 'quest_completed') {
+      return t('narrative.ui.questCompletedToast', {
+        title: t(notification.titleKey),
+      });
+    }
+    if (notification.kind === 'quest_started') {
+      return t('narrative.ui.questStartedToast', {
+        title: t(notification.titleKey),
+      });
+    }
+    if (notification.labelKey) {
+      return t('narrative.ui.objectiveCompletedToast', {
+        label: t(notification.labelKey),
+      });
+    }
+    return null;
+  }, [notification, t]);
+
+  // Auto-dismiss subtle narrative toast cleanly
+  useEffect(() => {
+    if (!notification) {
+      return;
+    }
+    const timer = window.setTimeout(() => dismissNotification(), 4600);
+    return () => window.clearTimeout(timer);
+  }, [dismissNotification, notification]);
+
+  // Lazily import E15/E16/E17 WorldSceneManager ONLY when entering the 3D scene (0 KB in cold title bundle)
   useEffect(() => {
     let cancelled = false;
     const canvas = canvasRef.current;
@@ -111,6 +206,7 @@ export function BabylonTechTestScreen({
           initialPalette: initialPaletteRef.current,
           initialAppearance: initialAppearanceRef.current,
           initialCameraMode: 'follow',
+          initialNpcIndicators: initialIndicatorsRef.current,
           reducedMotion: initialReducedRef.current,
           onTelemetry: (snap) => {
             if (!cancelled) {
@@ -125,10 +221,27 @@ export function BabylonTechTestScreen({
           onInspect: (trigger) => {
             if (!cancelled) {
               setActiveInspection(trigger);
+              if (trigger) {
+                dispatchEventRef.current({
+                  kind: 'inspect',
+                  triggerId: trigger.id,
+                });
+              }
+            }
+          },
+          onNpcInteract: (npcId) => {
+            if (!cancelled) {
+              handleOpenNpcDialogueRef.current(npcId);
+            }
+          },
+          onZoneEntered: (zoneId) => {
+            if (!cancelled) {
+              dispatchEventRef.current({ kind: 'visit_zone', zoneId });
             }
           },
         });
         controllerRef.current = controller;
+        setSceneController(controller);
         setTelemetry(controller.getTelemetry());
         setLoadState('ready');
       })
@@ -141,6 +254,7 @@ export function BabylonTechTestScreen({
 
     return () => {
       cancelled = true;
+      setSceneController(null);
       if (controllerRef.current) {
         controllerRef.current.dispose();
         controllerRef.current = null;
@@ -160,21 +274,79 @@ export function BabylonTechTestScreen({
     controllerRef.current?.setAppearance(profile.appearance);
   }, [profile.appearance]);
 
-  // Capture Escape to dismiss an open inspection card before App's global Escape navigates back
+  const anyModalOpen = Boolean(activeDialogue || journalOpen || activeInspection);
+
   useEffect(() => {
-    if (!activeInspection) {
-      return;
-    }
-    const handleEsc = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+    controllerRef.current?.setInputPaused(anyModalOpen);
+  }, [anyModalOpen]);
+
+  // Capture Escape for open modals before App's global Escape, and toggle Journal with J
+  useEffect(() => {
+    const handleModalKeys = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && anyModalOpen) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (activeDialogue) {
+          closeDialogue();
+        } else if (journalOpen) {
+          setJournalOpen(false);
+        } else if (activeInspection) {
+          setActiveInspection(null);
+        }
+        return;
+      }
+
+      if (
+        event.code === 'KeyJ' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
         setActiveInspection(null);
+        setJournalOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        event.code === 'KeyM' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue &&
+        !journalOpen
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setMinimapExpanded((prev) => !prev);
       }
     };
-    window.addEventListener('keydown', handleEsc, { capture: true });
-    return () => window.removeEventListener('keydown', handleEsc, { capture: true });
-  }, [activeInspection]);
+    window.addEventListener('keydown', handleModalKeys, { capture: true });
+    return () =>
+      window.removeEventListener('keydown', handleModalKeys, { capture: true });
+  }, [activeDialogue, activeInspection, anyModalOpen, closeDialogue, journalOpen]);
 
   const handleSelectQuality = (nextQuality: RenderQualityPreset) => {
     setQuality(nextQuality);
@@ -186,6 +358,8 @@ export function BabylonTechTestScreen({
       return;
     }
     setActiveInspection(null);
+    closeDialogue();
+    setJournalOpen(false);
     void controllerRef.current.loadZone(nextZoneId);
   };
 
@@ -199,7 +373,7 @@ export function BabylonTechTestScreen({
   };
 
   const handleInteract = () => {
-    if (!controllerRef.current || leakTesting) {
+    if (!controllerRef.current || leakTesting || activeDialogue || journalOpen) {
       return;
     }
     void controllerRef.current.interact();
@@ -218,6 +392,8 @@ export function BabylonTechTestScreen({
       return;
     }
     setActiveInspection(null);
+    closeDialogue();
+    setJournalOpen(false);
     setLeakTesting(true);
     try {
       await controllerRef.current.runLeakStressTest();
@@ -235,7 +411,12 @@ export function BabylonTechTestScreen({
     try {
       const zoneId = telemetry.activeZoneId;
       const safePointId = telemetry.activeSpawnPoint.safePointId;
-      const result = await onSaveSafePoint(zoneId, safePointId);
+      const result = await onSaveSafePoint(
+        zoneId,
+        safePointId,
+        storyFlagsRef.current,
+        trackedQuest?.def.id ?? trackedQuestId
+      );
       setSafePointNotice(
         t('interaction.safePointSaved', {
           zone: t(getZoneManifest(zoneId).nameKey),
@@ -255,6 +436,7 @@ export function BabylonTechTestScreen({
   const cameraMode: CameraControlMode = telemetry?.cameraMode ?? 'follow';
   const activeTrigger = telemetry?.activeTrigger ?? null;
   const playerPos = telemetry?.playerPosition ?? [0, 0, 0];
+  const playerYaw = telemetry?.playerYaw ?? 0;
   const isTransitioning =
     telemetry?.transitionState === 'loading' ||
     telemetry?.transitionState === 'disposing';
@@ -265,6 +447,11 @@ export function BabylonTechTestScreen({
         activeTriangles: telemetry.activeTriangles,
       })
     : null;
+
+  const activeZoneNpcs = useMemo(
+    () => getNpcsForZone(activeZoneId, catalog),
+    [activeZoneId, catalog]
+  );
 
   return (
     <div
@@ -283,6 +470,12 @@ export function BabylonTechTestScreen({
       data-player-moving={telemetry?.playerMoving ? 'true' : 'false'}
       data-active-trigger={activeTrigger?.id ?? 'none'}
       data-last-interaction={telemetry?.lastInteractionId ?? 'none'}
+      data-tracked-quest={trackedQuest?.def.id ?? 'none'}
+      data-active-quests={activeQuestCount}
+      data-active-objectives={activeObjectives.length}
+      data-completed-quests={completedQuestCount}
+      data-dialogue-open={activeDialogue ? 'true' : 'false'}
+      data-journal-open={journalOpen ? 'true' : 'false'}
       data-leak-passed={
         telemetry?.lastLeakTestReport
           ? String(telemetry.lastLeakTestReport.evaluation.passed)
@@ -402,6 +595,63 @@ export function BabylonTechTestScreen({
         </div>
       ) : null}
 
+      {/* E17/E18 Compact HUD Objective Tracker, Cardinal Minimap/Compass & Subtle Narrative Toast */}
+      {loadState === 'ready' ? (
+        <>
+          <QuestHudTracker
+            trackedQuest={trackedQuest}
+            activeCount={activeQuestCount}
+            hidden={Boolean(activeDialogue || journalOpen)}
+            onOpenJournal={() => {
+              setActiveInspection(null);
+              setJournalOpen(true);
+            }}
+            t={t}
+          />
+          <WorldMinimapHud
+            zoneId={activeZoneId}
+            playerX={playerPos[0]}
+            playerZ={playerPos[2]}
+            playerYaw={playerYaw}
+            trackedQuest={trackedQuest}
+            expanded={minimapExpanded}
+            hidden={Boolean(activeDialogue || journalOpen)}
+            onToggleExpanded={() => setMinimapExpanded((prev) => !prev)}
+            t={t}
+          />
+          <NarrativeToast
+            message={narrativeToastMessage}
+            onDismiss={dismissNotification}
+            t={t}
+          />
+        </>
+      ) : null}
+
+      {/* E17 Branching Dialogue Modal with live 3D Low Poly NPCInstance portrait */}
+      {activeDialogue?.session && activeDialogue.node ? (
+        <DialogueModal
+          session={activeDialogue.session}
+          node={activeDialogue.node}
+          visibleChoices={activeDialogue.visibleChoices}
+          protagonistName={profile.name}
+          reducedMotion={reducedMotion}
+          onAdvance={advanceDialogue}
+          onClose={closeDialogue}
+          t={t}
+        />
+      ) : null}
+
+      {/* E17 Quest Journal Modal (hotkey J) */}
+      {journalOpen ? (
+        <QuestJournalModal
+          quests={evaluatedQuests}
+          trackedQuestId={trackedQuest?.def.id ?? null}
+          onTrackQuest={(questId) => setTrackedQuest(questId)}
+          onClose={() => setJournalOpen(false)}
+          t={t}
+        />
+      ) : null}
+
       {/* E16 Inspection Modal (Matte Minimal Soft Neumorphism, Elevation 3) */}
       {activeInspection &&
       activeInspection.inspectTitleKey &&
@@ -459,8 +709,24 @@ export function BabylonTechTestScreen({
           aria-label={t('techDemo3d.controlsAria')}
           className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2.5"
         >
-          {/* Context-sensitive E16 Interaction Prompt */}
-          {activeTrigger && !activeInspection ? (
+          {/* Declarative NPCInstance Scene Bridges (sync 3D diegetic indicators + render integrated proximity interaction indicator) */}
+          {activeZoneNpcs.map((npc) => (
+            <NPCInstance
+              key={npc.id}
+              mode="scene-bridge"
+              npcId={npc.id}
+              sceneController={sceneController}
+              isInProximity={
+                activeTrigger?.kind === 'npc' && activeTrigger.npcId === npc.id
+              }
+              isModalOpen={anyModalOpen}
+              onInteract={handleOpenNpcDialogue}
+              t={t}
+            />
+          ))}
+
+          {/* Context-sensitive E16 Portal / Inspection Prompt */}
+          {activeTrigger && activeTrigger.kind !== 'npc' && !anyModalOpen ? (
             <div
               role="region"
               aria-live="polite"
@@ -525,6 +791,22 @@ export function BabylonTechTestScreen({
 
                 <button
                   type="button"
+                  data-testid="open-journal-dock-btn"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    closeDialogue();
+                    setJournalOpen((prev) => !prev);
+                  }}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    journalOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('narrative.ui.journalButton')}</span>
+                </button>
+
+                <button
+                  type="button"
                   data-testid="toggle-camera-mode"
                   onClick={handleToggleCameraMode}
                   className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
@@ -541,7 +823,7 @@ export function BabylonTechTestScreen({
                   </span>
                 </button>
 
-                <span className="text-[11px] font-medium text-[var(--ink-muted)] hidden md:inline">
+                <span className="text-[11px] font-medium text-[var(--ink-muted)] hidden xl:inline">
                   {isTransitioning
                     ? t('sceneManager.switchingZone')
                     : cameraMode === 'follow'

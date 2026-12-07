@@ -796,6 +796,10 @@ export const esCatalog = {
         label: 'Mirador del islote del este',
         action: 'Observar horizonte',
       },
+      windmillTerrace: {
+        label: 'Terraza del molino de Aldea Brisa',
+        action: 'Revisar molino',
+      },
     },
     inspect: {
       darioDesk: {
@@ -814,6 +818,177 @@ export const esCatalog = {
         title: 'Piedra de vientos del islote oriental',
         body: 'Desde este mirador al otro lado del puente de madera se distinguen las islas flotantes del Archipiélago Sintético. Las corrientes de aire traen un eco constante desde las Colinas del Viento.',
       },
+      windmillTerrace: {
+        title: 'Molino de las Colinas del Viento',
+        body: 'Construido sobre la terraza norte de Aldea Brisa, este molino sintético aprovecha las corrientes ascendentes para abastecer el taller y la plaza. Sus aspas giran con ritmo sereno mientras los postes de madera señalan el parque y el sendero.',
+      },
+    },
+  },
+  narrative: {
+    ui: {
+      npcBadge: 'Conversación',
+      dialogueContinue: 'Continuar',
+      dialogueClose: 'Terminar',
+      dialogueHint: '1–3 elegir · Enter continuar · Esc cerrar',
+      journalButton: 'Diario (J)',
+      journalTitle: 'Diario de misiones',
+      journalActiveTab: 'Activas',
+      journalCompletedTab: 'Completadas',
+      journalEmptyActive: 'No hay misiones activas en este momento.',
+      journalEmptyCompleted: 'Todavía no has completado ninguna misión.',
+      journalObjectivesHeading: 'Objetivos',
+      journalRewardHeading: 'Recompensa narrativa',
+      journalTrackCta: 'Fijar en HUD',
+      journalTrackedLabel: 'Fijada',
+      journalMainBadge: 'Principal',
+      journalSideBadge: 'Secundaria',
+      journalStatusActive: 'En curso',
+      journalStatusCompleted: 'Completada',
+      trackerHeading: 'Objetivo actual',
+      trackerEmpty: 'Aldea Brisa en calma · Explora libremente',
+      questStartedToast: 'Nueva misión: {{title}}',
+      questCompletedToast: 'Misión completada: {{title}}',
+      objectiveCompletedToast: 'Objetivo cumplido: {{label}}',
+      indicatorQuestObjective: 'Objetivo activo',
+      indicatorQuestAvailable: 'Misión disponible',
+      indicatorDialogue: 'Disponible para hablar',
+      portraitLoading: 'Preparando modelo 3D…',
+      portraitAria: 'Modelo 3D procedural de {{name}}',
+    },
+    npcs: {
+      alma: {
+        name: 'Alma',
+        role: 'Madre de Mito · Artesana de Aldea Brisa',
+        triggerLabel: 'Alma',
+        triggerAction: 'Hablar con Alma',
+      },
+      elara: {
+        name: 'Elara',
+        role: 'Archivista de la Red Raíz',
+        triggerLabel: 'Elara',
+        triggerAction: 'Hablar con Elara',
+      },
+    },
+    dialogues: {
+      almaBeforeDesk: {
+        greet:
+          'Buenos días, {{playerName}}. El viento cambió antes del amanecer y el faro de la plaza apenas emite pulso. ¿Revisaste ya la libreta que dejó Darío en el escritorio?',
+        choiceDesk: '¿Qué anotó Darío antes de marcharse?',
+        choiceDario: '¿Crees que la falla de la señal tenga que ver con él?',
+        deskHint:
+          'Acércate al escritorio del fondo y lee el mapa. Cuando tengas la coordenada, vuelve a hablar conmigo antes de salir a la plaza.',
+        darioMemory:
+          'Tu padre conocía cada repetidor de las Colinas del Viento mejor que nadie. Si dejó una marca en su libreta, no fue por casualidad.',
+      },
+      almaAfterDesk: {
+        notice:
+          'Lo imaginaba, {{playerName}}: la coordenada apunta al Sendero de los Cristales. No salgas sin escuchar primero a Elara junto al faro de la plaza.',
+        choiceReady: 'Saldré a la plaza a buscar a Elara ahora mismo.',
+        choiceSignal: '¿Por qué es tan urgente revisar ese repetidor?',
+        explainNetwork:
+          'Sin la Red Raíz estable, los molinos y los puentes de Aldea Brisa pierden guía. Elara lleva toda la mañana midiendo el pulso del faro y sabrá qué rastro seguir.',
+        sendToElara:
+          'Cruza la puerta hacia la plaza y habla con Elara. Llévate buen paso y cuídate en las alturas del sendero.',
+      },
+      almaFollowup: {
+        encourage:
+          'Elara te espera junto al faro de la plaza. Cuando llegues al Sendero de los Cristales, observa bien el arco de basalto.',
+        afterRelay:
+          'Ese rastro atmosférico en el arco repetidor confirma que algo despertó más allá de la aldea. Pronto el viento traerá nuevas respuestas.',
+      },
+      elaraIntro: {
+        beaconReading:
+          'Me alegra verte por aquí, {{playerName}}. El faro de la Red Raíz perdió casi toda su resonancia al amanecer, pero un eco limpio sigue llegando desde el Sendero de los Cristales.',
+        trailBrief:
+          'Necesito que subas al arco repetidor del sendero y verifiques la inscripción. Antes de partir, ¿podrías ayudarme también con una medición rápida del viento en el faro y el islote del este?',
+        choiceAcceptSurvey: 'Sí, tomaré las dos lecturas de viento antes de avisarte.',
+        choiceFocusTrail: 'Primero iré al Sendero de los Cristales; luego hablamos.',
+        surveyAccepted:
+          'Gracias. Examina el faro central y cruza el puente de madera hacia la piedra de vientos del islote oriental. Cuando termines, vuelve conmigo.',
+        trailFarewell:
+          'Entendido. El paso hacia el Sendero de los Cristales está al noreste de la plaza. Si luego te sobra tiempo, mi estudio del viento seguirá abierto.',
+      },
+      elaraSurveyTurnIn: {
+        receiveReadings:
+          'Lecturas recibidas: el pulso del faro y el eco del islote coinciden en la misma frecuencia atmosférica que baja de las Colinas del Viento.',
+        confirmNimbo:
+          'Buen trabajo de campo. Con estos datos en el archivo de la Red Raíz podremos rastrear con claridad qué despierta más allá del sendero.',
+      },
+      elaraFollowup: {
+        offerSurveyAgain:
+          'Las corrientes sobre la plaza siguen estables. ¿Te animas a ayudarme con las dos lecturas de viento en el faro y el islote del este?',
+        choiceLater: 'En otro momento, gracias.',
+        statusCheck:
+          'El archivo de Aldea Brisa está al día. El paso norte al Sendero de los Cristales y el puente del islote oriental siguen despejados.',
+      },
+    },
+    quests: {
+      aldeaSignal: {
+        title: 'El pulso de Aldea Brisa',
+        summary:
+          'La señal de la Red Raíz se debilita en Aldea Brisa. Revisa el mapa de Darío, coordina con Alma y Elara, y sigue el eco hasta el arco repetidor del Sendero de los Cristales.',
+        reward: 'Coordenadas de resonancia registradas en el diario de Aldea Brisa',
+        objectives: {
+          inspectDesk: {
+            label: 'Examinar la libreta de Darío en el escritorio',
+            hint: 'Acércate al escritorio en la Casa de Mito y pulsa E.',
+          },
+          talkAlma: {
+            label: 'Hablar con Alma sobre las coordenadas',
+            hint: 'Conversa con Alma dentro de la Casa de Mito.',
+          },
+          talkElara: {
+            label: 'Consultar a Elara en la Plaza Aldea Brisa',
+            hint: 'Sal a la plaza y busca a Elara cerca del faro central.',
+          },
+          inspectRelay: {
+            label: 'Inspeccionar el arco repetidor del Sendero de los Cristales',
+            hint: 'Toma el paso norte desde la plaza y cruza el puente colgante.',
+          },
+        },
+      },
+      windSurvey: {
+        title: 'Lecturas del viento oriental',
+        summary:
+          'Elara necesita contrastar el pulso debilitado del faro central con la corriente que llega al mirador del islote del este.',
+        reward: 'Nota de archivo de la Red Raíz firmada por Elara',
+        objectives: {
+          inspectBeacon: {
+            label: 'Inspeccionar el faro central de la plaza',
+            hint: 'Acércate a la base del faro antiguo en Plaza Aldea Brisa.',
+          },
+          inspectIslet: {
+            label: 'Observar la piedra de vientos del islote oriental',
+            hint: 'Cruza el puente de madera al este de la plaza.',
+          },
+          reportElara: {
+            label: 'Entregar ambas lecturas a Elara',
+            hint: 'Regresa con Elara en Plaza Aldea Brisa.',
+          },
+        },
+      },
+    },
+  },
+  minimap: {
+    ariaLabel: 'Brújula y minimapa de zona',
+    mapAria: 'Minimapa táctico de la zona actual',
+    toggleKey: 'M',
+    collapseAria: 'Plegar minimapa',
+    expandAria: 'Expandir minimapa',
+    distanceMeters: '{{meters}} m',
+    viaPortal: 'Vía {{portal}}',
+    legendPortal: 'Paso',
+    legendNpc: 'NPC',
+    legendInspect: 'Punto',
+    cardinals: {
+      N: 'N',
+      NE: 'NE',
+      E: 'E',
+      SE: 'SE',
+      S: 'S',
+      SW: 'SO',
+      W: 'O',
+      NW: 'NO',
     },
   },
 } as const satisfies TranslationCatalog;

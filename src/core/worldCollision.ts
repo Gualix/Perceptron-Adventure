@@ -7,6 +7,7 @@
  * are 100% deterministic and unit-testable.
  */
 
+import { getNpcsForZone } from '../content/narrativeCatalog';
 import type { WorldZoneId } from './worldManifest';
 
 export interface WalkableBoxRegion {
@@ -48,23 +49,46 @@ export type SolidObstacle = CircleObstacle | BoxObstacle;
 export interface ZoneTrigger {
   readonly id: string;
   readonly zoneId: WorldZoneId;
-  readonly kind: 'portal' | 'inspect';
+  readonly kind: 'portal' | 'inspect' | 'npc';
   readonly x: number;
   readonly z: number;
   readonly radius: number;
   readonly labelKey: string;
   readonly actionKey: string;
+  readonly npcId?: string;
   readonly targetZoneId?: WorldZoneId;
   readonly targetSpawnPointId?: string;
   readonly inspectTitleKey?: string;
   readonly inspectBodyKey?: string;
 }
 
+export interface CameraWallBlocker {
+  readonly id: string;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+}
+
+export interface InteriorCameraContainment {
+  readonly wallBlockers: readonly CameraWallBlocker[];
+  readonly interiorMaxZ: number;
+  readonly minInteriorY: number;
+  readonly maxInteriorY: number;
+  readonly cutawayRoofClearY: number;
+  readonly minDistanceFromTarget: number;
+}
+
 export interface ZoneNavigationLayout {
   readonly zoneId: WorldZoneId;
+  /** Extra boundary clearance added to CHARACTER_COLLIDER_RADIUS against zone perimeter walls. */
+  readonly boundaryPadding: number;
   readonly walkableRegions: readonly WalkableRegion[];
   readonly obstacles: readonly SolidObstacle[];
   readonly triggers: readonly ZoneTrigger[];
+  readonly cameraContainment?: InteriorCameraContainment;
 }
 
 export interface CharacterMotionState {
@@ -91,227 +115,382 @@ export interface MovementStepResult {
   readonly activeTrigger: ZoneTrigger | null;
 }
 
+export interface Vec3Point {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+
+export interface CameraContainmentResult {
+  readonly position: Vec3Point;
+  readonly clipped: boolean;
+}
+
 export const CHARACTER_COLLIDER_RADIUS = 0.42;
 export const WALK_SPEED_MPS = 4.6;
 export const SPRINT_SPEED_MPS = 7.4;
 
+const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationLayout>> =
+  {
+    aldea_brisa_casa: {
+      zoneId: 'aldea_brisa_casa',
+      // Full collider radius (0.42m) + 0.08m silhouette cushion = 0.50m from inner baseboards & railings
+      boundaryPadding: 0.08,
+      walkableRegions: [
+        {
+          kind: 'box',
+          // Exact inner baseboard faces (x = ±4.25, z = -3.55) to veranda front railing/posts (z = +4.04)
+          minX: -4.25,
+          maxX: 4.25,
+          minZ: -3.55,
+          maxZ: 4.04,
+        },
+      ],
+      obstacles: [
+        // Bed + headboard sealed past left & back walls so MTV always pushes cleanly into open room
+        { id: 'casa_bed', kind: 'box', minX: -6.0, maxX: -2.1, minZ: -6.0, maxZ: -0.17 },
+        // Bookshelf sealed past back wall, bridging seamlessly from bed to desk to close the 75cm slit
+        {
+          id: 'casa_bookshelf',
+          kind: 'box',
+          minX: -2.15,
+          maxX: 0.25,
+          minZ: -6.0,
+          maxZ: -2.98,
+        },
+        // Study desk sealed past back wall so Mito cannot squeeze behind into the window sill
+        { id: 'casa_desk', kind: 'box', minX: 0.2, maxX: 2.8, minZ: -6.0, maxZ: -1.88 },
+        // Desk stool tucked against front of desk (1.35, -1.78)
+        { id: 'casa_stool', kind: 'circle', cx: 1.35, cz: -1.78, radius: 0.32 },
+        // Explorer supply chest + brass clasp sealed past right wall
+        { id: 'casa_chest', kind: 'box', minX: 3.32, maxX: 6.0, minZ: -0.36, maxZ: 1.06 },
+        // Front interior doorway wall piers + timber jambs flanking the wide 3.88m center passage
+        {
+          id: 'casa_pier_left',
+          kind: 'box',
+          minX: -6.0,
+          maxX: -1.94,
+          minZ: 2.13,
+          maxZ: 2.51,
+        },
+        {
+          id: 'casa_pier_right',
+          kind: 'box',
+          minX: 1.94,
+          maxX: 6.0,
+          minZ: 2.13,
+          maxZ: 2.51,
+        },
+      ],
+      cameraContainment: {
+        // Solid plaster walls, timber door piers, and overhead doorway lintel expanded by ~0.36m camera near-plane margin
+        wallBlockers: [
+          {
+            id: 'wall_back',
+            minX: -4.9,
+            maxX: 4.9,
+            minY: 0,
+            maxY: 4.2,
+            minZ: -4.2,
+            maxZ: -3.24,
+          },
+          {
+            id: 'wall_left',
+            minX: -4.9,
+            maxX: -3.94,
+            minY: 0,
+            maxY: 4.2,
+            minZ: -4.2,
+            maxZ: 2.7,
+          },
+          {
+            id: 'wall_right',
+            minX: 3.94,
+            maxX: 4.9,
+            minY: 0,
+            maxY: 4.2,
+            minZ: -4.2,
+            maxZ: 2.7,
+          },
+          {
+            id: 'pier_left',
+            minX: -4.9,
+            maxX: -1.62,
+            minY: 0,
+            maxY: 4.2,
+            minZ: 1.8,
+            maxZ: 2.84,
+          },
+          {
+            id: 'pier_right',
+            minX: 1.62,
+            maxX: 4.9,
+            minY: 0,
+            maxY: 4.2,
+            minZ: 1.8,
+            maxZ: 2.84,
+          },
+          {
+            id: 'door_lintel',
+            minX: -2.4,
+            maxX: 2.4,
+            minY: 2.95,
+            maxY: 4.2,
+            minZ: 1.85,
+            maxZ: 2.78,
+          },
+        ],
+        interiorMaxZ: 2.5,
+        minInteriorY: 0.75,
+        maxInteriorY: 3.35,
+        cutawayRoofClearY: 4.4,
+        minDistanceFromTarget: 1.65,
+      },
+      triggers: [
+        {
+          id: 'portal_casa_to_plaza',
+          zoneId: 'aldea_brisa_casa',
+          kind: 'portal',
+          x: 0.0,
+          z: 3.35,
+          radius: 1.45,
+          labelKey: 'interaction.triggers.exitToPlaza.label',
+          actionKey: 'interaction.triggers.exitToPlaza.action',
+          targetZoneId: 'aldea_brisa_plaza',
+          targetSpawnPointId: 'from_casa',
+        },
+        {
+          id: 'inspect_dario_desk',
+          zoneId: 'aldea_brisa_casa',
+          kind: 'inspect',
+          x: 1.5,
+          z: -0.95,
+          radius: 1.65,
+          labelKey: 'interaction.triggers.darioDesk.label',
+          actionKey: 'interaction.triggers.darioDesk.action',
+          inspectTitleKey: 'interaction.inspect.darioDesk.title',
+          inspectBodyKey: 'interaction.inspect.darioDesk.body',
+        },
+      ],
+    },
+    aldea_brisa_plaza: {
+      zoneId: 'aldea_brisa_plaza',
+      boundaryPadding: 0,
+      walkableRegions: [
+        // Main Aldea Brisa island meadow & upper windmill terrace (full-radius inset -> center max 14.08)
+        {
+          kind: 'circle',
+          cx: 0.0,
+          cz: 0.0,
+          radius: 14.5,
+        },
+        // Arched wooden footbridge spanning East-West along z = -1.6 (full-radius inset -> z in [-2.23, -0.97])
+        {
+          kind: 'box',
+          minX: 12.6,
+          maxX: 20.8,
+          minZ: -2.65,
+          maxZ: -0.55,
+        },
+        // East Satellite Islet lookout (full-radius inset -> center max 4.03)
+        {
+          kind: 'circle',
+          cx: 22.2,
+          cz: -1.6,
+          radius: 4.45,
+        },
+      ],
+      obstacles: [
+        // Central Root Network Beacon stone apron (0, 0.4)
+        { id: 'plaza_beacon_col', kind: 'circle', cx: 0.0, cz: 0.4, radius: 1.55 },
+        // Windmill base seated on its elevated NW terrace hill (-7.5, -5.4)
+        { id: 'plaza_windmill_col', kind: 'circle', cx: -7.5, cz: -5.4, radius: 2.2 },
+        // Mito's House cottage including porch eave (-6.2, 4.5)
+        { id: 'plaza_cottage_mito', kind: 'circle', cx: -6.2, cz: 4.5, radius: 2.2 },
+        // North-east workshop cottage (6.4, -4.2)
+        { id: 'plaza_cottage_ne', kind: 'circle', cx: 6.4, cz: -4.2, radius: 2.1 },
+        // South terrace cottage (-1.0, 9.6)
+        { id: 'plaza_cottage_s', kind: 'circle', cx: -1.0, cz: 9.6, radius: 2.1 },
+        // South-east koi reflection pond rim (5.4, 4.9)
+        { id: 'plaza_pond_se', kind: 'circle', cx: 5.4, cz: 4.9, radius: 3.25 },
+        // East Satellite Islet wind cairn base (23.4, -1.6)
+        { id: 'plaza_islet_cairn', kind: 'circle', cx: 23.4, cz: -1.6, radius: 0.82 },
+        // E18 Park wooden benches (plaza, pond promenade & east islet)
+        { id: 'plaza_bench_w', kind: 'circle', cx: -2.9, cz: 1.1, radius: 0.65 },
+        { id: 'plaza_bench_n', kind: 'circle', cx: -1.6, cz: -2.5, radius: 0.65 },
+        { id: 'plaza_bench_pond_w', kind: 'circle', cx: 1.75, cz: 5.45, radius: 0.65 },
+        { id: 'plaza_bench_pond_n', kind: 'circle', cx: 6.8, cz: 1.1, radius: 0.65 },
+        { id: 'plaza_bench_islet', kind: 'circle', cx: 21.2, cz: 0.65, radius: 0.65 },
+        // E18 Carved directional wooden signposts
+        { id: 'plaza_sign_center', kind: 'circle', cx: 1.8, cz: -1.9, radius: 0.35 },
+        { id: 'plaza_sign_casa', kind: 'circle', cx: -2.4, cz: 4.4, radius: 0.35 },
+        { id: 'plaza_sign_sendero', kind: 'circle', cx: 3.8, cz: -6.9, radius: 0.35 },
+        { id: 'plaza_sign_bridge', kind: 'circle', cx: 11.4, cz: -0.35, radius: 0.35 },
+        // E18 Raised stone park planters & NE workshop bench
+        { id: 'plaza_planter_w', kind: 'circle', cx: -2.5, cz: -0.6, radius: 0.58 },
+        { id: 'plaza_planter_e', kind: 'circle', cx: 2.5, cz: -0.2, radius: 0.58 },
+        { id: 'plaza_workshop_bench', kind: 'circle', cx: 4.55, cz: -4.35, radius: 0.72 },
+      ],
+      triggers: [
+        {
+          id: 'portal_plaza_to_casa',
+          zoneId: 'aldea_brisa_plaza',
+          kind: 'portal',
+          x: -3.6,
+          z: 6.1,
+          radius: 1.85,
+          labelKey: 'interaction.triggers.enterCasa.label',
+          actionKey: 'interaction.triggers.enterCasa.action',
+          targetZoneId: 'aldea_brisa_casa',
+          targetSpawnPointId: 'from_plaza',
+        },
+        {
+          id: 'portal_plaza_to_sendero',
+          zoneId: 'aldea_brisa_plaza',
+          kind: 'portal',
+          x: 6.4,
+          z: -8.4,
+          radius: 2.0,
+          labelKey: 'interaction.triggers.goToSendero.label',
+          actionKey: 'interaction.triggers.goToSendero.action',
+          targetZoneId: 'sendero_cristales',
+          targetSpawnPointId: 'trailhead',
+        },
+        {
+          id: 'inspect_plaza_beacon',
+          zoneId: 'aldea_brisa_plaza',
+          kind: 'inspect',
+          x: 0.0,
+          z: 2.5,
+          radius: 1.9,
+          labelKey: 'interaction.triggers.plazaBeacon.label',
+          actionKey: 'interaction.triggers.plazaBeacon.action',
+          inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
+          inspectBodyKey: 'interaction.inspect.plazaBeacon.body',
+        },
+        {
+          id: 'inspect_windmill_terrace',
+          zoneId: 'aldea_brisa_plaza',
+          kind: 'inspect',
+          x: -4.85,
+          z: -4.05,
+          radius: 1.85,
+          labelKey: 'interaction.triggers.windmillTerrace.label',
+          actionKey: 'interaction.triggers.windmillTerrace.action',
+          inspectTitleKey: 'interaction.inspect.windmillTerrace.title',
+          inspectBodyKey: 'interaction.inspect.windmillTerrace.body',
+        },
+        {
+          id: 'inspect_islet_lookout',
+          zoneId: 'aldea_brisa_plaza',
+          kind: 'inspect',
+          x: 22.0,
+          z: -1.6,
+          radius: 1.85,
+          labelKey: 'interaction.triggers.isletLookout.label',
+          actionKey: 'interaction.triggers.isletLookout.action',
+          inspectTitleKey: 'interaction.inspect.isletLookout.title',
+          inspectBodyKey: 'interaction.inspect.isletLookout.body',
+        },
+      ],
+    },
+    sendero_cristales: {
+      zoneId: 'sendero_cristales',
+      boundaryPadding: 0,
+      walkableRegions: [
+        // South basalt plateau (cap radius 7.2 -> walkable 6.75; full-radius inset -> center max 6.33)
+        { kind: 'circle', cx: 0.0, cz: 10.0, radius: 6.75 },
+        // Suspension bridge corridor between posts (±1.33) -> full-radius inset keeps center in [-0.90, +0.90]
+        { kind: 'box', minX: -1.32, maxX: 1.32, minZ: -4.4, maxZ: 4.8 },
+        // North basalt plateau (cap radius 8.5 -> walkable 8.05; full-radius inset -> center max 7.63)
+        { kind: 'circle', cx: 0.0, cz: -10.8, radius: 8.05 },
+      ],
+      obstacles: [
+        // Relay archway stone pillars (-2.5, -11.4) and (2.5, -11.4)
+        { id: 'sendero_pillar_l', kind: 'circle', cx: -2.5, cz: -11.4, radius: 0.76 },
+        { id: 'sendero_pillar_r', kind: 'circle', cx: 2.5, cz: -11.4, radius: 0.76 },
+        // 4 resonance crystal clusters & basalt plinths
+        { id: 'sendero_crystal_nw', kind: 'circle', cx: -4.8, cz: -8.2, radius: 1.25 },
+        { id: 'sendero_crystal_ne', kind: 'circle', cx: 4.9, cz: -7.6, radius: 1.25 },
+        { id: 'sendero_crystal_sw', kind: 'circle', cx: -4.2, cz: 7.6, radius: 1.2 },
+        { id: 'sendero_crystal_se', kind: 'circle', cx: 4.5, cz: 8.8, radius: 1.2 },
+        // E18 Trailhead & north clearing wooden signposts
+        { id: 'sendero_sign_trailhead', kind: 'circle', cx: 2.4, cz: 12.1, radius: 0.35 },
+        { id: 'sendero_sign_clearing', kind: 'circle', cx: -3.4, cz: -6.4, radius: 0.35 },
+      ],
+      triggers: [
+        {
+          id: 'portal_sendero_to_plaza',
+          zoneId: 'sendero_cristales',
+          kind: 'portal',
+          x: 0.0,
+          z: 13.4,
+          radius: 1.95,
+          labelKey: 'interaction.triggers.returnToPlaza.label',
+          actionKey: 'interaction.triggers.returnToPlaza.action',
+          targetZoneId: 'aldea_brisa_plaza',
+          targetSpawnPointId: 'from_sendero',
+        },
+        {
+          id: 'inspect_relay_arch',
+          zoneId: 'sendero_cristales',
+          kind: 'inspect',
+          x: 0.0,
+          z: -10.2,
+          radius: 2.1,
+          labelKey: 'interaction.triggers.relayArch.label',
+          actionKey: 'interaction.triggers.relayArch.action',
+          inspectTitleKey: 'interaction.inspect.relayArch.title',
+          inspectBodyKey: 'interaction.inspect.relayArch.body',
+        },
+      ],
+    },
+  };
+
+function mergeNarrativeNpcsIntoLayout(
+  layout: ZoneNavigationLayout
+): ZoneNavigationLayout {
+  const npcs = getNpcsForZone(layout.zoneId);
+  if (npcs.length === 0) {
+    return layout;
+  }
+  const npcObstacles: SolidObstacle[] = npcs.map((npc) => ({
+    id: `npc_col_${npc.id}`,
+    kind: 'circle',
+    cx: npc.position[0],
+    cz: npc.position[1],
+    radius: npc.colliderRadius,
+  }));
+  const npcTriggers: ZoneTrigger[] = npcs.map((npc) => ({
+    id: `npc_talk_${npc.id}`,
+    zoneId: npc.zoneId,
+    kind: 'npc',
+    npcId: npc.id,
+    x: npc.position[0],
+    z: npc.position[1],
+    radius: npc.interactRadius,
+    labelKey: npc.triggerLabelKey,
+    actionKey: npc.triggerActionKey,
+  }));
+  return {
+    ...layout,
+    obstacles: [...layout.obstacles, ...npcObstacles],
+    triggers: [...layout.triggers, ...npcTriggers],
+  };
+}
+
 export const ZONE_NAVIGATION_LAYOUTS: Readonly<
   Record<WorldZoneId, ZoneNavigationLayout>
 > = {
-  aldea_brisa_casa: {
-    zoneId: 'aldea_brisa_casa',
-    walkableRegions: [
-      {
-        kind: 'box',
-        minX: -4.11,
-        maxX: 4.11,
-        minZ: -3.41,
-        maxZ: 3.92,
-      },
-    ],
-    obstacles: [
-      // Study desk (center 1.5, -2.5; size 2.5 x 1.15)
-      { id: 'casa_desk', kind: 'box', minX: 0.25, maxX: 2.75, minZ: -3.08, maxZ: -1.92 },
-      // Desk stool neatly tucked in front of desk (1.35, -1.78)
-      { id: 'casa_stool', kind: 'circle', cx: 1.35, cz: -1.78, radius: 0.3 },
-      // Bed (center -3.1, -1.6; size 1.85 x 2.75)
-      { id: 'casa_bed', kind: 'box', minX: -4.03, maxX: -2.17, minZ: -2.98, maxZ: -0.22 },
-      // Bookshelf (center -1.35, -3.32; size 1.5 x 0.54)
-      {
-        id: 'casa_bookshelf',
-        kind: 'box',
-        minX: -2.1,
-        maxX: -0.6,
-        minZ: -3.59,
-        maxZ: -3.05,
-      },
-      // Explorer supply chest against right wall (center 3.82, 0.35; size 0.86 x 1.32)
-      { id: 'casa_chest', kind: 'box', minX: 3.39, maxX: 4.28, minZ: -0.32, maxZ: 1.02 },
-      // Front interior doorway wall piers flanking the 4.0m center veranda passage
-      {
-        id: 'casa_pier_left',
-        kind: 'box',
-        minX: -4.46,
-        maxX: -2.02,
-        minZ: 2.16,
-        maxZ: 2.48,
-      },
-      {
-        id: 'casa_pier_right',
-        kind: 'box',
-        minX: 2.02,
-        maxX: 4.46,
-        minZ: 2.16,
-        maxZ: 2.48,
-      },
-    ],
-    triggers: [
-      {
-        id: 'portal_casa_to_plaza',
-        zoneId: 'aldea_brisa_casa',
-        kind: 'portal',
-        x: 0.0,
-        z: 3.35,
-        radius: 1.45,
-        labelKey: 'interaction.triggers.exitToPlaza.label',
-        actionKey: 'interaction.triggers.exitToPlaza.action',
-        targetZoneId: 'aldea_brisa_plaza',
-        targetSpawnPointId: 'from_casa',
-      },
-      {
-        id: 'inspect_dario_desk',
-        zoneId: 'aldea_brisa_casa',
-        kind: 'inspect',
-        x: 1.5,
-        z: -0.95,
-        radius: 1.65,
-        labelKey: 'interaction.triggers.darioDesk.label',
-        actionKey: 'interaction.triggers.darioDesk.action',
-        inspectTitleKey: 'interaction.inspect.darioDesk.title',
-        inspectBodyKey: 'interaction.inspect.darioDesk.body',
-      },
-    ],
-  },
-  aldea_brisa_plaza: {
-    zoneId: 'aldea_brisa_plaza',
-    walkableRegions: [
-      // Main Aldea Brisa island meadow & upper windmill terrace
-      {
-        kind: 'circle',
-        cx: 0.0,
-        cz: 0.0,
-        radius: 14.5,
-      },
-      // Arched wooden footbridge spanning East-West along z = -1.6
-      {
-        kind: 'box',
-        minX: 13.0,
-        maxX: 20.6,
-        minZ: -2.45,
-        maxZ: -0.75,
-      },
-      // East Satellite Islet lookout
-      {
-        kind: 'circle',
-        cx: 22.2,
-        cz: -1.6,
-        radius: 4.15,
-      },
-    ],
-    obstacles: [
-      // Central Root Network Beacon (0, 0.4)
-      { id: 'plaza_beacon_col', kind: 'circle', cx: 0.0, cz: 0.4, radius: 1.45 },
-      // Windmill seated on its elevated NW terrace hill (-7.5, -5.4)
-      { id: 'plaza_windmill_col', kind: 'circle', cx: -7.5, cz: -5.4, radius: 2.0 },
-      // Mito's House cottage (-6.2, 4.5)
-      { id: 'plaza_cottage_mito', kind: 'circle', cx: -6.2, cz: 4.5, radius: 2.05 },
-      // North-east workshop cottage (6.4, -4.2)
-      { id: 'plaza_cottage_ne', kind: 'circle', cx: 6.4, cz: -4.2, radius: 1.95 },
-      // South terrace cottage (-1.0, 9.6 — moved cleanly out of the pond!)
-      { id: 'plaza_cottage_s', kind: 'circle', cx: -1.0, cz: 9.6, radius: 1.95 },
-      // South-east koi reflection pond (5.4, 4.9)
-      { id: 'plaza_pond_se', kind: 'circle', cx: 5.4, cz: 4.9, radius: 3.15 },
-      // East Satellite Islet wind cairn landmark (23.4, -1.6)
-      { id: 'plaza_islet_cairn', kind: 'circle', cx: 23.4, cz: -1.6, radius: 0.72 },
-    ],
-    triggers: [
-      {
-        id: 'portal_plaza_to_casa',
-        zoneId: 'aldea_brisa_plaza',
-        kind: 'portal',
-        x: -3.6,
-        z: 6.1,
-        radius: 1.85,
-        labelKey: 'interaction.triggers.enterCasa.label',
-        actionKey: 'interaction.triggers.enterCasa.action',
-        targetZoneId: 'aldea_brisa_casa',
-        targetSpawnPointId: 'from_plaza',
-      },
-      {
-        id: 'portal_plaza_to_sendero',
-        zoneId: 'aldea_brisa_plaza',
-        kind: 'portal',
-        x: 6.4,
-        z: -8.4,
-        radius: 2.0,
-        labelKey: 'interaction.triggers.goToSendero.label',
-        actionKey: 'interaction.triggers.goToSendero.action',
-        targetZoneId: 'sendero_cristales',
-        targetSpawnPointId: 'trailhead',
-      },
-      {
-        id: 'inspect_plaza_beacon',
-        zoneId: 'aldea_brisa_plaza',
-        kind: 'inspect',
-        x: 0.0,
-        z: 2.5,
-        radius: 1.9,
-        labelKey: 'interaction.triggers.plazaBeacon.label',
-        actionKey: 'interaction.triggers.plazaBeacon.action',
-        inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
-        inspectBodyKey: 'interaction.inspect.plazaBeacon.body',
-      },
-      {
-        id: 'inspect_islet_lookout',
-        zoneId: 'aldea_brisa_plaza',
-        kind: 'inspect',
-        x: 22.0,
-        z: -1.6,
-        radius: 1.85,
-        labelKey: 'interaction.triggers.isletLookout.label',
-        actionKey: 'interaction.triggers.isletLookout.action',
-        inspectTitleKey: 'interaction.inspect.isletLookout.title',
-        inspectBodyKey: 'interaction.inspect.isletLookout.body',
-      },
-    ],
-  },
-  sendero_cristales: {
-    zoneId: 'sendero_cristales',
-    walkableRegions: [
-      // South basalt plateau (center 0, 10.0; radius 7.1 -> inner walkable 6.55)
-      { kind: 'circle', cx: 0.0, cz: 10.0, radius: 6.55 },
-      // Suspension bridge corridor overlapping both plateaus smoothly (z=-3.85 to +4.55)
-      { kind: 'box', minX: -1.16, maxX: 1.16, minZ: -3.85, maxZ: 4.55 },
-      // North basalt plateau (center 0, -10.8; radius 8.4 -> inner walkable 7.85)
-      { kind: 'circle', cx: 0.0, cz: -10.8, radius: 7.85 },
-    ],
-    obstacles: [
-      // Relay archway pillars (-2.5, -11.4) and (2.5, -11.4)
-      { id: 'sendero_pillar_l', kind: 'circle', cx: -2.5, cz: -11.4, radius: 0.72 },
-      { id: 'sendero_pillar_r', kind: 'circle', cx: 2.5, cz: -11.4, radius: 0.72 },
-      // 4 resonance crystal clusters
-      { id: 'sendero_crystal_nw', kind: 'circle', cx: -4.8, cz: -8.2, radius: 1.15 },
-      { id: 'sendero_crystal_ne', kind: 'circle', cx: 4.9, cz: -7.6, radius: 1.15 },
-      { id: 'sendero_crystal_sw', kind: 'circle', cx: -4.2, cz: 7.6, radius: 1.1 },
-      { id: 'sendero_crystal_se', kind: 'circle', cx: 4.5, cz: 8.8, radius: 1.1 },
-    ],
-    triggers: [
-      {
-        id: 'portal_sendero_to_plaza',
-        zoneId: 'sendero_cristales',
-        kind: 'portal',
-        x: 0.0,
-        z: 13.4,
-        radius: 1.95,
-        labelKey: 'interaction.triggers.returnToPlaza.label',
-        actionKey: 'interaction.triggers.returnToPlaza.action',
-        targetZoneId: 'aldea_brisa_plaza',
-        targetSpawnPointId: 'from_sendero',
-      },
-      {
-        id: 'inspect_relay_arch',
-        zoneId: 'sendero_cristales',
-        kind: 'inspect',
-        x: 0.0,
-        z: -10.2,
-        radius: 2.1,
-        labelKey: 'interaction.triggers.relayArch.label',
-        actionKey: 'interaction.triggers.relayArch.action',
-        inspectTitleKey: 'interaction.inspect.relayArch.title',
-        inspectBodyKey: 'interaction.inspect.relayArch.body',
-      },
-    ],
-  },
+  aldea_brisa_casa: mergeNarrativeNpcsIntoLayout(
+    BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_casa
+  ),
+  aldea_brisa_plaza: mergeNarrativeNpcsIntoLayout(
+    BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_plaza
+  ),
+  sendero_cristales: mergeNarrativeNpcsIntoLayout(
+    BASE_ZONE_NAVIGATION_LAYOUTS.sendero_cristales
+  ),
 };
 
 export function getZoneNavigationLayout(zoneId: WorldZoneId): ZoneNavigationLayout {
@@ -403,7 +582,7 @@ function pushOutOfObstacle(
   const dz = z - closestZ;
   const distSq = dx * dx + dz * dz;
 
-  if (distSq > radius * radius) {
+  if (distSq >= radius * radius) {
     return { x, z, collided: false };
   }
 
@@ -448,33 +627,37 @@ export function resolveZoneCollision(
   readonly clampedToBounds: boolean;
 } {
   const layout = ZONE_NAVIGATION_LAYOUTS[zoneId];
+  const boundaryMargin = colliderRadius + layout.boundaryPadding;
   let x = proposedX;
   let z = proposedZ;
   let collidedObstacle = false;
   let clampedToBounds = false;
 
-  // Two relaxation passes keep corner sliding smooth and jitter-free
-  for (let pass = 0; pass < 2; pass += 1) {
+  // Four alternating projection passes guarantee corner-sliding convergence without wall or furniture overlap
+  for (let pass = 0; pass < 4; pass += 1) {
+    let passChanged = false;
+
     for (const obstacle of layout.obstacles) {
       const res = pushOutOfObstacle(x, z, obstacle, colliderRadius);
       if (res.collided) {
         x = res.x;
         z = res.z;
         collidedObstacle = true;
+        passChanged = true;
       }
     }
 
     const insideAny = layout.walkableRegions.some((region) =>
-      isInsideRegion(x, z, region, colliderRadius * 0.5)
+      isInsideRegion(x, z, region, boundaryMargin)
     );
     if (!insideAny && layout.walkableRegions.length > 0) {
-      let best = projectOntoRegion(x, z, layout.walkableRegions[0], colliderRadius * 0.5);
+      let best = projectOntoRegion(x, z, layout.walkableRegions[0], boundaryMargin);
       for (let i = 1; i < layout.walkableRegions.length; i += 1) {
         const candidate = projectOntoRegion(
           x,
           z,
           layout.walkableRegions[i],
-          colliderRadius * 0.5
+          boundaryMargin
         );
         if (candidate.distSq < best.distSq) {
           best = candidate;
@@ -483,10 +666,135 @@ export function resolveZoneCollision(
       x = best.x;
       z = best.z;
       clampedToBounds = true;
+      passChanged = true;
+    }
+
+    if (!passChanged) {
+      break;
     }
   }
 
   return { x, z, collidedObstacle, clampedToBounds };
+}
+
+/**
+ * Ray-vs-AABB slab intersection returning earliest entry t in [0, 1], or null if no hit.
+ */
+function intersectSegmentAabb(
+  origin: Vec3Point,
+  dest: Vec3Point,
+  box: CameraWallBlocker
+): number | null {
+  const dx = dest.x - origin.x;
+  const dy = dest.y - origin.y;
+  const dz = dest.z - origin.z;
+
+  let tMin = 0;
+  let tMax = 1;
+
+  const clipAxis = (o: number, d: number, minB: number, maxB: number): boolean => {
+    if (Math.abs(d) < 1e-8) {
+      return o >= minB && o <= maxB;
+    }
+    let t1 = (minB - o) / d;
+    let t2 = (maxB - o) / d;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    return tMin <= tMax;
+  };
+
+  if (
+    !clipAxis(origin.x, dx, box.minX, box.maxX) ||
+    !clipAxis(origin.y, dy, box.minY, box.maxY) ||
+    !clipAxis(origin.z, dz, box.minZ, box.maxZ)
+  ) {
+    return null;
+  }
+
+  return tMin >= 0 && tMin <= 1 ? tMin : null;
+}
+
+/**
+ * Pure deterministic interior camera wall-containment solver:
+ * - Clips the ray from lookAt -> desired camera position against solid interior wall slabs,
+ *   doorway piers, and lintel beams so the camera never penetrates or sits behind a wall.
+ * - In 'orbit' mode, allows elevated cutaway overview positions above the roof plane cleanly.
+ */
+export function resolveZoneCameraPosition(
+  zoneId: WorldZoneId,
+  lookAt: Vec3Point,
+  desired: Vec3Point,
+  mode: 'follow' | 'orbit'
+): CameraContainmentResult {
+  const containment = ZONE_NAVIGATION_LAYOUTS[zoneId].cameraContainment;
+  if (!containment) {
+    return { position: desired, clipped: false };
+  }
+
+  // Allow elevated cutaway dollhouse vantage in orbit mode once cleanly above the roof plane
+  if (mode === 'orbit' && desired.y >= containment.cutawayRoofClearY) {
+    return { position: desired, clipped: false };
+  }
+
+  let bestT = 1;
+  let clipped = false;
+
+  for (const blocker of containment.wallBlockers) {
+    const hitT = intersectSegmentAabb(lookAt, desired, blocker);
+    if (hitT !== null && hitT < bestT) {
+      bestT = hitT;
+      clipped = true;
+    }
+  }
+
+  const dx = desired.x - lookAt.x;
+  const dy = desired.y - lookAt.y;
+  const dz = desired.z - lookAt.z;
+  const totalDist = Math.hypot(dx, dy, dz);
+
+  let effectiveT = bestT;
+  if (clipped && totalDist > 1e-4) {
+    // Keep camera slightly clear of the hit plane without collapsing inside the protagonist
+    const pullbackT = Math.max(0, bestT - 0.02);
+    const minT = Math.min(1, containment.minDistanceFromTarget / totalDist);
+    effectiveT = Math.max(Math.min(minT, bestT), pullbackT);
+  }
+
+  let rx = lookAt.x + dx * effectiveT;
+  let ry = lookAt.y + dy * effectiveT;
+  let rz = lookAt.z + dz * effectiveT;
+
+  // Clamp ceiling/floor heights when the resolved camera sits inside the enclosed interior volume
+  if (rz <= containment.interiorMaxZ) {
+    const clampedY = Math.max(
+      containment.minInteriorY,
+      Math.min(containment.maxInteriorY, ry)
+    );
+    if (clampedY !== ry) {
+      ry = clampedY;
+      clipped = true;
+    }
+    const clampedX = Math.max(-3.92, Math.min(3.92, rx));
+    if (clampedX !== rx) {
+      rx = clampedX;
+      clipped = true;
+    }
+    const clampedZ = Math.max(-3.22, rz);
+    if (clampedZ !== rz) {
+      rz = clampedZ;
+      clipped = true;
+    }
+  }
+
+  return {
+    position: { x: rx, y: ry, z: rz },
+    clipped,
+  };
 }
 
 export function findNearestActiveTrigger(

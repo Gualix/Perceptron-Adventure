@@ -5,11 +5,7 @@ import type {
   MitoStudioController,
   MitoStudioTelemetry,
 } from '../../engine/mitoStudioScene';
-import type {
-  PreviewAngle,
-  PreviewAnimationPose,
-  PreviewZoom,
-} from '../../core/avatar';
+import type { PreviewAngle, PreviewAnimationPose, PreviewZoom } from '../../core/avatar';
 
 interface ProtagonistStudio3DProps {
   readonly name: string;
