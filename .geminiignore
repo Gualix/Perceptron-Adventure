@@ -1,0 +1,28 @@
+# Modelos 3D y escenas
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.blend
+*.bin
+
+# Texturas, imágenes y audio pesados
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.hdr
+*.exr
+*.mp3
+*.wav
+*.ogg
+
+# Carpetas de compilación y dependencias
+dist/
+build/
+node_modules/
+.turbo/
+
+# Lockfiles (consumen miles de tokens sin aportar contexto)
+pnpm-lock.yaml
+package-lock.json
