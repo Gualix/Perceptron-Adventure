@@ -1,0 +1,102 @@
+name: PERCEPTRON CI (E11)
+
+on:
+  push:
+    branches: [main, 'feat/*', 'fix/*']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-and-build:
+    name: Audit, Format, Lint, Typecheck, Tests & Budget
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js (from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Run E06 export, license and portability audit
+        run: pnpm run audit:e06
+
+      - name: Check Prettier formatting
+        run: pnpm run format:check
+
+      - name: Run ESLint and strict TypeScript check
+        run: pnpm run lint
+
+      - name: Run unit tests
+        run: pnpm run test
+
+      - name: Run API, Auth & Synchronized Saves integration tests (E09-E11)
+        run: pnpm run test:api
+
+      - name: Build production bundle
+        run: pnpm run build
+
+      - name: Verify cold transfer bundle budget (< 2 MB gzip)
+        run: pnpm run verify:budget
+
+      - name: Upload production dist artifact for smoke job
+        uses: actions/upload-artifact@v4
+        with:
+          name: perceptron-dist
+          path: dist/
+          retention-days: 3
+
+  smoke-preview:
+    name: Preview Smoke Verification
+    runs-on: ubuntu-latest
+    needs: quality-and-build
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js (from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'pnpm'
+
+      - name: Install dependencies from lockfile
+        run: pnpm install --frozen-lockfile
+
+      - name: Download built dist artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: perceptron-dist
+          path: dist/
+
+      - name: Verify Vite preview serves clean HTML and hashed assets
+        run: |
+          pnpm run preview -- --port 4173 --host 127.0.0.1 &
+          PREVIEW_PID=$!
+          trap "kill $PREVIEW_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/ > /tmp/preview.html; then
+              break
+            fi
+            sleep 0.5
+          done
+          grep -q "PERCEPTRON" /tmp/preview.html
+          echo "Preview smoke check passed."

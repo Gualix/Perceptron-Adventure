@@ -1,0 +1,17 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+*.tsbuildinfo
+.env*
+!.env.example
+.playwright-cli/
+.pnpm-store/
+# Gestor oficial: pnpm (ADR-001). Evitar rastrear lockfiles de otros gestores en Git.
+bun.lock
+bun.lockb
+package-lock.json
+yarn.lock
+

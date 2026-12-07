@@ -1,0 +1,7 @@
+# PERCEPTRON pnpm workspace definition (ADR-001 / ADR-002)
+# Keeps the root prototype package active today and automatically picks up
+# apps/* and packages/* as they are introduced in E09–E13 without empty folders.
+packages:
+  - '.'
+  - 'apps/*'
+  - 'packages/*'

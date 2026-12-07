@@ -1,0 +1,883 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Box,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Eye,
+  Play,
+  RotateCcw,
+  Save,
+  ShieldCheck,
+  Signpost,
+  Video,
+  X,
+} from 'lucide-react';
+import type { ProtagonistProfile } from '../core/avatar';
+import type { LocaleCode } from '../core/i18n';
+import type { SaveSlotNumber } from '../core/saves';
+import type { DioramaPalette } from '../core/settings';
+import {
+  E08_BUDGET_LIMITS,
+  evaluateSceneBudgetCompliance,
+  type RenderQualityPreset,
+} from '../core/engineBenchmark';
+import type { ZoneTrigger } from '../core/worldCollision';
+import { ALPHA_ZONE_IDS, getZoneManifest, type WorldZoneId } from '../core/worldManifest';
+import type {
+  CameraControlMode,
+  SceneManagerTelemetry,
+  WorldSceneManagerController,
+} from '../engine/sceneManager';
+
+interface BabylonTechTestScreenProps {
+  readonly locale: LocaleCode;
+  readonly profile: ProtagonistProfile;
+  readonly initialZoneId?: WorldZoneId;
+  readonly initialSpawnPointId?: string;
+  readonly activeSlotNumber: SaveSlotNumber | null;
+  readonly palette: DioramaPalette;
+  readonly reducedMotion: boolean;
+  readonly onChangePalette: (palette: DioramaPalette) => void;
+  readonly onSaveSafePoint: (
+    zoneId: WorldZoneId,
+    safePointId: string
+  ) => Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }>;
+  readonly onBack: () => void;
+  readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
+}
+
+const QUALITIES: readonly RenderQualityPreset[] = ['low', 'medium', 'high'] as const;
+const PALETTES: readonly DioramaPalette[] = ['adventure', 'dusk', 'frost'] as const;
+
+const PALETTE_SWATCH_SOLID: Readonly<Record<DioramaPalette, string>> = {
+  adventure: '#5fa833',
+  dusk: '#b8724e',
+  frost: '#5a8ab0',
+};
+
+export function BabylonTechTestScreen({
+  locale,
+  profile,
+  initialZoneId = 'aldea_brisa_plaza',
+  initialSpawnPointId,
+  activeSlotNumber,
+  palette,
+  reducedMotion,
+  onChangePalette,
+  onSaveSafePoint,
+  onBack,
+  t,
+}: BabylonTechTestScreenProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const controllerRef = useRef<WorldSceneManagerController | null>(null);
+  const initialPaletteRef = useRef<DioramaPalette>(palette);
+  const initialReducedRef = useRef<boolean>(reducedMotion);
+  const initialAppearanceRef = useRef(profile.appearance);
+  const initialZoneRef = useRef<WorldZoneId>(initialZoneId);
+  const initialSpawnRef = useRef<string | undefined>(initialSpawnPointId);
+
+  const [quality, setQuality] = useState<RenderQualityPreset>('medium');
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+  const [telemetry, setTelemetry] = useState<SceneManagerTelemetry | null>(null);
+  const [dockExpanded, setDockExpanded] = useState(false);
+  const [leakTesting, setLeakTesting] = useState(false);
+  const [savingSafePoint, setSavingSafePoint] = useState(false);
+  const [safePointNotice, setSafePointNotice] = useState<string | null>(null);
+  const [activeInspection, setActiveInspection] = useState<ZoneTrigger | null>(null);
+
+  // Lazily import E15/E16 WorldSceneManager ONLY when entering the 3D scene (0 KB in cold title bundle)
+  useEffect(() => {
+    let cancelled = false;
+    const canvas = canvasRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    void import('../engine/sceneManager')
+      .then(({ createWorldSceneManager }) => {
+        if (cancelled || !canvasRef.current) {
+          return;
+        }
+        const controller = createWorldSceneManager({
+          canvas: canvasRef.current,
+          initialZoneId: initialZoneRef.current,
+          initialSpawnPointId: initialSpawnRef.current,
+          initialQuality: 'medium',
+          initialPalette: initialPaletteRef.current,
+          initialAppearance: initialAppearanceRef.current,
+          initialCameraMode: 'follow',
+          reducedMotion: initialReducedRef.current,
+          onTelemetry: (snap) => {
+            if (!cancelled) {
+              setTelemetry(snap);
+            }
+          },
+          onContextLostChange: (lost) => {
+            if (!cancelled) {
+              setContextLost(lost);
+            }
+          },
+          onInspect: (trigger) => {
+            if (!cancelled) {
+              setActiveInspection(trigger);
+            }
+          },
+        });
+        controllerRef.current = controller;
+        setTelemetry(controller.getTelemetry());
+        setLoadState('ready');
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setLoadState('error');
+          setLoadError(err instanceof Error ? err.message : 'WebGL initialization error');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (controllerRef.current) {
+        controllerRef.current.dispose();
+        controllerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    controllerRef.current?.setPalette(palette);
+  }, [palette]);
+
+  useEffect(() => {
+    controllerRef.current?.setReducedMotion(reducedMotion);
+  }, [reducedMotion]);
+
+  useEffect(() => {
+    controllerRef.current?.setAppearance(profile.appearance);
+  }, [profile.appearance]);
+
+  // Capture Escape to dismiss an open inspection card before App's global Escape navigates back
+  useEffect(() => {
+    if (!activeInspection) {
+      return;
+    }
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setActiveInspection(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc, { capture: true });
+    return () => window.removeEventListener('keydown', handleEsc, { capture: true });
+  }, [activeInspection]);
+
+  const handleSelectQuality = (nextQuality: RenderQualityPreset) => {
+    setQuality(nextQuality);
+    controllerRef.current?.setQuality(nextQuality);
+  };
+
+  const handleSelectZone = (nextZoneId: WorldZoneId) => {
+    if (!controllerRef.current || leakTesting) {
+      return;
+    }
+    setActiveInspection(null);
+    void controllerRef.current.loadZone(nextZoneId);
+  };
+
+  const handleToggleCameraMode = () => {
+    if (!controllerRef.current) {
+      return;
+    }
+    const nextMode: CameraControlMode =
+      (telemetry?.cameraMode ?? 'follow') === 'follow' ? 'orbit' : 'follow';
+    controllerRef.current.setCameraMode(nextMode);
+  };
+
+  const handleInteract = () => {
+    if (!controllerRef.current || leakTesting) {
+      return;
+    }
+    void controllerRef.current.interact();
+  };
+
+  const handleResetCamera = () => {
+    controllerRef.current?.resetCamera();
+  };
+
+  const handleRunBenchmark = () => {
+    controllerRef.current?.startBenchmarkSweep();
+  };
+
+  const handleRunLeakTest = async () => {
+    if (!controllerRef.current || leakTesting) {
+      return;
+    }
+    setActiveInspection(null);
+    setLeakTesting(true);
+    try {
+      await controllerRef.current.runLeakStressTest();
+    } finally {
+      setLeakTesting(false);
+    }
+  };
+
+  const handleSaveSafePoint = async () => {
+    if (!telemetry || savingSafePoint || leakTesting) {
+      return;
+    }
+    setSavingSafePoint(true);
+    setSafePointNotice(null);
+    try {
+      const zoneId = telemetry.activeZoneId;
+      const safePointId = telemetry.activeSpawnPoint.safePointId;
+      const result = await onSaveSafePoint(zoneId, safePointId);
+      setSafePointNotice(
+        t('interaction.safePointSaved', {
+          zone: t(getZoneManifest(zoneId).nameKey),
+          slot: result.slotNumber,
+          rev: result.revision,
+        })
+      );
+    } catch {
+      setSafePointNotice(t('interaction.safePointSaveError'));
+    } finally {
+      setSavingSafePoint(false);
+    }
+  };
+
+  const activeZoneId: WorldZoneId = telemetry?.activeZoneId ?? initialZoneId;
+  const activeZoneManifest = getZoneManifest(activeZoneId);
+  const cameraMode: CameraControlMode = telemetry?.cameraMode ?? 'follow';
+  const activeTrigger = telemetry?.activeTrigger ?? null;
+  const playerPos = telemetry?.playerPosition ?? [0, 0, 0];
+  const isTransitioning =
+    telemetry?.transitionState === 'loading' ||
+    telemetry?.transitionState === 'disposing';
+
+  const budgetCheck = telemetry
+    ? evaluateSceneBudgetCompliance({
+        drawCalls: telemetry.drawCalls,
+        activeTriangles: telemetry.activeTriangles,
+      })
+    : null;
+
+  return (
+    <div
+      className="relative h-screen w-screen overflow-hidden bg-[var(--app-bg)] select-none"
+      data-testid="babylon-tech-screen"
+      data-load-state={loadState}
+      data-active-zone={activeZoneId}
+      data-safe-point={telemetry?.activeSpawnPoint.safePointId ?? 'none'}
+      data-save-slot={activeSlotNumber ?? 1}
+      data-transition-state={telemetry?.transitionState ?? 'idle'}
+      data-transition-count={telemetry?.transitionCount ?? 0}
+      data-active-scopes={telemetry?.activeAssetScopes ?? 0}
+      data-camera-mode={cameraMode}
+      data-player-x={playerPos[0]}
+      data-player-z={playerPos[2]}
+      data-player-moving={telemetry?.playerMoving ? 'true' : 'false'}
+      data-active-trigger={activeTrigger?.id ?? 'none'}
+      data-last-interaction={telemetry?.lastInteractionId ?? 'none'}
+      data-leak-passed={
+        telemetry?.lastLeakTestReport
+          ? String(telemetry.lastLeakTestReport.evaluation.passed)
+          : 'pending'
+      }
+      data-asset-source={telemetry?.assetSource ?? 'procedural'}
+      data-lod-level={telemetry?.activeLodLevel ?? 'high'}
+      data-quality={quality}
+      data-draw-calls={telemetry?.drawCalls ?? 0}
+      data-triangles={telemetry?.activeTriangles ?? 0}
+      data-benchmark-state={telemetry?.benchmarkState ?? 'idle'}
+    >
+      {/* Dedicated WebGL 2 Canvas Mount (sibling to HUD, zero backdrop-blur overlays) */}
+      <canvas
+        ref={canvasRef}
+        data-testid="babylon-canvas"
+        aria-label={t('techDemo3d.canvasAria')}
+        className="block h-full w-full touch-none outline-none"
+      />
+
+      {/* Minimal Top Navigation Bar (keeps viewport center completely unobstructed) */}
+      <header className="pointer-events-none absolute top-0 left-0 right-0 z-20 flex flex-wrap items-center justify-between gap-2.5 p-3 sm:p-4">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="btn-tactile btn-neu-stone inline-flex min-h-[44px] items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('common.backToMenu')}</span>
+          </button>
+
+          <div className="glass-badge px-4 py-2 border-[var(--panel-border-gold)]">
+            <p className="font-display text-xs sm:text-sm font-bold tracking-wide leading-tight text-[var(--ink-primary)]">
+              {t(activeZoneManifest.nameKey)}
+            </p>
+            <p className="text-[11px] text-[var(--ink-secondary)] leading-tight mt-0.5">
+              {t(activeZoneManifest.subtitleKey)}
+            </p>
+          </div>
+        </div>
+
+        {telemetry ? (
+          <div className="pointer-events-auto glass-badge hidden md:flex items-center gap-2 px-3.5 py-2 text-xs font-bold text-[var(--ink-primary)] tabular-nums">
+            <span className="text-[var(--accent-emerald-deep)]">
+              {telemetry.fps > 0 ? `${telemetry.fps.toFixed(1)} FPS` : '— FPS'}
+            </span>
+            <span className="text-[var(--ink-muted)]">·</span>
+            <span>{telemetry.drawCalls} DC</span>
+            <span className="text-[var(--ink-muted)]">·</span>
+            <span className="text-[var(--accent-sky)]">
+              {telemetry.gpuGeometries}G / {telemetry.gpuTextures}T
+            </span>
+            <span className="text-[var(--ink-muted)]">·</span>
+            <span>
+              {t('interaction.positionLabel')} {playerPos[0].toFixed(1)},{' '}
+              {playerPos[2].toFixed(1)}
+            </span>
+          </div>
+        ) : null}
+      </header>
+
+      {/* Loading / Error / Context Loss Overlay */}
+      {loadState === 'loading' ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--app-bg)] p-6"
+        >
+          <div className="glass-modal max-w-md p-6 text-center">
+            <Box
+              className="mx-auto h-8 w-8 text-[var(--accent-lime)] mb-3"
+              aria-hidden="true"
+            />
+            <p className="font-display text-base font-bold text-[var(--ink-primary)]">
+              {t('techDemo3d.loadingTitle')}
+            </p>
+            <p className="mt-1.5 text-xs text-[var(--ink-secondary)] leading-relaxed">
+              {t('techDemo3d.loadingBody')}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
+      {loadState === 'error' ? (
+        <div
+          role="alert"
+          className="absolute inset-0 z-30 flex items-center justify-center bg-[var(--app-bg)] p-6"
+        >
+          <div className="glass-modal max-w-md p-6 border-[var(--accent-terracotta)] space-y-3">
+            <div className="flex items-center gap-2 text-[var(--accent-terracotta)]">
+              <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
+              <p className="font-display text-base font-bold">
+                {t('techDemo3d.errorTitle')}
+              </p>
+            </div>
+            <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
+              {loadError ?? t('techDemo3d.errorFallback')}
+            </p>
+            <button
+              type="button"
+              onClick={onBack}
+              className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
+            >
+              {t('common.backToMenu')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {contextLost ? (
+        <div
+          role="alert"
+          className="glass-status-danger elevation-3 absolute top-20 left-1/2 -translate-x-1/2 z-30 px-4 py-2.5 text-xs font-bold"
+        >
+          {t('techDemo3d.contextLostNotice')}
+        </div>
+      ) : null}
+
+      {/* E16 Inspection Modal (Matte Minimal Soft Neumorphism, Elevation 3) */}
+      {activeInspection &&
+      activeInspection.inspectTitleKey &&
+      activeInspection.inspectBodyKey ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inspect-card-title"
+          data-testid="inspect-card"
+          className="pointer-events-none absolute inset-x-4 bottom-24 z-30 flex justify-center"
+        >
+          <div className="pointer-events-auto glass-modal glass-panel-gold w-full max-w-lg p-5 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-sky)]">
+                  <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('interaction.inspectBadge')}</span>
+                </span>
+                <h2
+                  id="inspect-card-title"
+                  className="font-display text-base sm:text-lg font-bold text-[var(--ink-primary)]"
+                >
+                  {t(activeInspection.inspectTitleKey)}
+                </h2>
+              </div>
+              <button
+                type="button"
+                data-testid="close-inspect-card"
+                onClick={() => setActiveInspection(null)}
+                aria-label={t('interaction.closeInspectCta')}
+                className="btn-tactile pill-option inline-flex h-9 w-9 items-center justify-center cursor-pointer"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <p className="text-xs sm:text-sm leading-relaxed text-[var(--ink-secondary)]">
+              {t(activeInspection.inspectBodyKey)}
+            </p>
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setActiveInspection(null)}
+                className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                {t('interaction.closeInspectCta')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Collapsible Bottom Control & Interaction Dock (Minimal Soft Neumorphism, zero backdrop-blur over WebGL) */}
+      {loadState === 'ready' ? (
+        <section
+          aria-label={t('techDemo3d.controlsAria')}
+          className="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center gap-2.5"
+        >
+          {/* Context-sensitive E16 Interaction Prompt */}
+          {activeTrigger && !activeInspection ? (
+            <div
+              role="region"
+              aria-live="polite"
+              data-testid="interaction-prompt"
+              data-trigger-id={activeTrigger.id}
+              data-trigger-kind={activeTrigger.kind}
+              className="pointer-events-auto glass-panel glass-panel-gold flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 w-full max-w-xl"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="glass-inset inline-flex h-8 w-8 shrink-0 items-center justify-center font-display text-xs font-bold text-[var(--accent-gold)]">
+                  {t('interaction.interactKeyBadge')}
+                </span>
+                <div className="min-w-0">
+                  <span className="block text-[10px] font-bold uppercase tracking-[0.12em] text-[var(--ink-muted)]">
+                    {activeTrigger.kind === 'portal'
+                      ? t('interaction.portalBadge')
+                      : t('interaction.inspectBadge')}
+                  </span>
+                  <p className="truncate text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                    {t(activeTrigger.labelKey)}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                data-testid="interact-cta"
+                onClick={handleInteract}
+                className="btn-tactile btn-lime-cta inline-flex min-h-[38px] items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold cursor-pointer"
+              >
+                {activeTrigger.kind === 'portal' ? (
+                  <Signpost className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{t(activeTrigger.actionKey)}</span>
+              </button>
+            </div>
+          ) : null}
+
+          <div className="pointer-events-auto glass-panel glass-panel-gold w-full max-w-5xl">
+            {/* Compact Dock Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b glass-divider">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  data-testid="toggle-dock"
+                  onClick={() => setDockExpanded((prev) => !prev)}
+                  className="btn-tactile pill-option inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer"
+                >
+                  {dockExpanded ? (
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {dockExpanded
+                      ? t('techDemo3d.hideControls')
+                      : t('techDemo3d.showControls')}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="toggle-camera-mode"
+                  onClick={handleToggleCameraMode}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    cameraMode === 'follow'
+                      ? 'pill-option pill-option-active'
+                      : 'pill-option'
+                  }`}
+                >
+                  <Video className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {cameraMode === 'follow'
+                      ? t('interaction.cameraFollowLabel')
+                      : t('interaction.cameraOrbitLabel')}
+                  </span>
+                </button>
+
+                <span className="text-[11px] font-medium text-[var(--ink-muted)] hidden md:inline">
+                  {isTransitioning
+                    ? t('sceneManager.switchingZone')
+                    : cameraMode === 'follow'
+                      ? t('interaction.controlsMoveHint')
+                      : t('techDemo3d.cameraHint')}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="save-safe-point-btn"
+                  onClick={() => void handleSaveSafePoint()}
+                  disabled={savingSafePoint || leakTesting || isTransitioning}
+                  className="btn-tactile pill-option inline-flex min-h-[36px] items-center justify-center gap-1.5 px-3 py-1 text-xs font-bold disabled:opacity-60 cursor-pointer"
+                >
+                  <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {savingSafePoint
+                      ? t('interaction.savingSafePoint')
+                      : t('interaction.saveSafePointCta')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="run-leak-stress-test"
+                  onClick={() => void handleRunLeakTest()}
+                  disabled={leakTesting || telemetry?.benchmarkState === 'running'}
+                  className="btn-tactile pill-option inline-flex min-h-[36px] items-center justify-center gap-1.5 px-3 py-1 text-xs font-bold disabled:opacity-60 cursor-pointer"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {leakTesting
+                      ? t('sceneManager.leakTestRunning')
+                      : t('sceneManager.leakTestCta')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleRunBenchmark}
+                  disabled={leakTesting || telemetry?.benchmarkState === 'running'}
+                  className="btn-tactile btn-lime-cta inline-flex min-h-[36px] items-center justify-center gap-1.5 px-3.5 py-1 text-xs font-bold disabled:opacity-60 cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    {telemetry?.benchmarkState === 'running'
+                      ? t('techDemo3d.benchmarkRunning', {
+                          pct: telemetry.benchmarkProgressPct,
+                        })
+                      : t('techDemo3d.runBenchmarkCta')}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetCamera}
+                  className="btn-tactile pill-option inline-flex min-h-[36px] items-center justify-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer"
+                >
+                  <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('techDemo3d.resetCameraCta')}</span>
+                </button>
+              </div>
+            </div>
+
+            {safePointNotice ? (
+              <div
+                role="status"
+                aria-live="polite"
+                data-testid="safe-point-saved-banner"
+                className="mx-4 mt-2.5 px-3 py-1.5 text-xs font-semibold glass-status-ok flex items-center justify-between gap-2"
+              >
+                <span>{safePointNotice}</span>
+                <button
+                  type="button"
+                  onClick={() => setSafePointNotice(null)}
+                  aria-label={t('interaction.closeInspectCta')}
+                  className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ) : null}
+
+            {dockExpanded ? (
+              <div className="p-4 grid grid-cols-1 lg:grid-cols-[360px_1fr] gap-4 items-start max-h-[44vh] overflow-y-auto">
+                {/* Column 1: Lazy Zone Switcher, Quality Segmented Track & Palette */}
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-gold)]">
+                      <Compass className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      <span>{t('sceneManager.zoneSectionLabel')}</span>
+                    </span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {ALPHA_ZONE_IDS.map((zoneId) => {
+                        const zoneEntry = getZoneManifest(zoneId);
+                        const active = activeZoneId === zoneId;
+                        return (
+                          <button
+                            key={zoneId}
+                            type="button"
+                            data-testid={`zone-btn-${zoneId}`}
+                            aria-pressed={active}
+                            disabled={leakTesting}
+                            onClick={() => handleSelectZone(zoneId)}
+                            className={`btn-tactile min-h-[38px] px-2 py-1.5 text-[11px] font-bold leading-tight text-center disabled:opacity-60 cursor-pointer ${
+                              active ? 'pill-option pill-option-active' : 'pill-option'
+                            }`}
+                          >
+                            <span className="line-clamp-2">{t(zoneEntry.nameKey)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">
+                    <div className="space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-gold)]">
+                        {t('techDemo3d.qualityLabel')}
+                      </span>
+                      <div className="segmented-track grid grid-cols-3 gap-1">
+                        {QUALITIES.map((q) => {
+                          const active = quality === q;
+                          return (
+                            <button
+                              key={q}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => handleSelectQuality(q)}
+                              className={`btn-tactile segmented-item min-h-[34px] px-2 py-1 text-xs font-bold cursor-pointer ${
+                                active ? 'segmented-item-active' : 'segmented-item-idle'
+                              }`}
+                            >
+                              {t(`techDemo3d.qualities.${q}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-sky)]">
+                        {t('settings.paletteSection')}
+                      </span>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {PALETTES.map((p) => {
+                          const active = palette === p;
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => onChangePalette(p)}
+                              className={`btn-tactile min-h-[36px] px-2 py-1 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                                active ? 'pill-option pill-option-active' : 'pill-option'
+                              }`}
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-3 w-3 rounded-full shrink-0 border border-[var(--panel-border-strong)]"
+                                style={{ backgroundColor: PALETTE_SWATCH_SOLID[p] }}
+                              />
+                              <span className="truncate">
+                                {t(`settings.palettes.${p}`)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Column 2: Real-Time WorldSceneManager Telemetry & Leak Verification */}
+                {telemetry ? (
+                  <div className="space-y-2 lg:border-l lg:border-[var(--panel-divider)] lg:pl-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-sky)]">
+                        {t('techDemo3d.metricsHeading')}
+                      </span>
+                      <span
+                        className={`rounded-lg px-2 py-0.5 text-[10px] font-bold uppercase ${
+                          budgetCheck?.passed ? 'glass-status-ok' : 'glass-status-danger'
+                        }`}
+                      >
+                        {telemetry.webglVersion} · {t('sceneManager.loadTimeMetric')}{' '}
+                        {telemetry.lastZoneLoadMs} ms
+                      </span>
+                    </div>
+
+                    <dl className="grid grid-cols-3 sm:grid-cols-6 gap-2 text-xs tabular-nums">
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">FPS</dt>
+                        <dd
+                          className="font-bold text-xs sm:text-sm text-[var(--accent-emerald-deep)] whitespace-nowrap"
+                          data-testid="metric-fps"
+                        >
+                          {telemetry.fps > 0 ? telemetry.fps.toFixed(1) : '—'}
+                        </dd>
+                      </div>
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">
+                          {t('techDemo3d.metricP95')}
+                        </dt>
+                        <dd
+                          className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] whitespace-nowrap"
+                          data-testid="metric-p95"
+                        >
+                          {telemetry.p95FrameMs > 0
+                            ? `${telemetry.p95FrameMs.toFixed(1)} ms`
+                            : '—'}
+                        </dd>
+                      </div>
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">
+                          {t('techDemo3d.metricDrawCalls')}
+                        </dt>
+                        <dd
+                          className="font-bold text-xs sm:text-sm text-[var(--ink-primary)] whitespace-nowrap"
+                          data-testid="metric-drawcalls"
+                        >
+                          {telemetry.drawCalls} / {E08_BUDGET_LIMITS.maxDrawCallsMedium}
+                        </dd>
+                      </div>
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">
+                          {t('techDemo3d.metricTriangles')}
+                        </dt>
+                        <dd
+                          className="font-bold text-xs sm:text-sm text-[var(--ink-primary)]"
+                          data-testid="metric-triangles"
+                        >
+                          {telemetry.activeTriangles.toLocaleString(locale)}
+                        </dd>
+                      </div>
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">
+                          {t('techDemo3d.metricGpuResources')}
+                        </dt>
+                        <dd
+                          className="font-bold text-xs text-[var(--ink-primary)]"
+                          data-testid="metric-gpu-resources"
+                        >
+                          {telemetry.gpuGeometries}G / {telemetry.gpuTextures}T
+                        </dd>
+                      </div>
+                      <div className="glass-inset px-2.5 py-1.5">
+                        <dt className="text-[10px] text-[var(--ink-muted)]">
+                          {t('sceneManager.scopesMetric')}
+                        </dt>
+                        <dd
+                          className="font-bold text-xs sm:text-sm text-[var(--accent-sky)] whitespace-nowrap"
+                          data-testid="metric-scopes"
+                        >
+                          {telemetry.activeAssetScopes} · #{telemetry.transitionCount}
+                        </dd>
+                      </div>
+                    </dl>
+
+                    {telemetry.lastLeakTestReport ? (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        data-testid="leak-test-summary"
+                        className={`px-3 py-1.5 text-[11px] tabular-nums ${
+                          telemetry.lastLeakTestReport.evaluation.passed
+                            ? 'glass-status-ok'
+                            : 'glass-status-danger'
+                        }`}
+                      >
+                        {telemetry.lastLeakTestReport.evaluation.passed
+                          ? t('sceneManager.leakTestPass', {
+                              transitions:
+                                telemetry.lastLeakTestReport.transitionsExecuted,
+                              deltaGeo:
+                                telemetry.lastLeakTestReport.evaluation.deltaGeometries,
+                              deltaTex:
+                                telemetry.lastLeakTestReport.evaluation.deltaTextures,
+                              scopes:
+                                telemetry.lastLeakTestReport.evaluation.activeScopesAfter,
+                            })
+                          : t('sceneManager.leakTestFail', {
+                              reasons:
+                                telemetry.lastLeakTestReport.evaluation.reasons.join(
+                                  ' · '
+                                ),
+                            })}
+                      </div>
+                    ) : null}
+
+                    {telemetry.lastBenchmarkSummary ? (
+                      <div
+                        role="status"
+                        aria-live="polite"
+                        data-testid="benchmark-summary"
+                        className="glass-status-ok px-3 py-1.5 text-[11px] tabular-nums"
+                      >
+                        <span className="font-bold text-[var(--accent-gold)]">
+                          ✓ {t('techDemo3d.benchmarkDoneTitle')}:{' '}
+                        </span>
+                        <span>
+                          {t('techDemo3d.benchmarkDoneStats', {
+                            fps: telemetry.lastBenchmarkSummary.avgFps,
+                            median: telemetry.lastBenchmarkSummary.medianFrameMs,
+                            p95: telemetry.lastBenchmarkSummary.p95FrameMs,
+                            samples: telemetry.lastBenchmarkSummary.sampleCount,
+                          })}
+                        </span>
+                      </div>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[10px] text-[var(--ink-muted)]">
+                      <span
+                        className="truncate max-w-[320px]"
+                        title={telemetry.rendererLabel}
+                      >
+                        GPU: {telemetry.rendererLabel}
+                      </span>
+                      <span>
+                        {t('techDemo3d.metricMemory')}:{' '}
+                        {telemetry.jsHeapUsedMb !== null
+                          ? `${telemetry.jsHeapUsedMb} MB`
+                          : t('techDemo3d.memoryUnavailable')}
+                      </span>
+                      {telemetry.isSoftwareWebGL ? (
+                        <span className="font-semibold text-[var(--accent-gold)]">
+                          {t('techDemo3d.softwareWebglNote')}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

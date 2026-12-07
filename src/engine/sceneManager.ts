@@ -1,0 +1,1199 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import {
+  CANONICAL_MITO_APPEARANCE,
+  type AvatarAppearance,
+} from '../content/avatarCatalog';
+import {
+  computeFrameTimeStats,
+  QUALITY_PRESETS,
+  type FrameTimeStats,
+  type RenderQualityPreset,
+  type SceneTelemetrySnapshot,
+} from '../core/engineBenchmark';
+import type { DioramaPalette } from '../core/settings';
+import {
+  findNearestActiveTrigger,
+  getZoneNavigationLayout,
+  SPRINT_SPEED_MPS,
+  stepCharacterMovement,
+  type CharacterMotionState,
+  type ZoneTrigger,
+} from '../core/worldCollision';
+import {
+  ALPHA_ZONE_IDS,
+  evaluateZoneTransitionLeak,
+  getZoneManifest,
+  resolveZoneSpawnPoint,
+  type LeakStressTestReport,
+  type ResourceLedgerSnapshot,
+  type SceneTransitionState,
+  type WorldZoneId,
+  type ZoneSpawnPoint,
+} from '../core/worldManifest';
+import { ProceduralAssetManager } from './assetManager';
+import { createSkyDome, DIORAMA_PALETTE_THEMES } from './dioramaProps';
+import { createMitoRig } from './mitoRigBuilder';
+import {
+  countObjectTriangles,
+  createManagedWebGLContext,
+  disposeObject3DTree,
+} from './webglRuntime';
+import type { WorldZoneInstance, ZoneBuildContext } from './zones/types';
+
+export type CameraControlMode = 'follow' | 'orbit';
+
+export interface SceneManagerTelemetry extends SceneTelemetrySnapshot {
+  readonly activeZoneId: WorldZoneId;
+  readonly activeSpawnPoint: ZoneSpawnPoint;
+  readonly transitionState: SceneTransitionState;
+  readonly transitionCount: number;
+  readonly lastZoneLoadMs: number;
+  readonly activeAssetScopes: number;
+  readonly trackedScopedObjects: number;
+  readonly lastLeakTestReport: LeakStressTestReport | null;
+  readonly cameraMode: CameraControlMode;
+  readonly playerPosition: readonly [number, number, number];
+  readonly playerMoving: boolean;
+  readonly activeTrigger: ZoneTrigger | null;
+  readonly lastInteractionId: string | null;
+}
+
+export interface WorldSceneManagerOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly initialZoneId?: WorldZoneId;
+  readonly initialSpawnPointId?: string;
+  readonly initialQuality: RenderQualityPreset;
+  readonly initialPalette: DioramaPalette;
+  readonly initialAppearance?: AvatarAppearance;
+  readonly initialCameraMode?: CameraControlMode;
+  readonly reducedMotion: boolean;
+  readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
+  readonly onContextLostChange: (lost: boolean) => void;
+  readonly onInspect?: (trigger: ZoneTrigger | null) => void;
+}
+
+export interface WorldSceneManagerController {
+  loadZone(zoneId: WorldZoneId, spawnPointId?: string): Promise<void>;
+  setQuality(quality: RenderQualityPreset): void;
+  setPalette(palette: DioramaPalette): void;
+  setReducedMotion(reducedMotion: boolean): void;
+  setCameraMode(mode: CameraControlMode): void;
+  setAppearance(appearance: AvatarAppearance): void;
+  setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
+  interact(): Promise<ZoneTrigger | null>;
+  resetCamera(): void;
+  startBenchmarkSweep(): void;
+  runLeakStressTest(): Promise<LeakStressTestReport>;
+  getTelemetry(): SceneManagerTelemetry;
+  getResourceLedger(): ResourceLedgerSnapshot;
+  dispose(): void;
+}
+
+interface FollowCameraFraming {
+  readonly distance: number;
+  readonly minDistance: number;
+  readonly maxDistance: number;
+  readonly heightOffset: number;
+  readonly lookHeight: number;
+  readonly defaultYaw: number;
+  readonly minYaw?: number;
+  readonly maxYaw?: number;
+}
+
+const ZONE_FOLLOW_FRAMING: Readonly<Record<WorldZoneId, FollowCameraFraming>> = {
+  aldea_brisa_casa: {
+    distance: 5.7,
+    minDistance: 4.2,
+    maxDistance: 7.4,
+    heightOffset: 2.95,
+    lookHeight: 1.15,
+    defaultYaw: 0.08,
+    minYaw: -0.72,
+    maxYaw: 0.72,
+  },
+  aldea_brisa_plaza: {
+    distance: 9.8,
+    minDistance: 5.8,
+    maxDistance: 15.0,
+    heightOffset: 4.9,
+    lookHeight: 1.2,
+    defaultYaw: 0.14,
+  },
+  sendero_cristales: {
+    distance: 9.6,
+    minDistance: 5.8,
+    maxDistance: 14.5,
+    heightOffset: 4.8,
+    lookHeight: 1.2,
+    defaultYaw: 0.08,
+  },
+};
+
+// Reusable scratch helpers (zero per-frame GC allocation)
+const _targetCamPos = new THREE.Vector3();
+const _targetLookAt = new THREE.Vector3();
+
+function getJsHeapUsedMb(): number | null {
+  const perf = performance as Performance & {
+    memory?: { readonly usedJSHeapSize: number };
+  };
+  if (!perf.memory || typeof perf.memory.usedJSHeapSize !== 'number') {
+    return null;
+  }
+  return Number((perf.memory.usedJSHeapSize / (1024 * 1024)).toFixed(1));
+}
+
+function isEditableEventTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return (
+    tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable
+  );
+}
+
+async function buildZoneLazily(
+  zoneId: WorldZoneId,
+  ctx: ZoneBuildContext
+): Promise<WorldZoneInstance> {
+  if (zoneId === 'aldea_brisa_casa') {
+    const mod = await import('./zones/aldeaBrisaCasaZone');
+    return mod.buildAldeaBrisaCasaZone(ctx);
+  }
+  if (zoneId === 'sendero_cristales') {
+    const mod = await import('./zones/senderoCristalesZone');
+    return mod.buildSenderoCristalesZone(ctx);
+  }
+  const mod = await import('./zones/aldeaBrisaPlazaZone');
+  return mod.buildAldeaBrisaPlazaZone(ctx);
+}
+
+/**
+ * Builds matte Minimal Soft Neumorphism diegetic markers for a zone's portals
+ * and inspection triggers. Tracked in the zone's active scope so every geometry
+ * and material is disposed cleanly when leaving the zone.
+ */
+function buildZoneTriggerMarkers(
+  zoneId: WorldZoneId,
+  groundHeightAt: (x: number, z: number) => number
+): {
+  readonly group: THREE.Group;
+  readonly animatedDiamonds: readonly {
+    readonly mesh: THREE.Mesh;
+    readonly baseY: number;
+  }[];
+} {
+  const group = new THREE.Group();
+  group.name = `TriggerMarkers:${zoneId}`;
+  const layout = getZoneNavigationLayout(zoneId);
+  const animatedDiamonds: { readonly mesh: THREE.Mesh; readonly baseY: number }[] = [];
+
+  const portalRingMat = new THREE.MeshStandardMaterial({
+    color: '#d4b262',
+    roughness: 0.84,
+    metalness: 0.08,
+    flatShading: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const portalPostMat = new THREE.MeshStandardMaterial({
+    color: '#5c6b78',
+    roughness: 0.88,
+    metalness: 0.04,
+    flatShading: true,
+  });
+  const inspectRingMat = new THREE.MeshStandardMaterial({
+    color: '#4ab5aa',
+    roughness: 0.84,
+    metalness: 0.06,
+    flatShading: true,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  const inspectMarkerMat = new THREE.MeshStandardMaterial({
+    color: '#72c4bb',
+    roughness: 0.82,
+    metalness: 0.06,
+    flatShading: true,
+  });
+
+  for (const trigger of layout.triggers) {
+    const baseGroundY = groundHeightAt(trigger.x, trigger.z);
+    const markerRoot = new THREE.Group();
+    markerRoot.name = `Trigger:${trigger.id}`;
+    markerRoot.position.set(trigger.x, baseGroundY, trigger.z);
+
+    if (trigger.kind === 'portal') {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.86, 0.055, 6, 20),
+        portalRingMat
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.04;
+      markerRoot.add(ring);
+
+      for (const side of [-1, 1] as const) {
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.12, 0.62, 6),
+          portalPostMat
+        );
+        post.position.set(side * 0.92, 0.31, 0);
+        markerRoot.add(post);
+
+        const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), portalRingMat);
+        cap.position.set(side * 0.92, 0.72, 0);
+        markerRoot.add(cap);
+      }
+    } else {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.045, 6, 18),
+        inspectRingMat
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.04;
+      markerRoot.add(ring);
+
+      const diamond = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.14, 0),
+        inspectMarkerMat
+      );
+      const baseY = 0.96;
+      diamond.position.y = baseY;
+      markerRoot.add(diamond);
+      animatedDiamonds.push({ mesh: diamond, baseY });
+    }
+
+    group.add(markerRoot);
+  }
+
+  return { group, animatedDiamonds };
+}
+
+/**
+ * E15/E16 WorldSceneManager — Centralized 3D Scene Lifecycle, Scoped Resources,
+ * Playable Third-Person Mito Controller, Collision & Interactive Triggers.
+ */
+export function createWorldSceneManager(
+  options: WorldSceneManagerOptions
+): WorldSceneManagerController {
+  const { canvas } = options;
+  const assetManager = new ProceduralAssetManager();
+  const managed = createManagedWebGLContext(canvas, { alpha: false });
+  const { renderer, isSoftwareWebGL, rendererLabel, webglVersion } = managed;
+
+  let currentQuality: RenderQualityPreset = options.initialQuality;
+  let currentPalette: DioramaPalette = options.initialPalette;
+  let currentReducedMotion = options.reducedMotion;
+  let cameraMode: CameraControlMode = options.initialCameraMode ?? 'follow';
+  let disposed = false;
+
+  let activeZoneId: WorldZoneId = options.initialZoneId ?? 'aldea_brisa_plaza';
+  let activeSpawnPoint: ZoneSpawnPoint = resolveZoneSpawnPoint(
+    activeZoneId,
+    options.initialSpawnPointId
+  );
+  let activeZone: WorldZoneInstance | null = null;
+  let activeScopeId: string | null = null;
+  let activeTriggerDiamonds: readonly {
+    readonly mesh: THREE.Mesh;
+    readonly baseY: number;
+  }[] = [];
+  let transitionState: SceneTransitionState = 'idle';
+  let transitionToken = 0;
+  let transitionCount = 0;
+  let scopeSequence = 0;
+  let lastZoneLoadMs = 0;
+  let lastLeakTestReport: LeakStressTestReport | null = null;
+
+  // E16 Player locomotion & interaction state
+  let playerState: CharacterMotionState = {
+    x: activeSpawnPoint.position[0],
+    z: activeSpawnPoint.position[2],
+    yaw: activeSpawnPoint.yawRadians,
+    speed: 0,
+    isMoving: false,
+    isSprinting: false,
+  };
+  let playerGroundY = activeSpawnPoint.position[1];
+  let activeTrigger: ZoneTrigger | null = null;
+  let lastInteractionId: string | null = null;
+
+  // Follow camera spherical offset
+  let followYaw = ZONE_FOLLOW_FRAMING[activeZoneId].defaultYaw;
+  let followDistance = ZONE_FOLLOW_FRAMING[activeZoneId].distance;
+  let pointerDraggingFollow = false;
+  let lastPointerX = 0;
+
+  // Keyboard & virtual movement input state
+  const pressedKeys = new Set<string>();
+  let virtualMoveX = 0;
+  let virtualMoveZ = 0;
+  let virtualSprint = false;
+
+  const scene = new THREE.Scene();
+  scene.environment = managed.environmentTexture;
+  // Strict Minimal Soft Neumorphism matte IBL fill (zero specular glare)
+  scene.environmentIntensity = 0.14;
+
+  let activeTheme = DIORAMA_PALETTE_THEMES[currentPalette];
+  scene.fog = new THREE.FogExp2(activeTheme.fogColor, 0.0046);
+
+  const width = Math.max(canvas.clientWidth || window.innerWidth, 320);
+  const height = Math.max(canvas.clientHeight || window.innerHeight, 240);
+  renderer.setSize(width, height, false);
+
+  const initialPreset = getZoneManifest(activeZoneId).cameraPreset;
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.25, 280);
+  camera.position.set(...initialPreset.position);
+
+  const controls = new OrbitControls(camera, canvas);
+  controls.target.set(...initialPreset.target);
+  controls.enableDamping = !isSoftwareWebGL;
+  controls.dampingFactor = 0.07;
+  controls.minDistance = initialPreset.minDistance;
+  controls.maxDistance = initialPreset.maxDistance;
+  controls.maxPolarAngle = initialPreset.maxPolarAngle;
+  controls.minPolarAngle = 0.22;
+  controls.enabled = cameraMode === 'orbit';
+  controls.update();
+
+  // Smooth camera glide state (canceled immediately when user grabs OrbitControls)
+  let cameraGliding = false;
+  _targetCamPos.set(...initialPreset.position);
+  _targetLookAt.set(...initialPreset.target);
+  const handleControlsStart = () => {
+    cameraGliding = false;
+    benchmarkState = benchmarkState === 'running' ? 'idle' : benchmarkState;
+  };
+  controls.addEventListener('start', handleControlsStart);
+
+  // Persistent Sky Dome + 3-point Matte Lighting Rig (1 shadow caster)
+  const skyDome = createSkyDome(activeTheme);
+  scene.add(skyDome.mesh);
+
+  const sunLight = new THREE.DirectionalLight(
+    activeTheme.sunColor,
+    activeTheme.sunIntensity
+  );
+  sunLight.position.set(18, 28, 16);
+  sunLight.castShadow = !isSoftwareWebGL && QUALITY_PRESETS[currentQuality].enableShadows;
+  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.camera.left = -24;
+  sunLight.shadow.camera.right = 24;
+  sunLight.shadow.camera.top = 24;
+  sunLight.shadow.camera.bottom = -24;
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 75;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.02;
+  scene.add(sunLight);
+
+  const hemiLight = new THREE.HemisphereLight(
+    activeTheme.hemiSky,
+    activeTheme.hemiGround,
+    activeTheme.hemiIntensity
+  );
+  scene.add(hemiLight);
+
+  const rimLight = new THREE.DirectionalLight(activeTheme.rimColor, 0.26);
+  rimLight.position.set(-18, 12, -16);
+  scene.add(rimLight);
+
+  // Persistent playable Mito rig (never re-created on zone transitions -> zero ΔGeo leaks)
+  const mitoRig = createMitoRig(options.initialAppearance ?? CANONICAL_MITO_APPEARANCE);
+  const contactShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.42, 16),
+    new THREE.MeshBasicMaterial({
+      color: '#101b26',
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.025;
+  mitoRig.root.add(contactShadow);
+  scene.add(mitoRig.root);
+
+  // Benchmark & frame pacing telemetry state
+  let benchmarkState: 'idle' | 'running' | 'completed' = 'idle';
+  let benchmarkReturnCameraMode: CameraControlMode = cameraMode;
+  let benchmarkProgressPct = 0;
+  let benchmarkElapsedSec = 0;
+  let benchmarkSamples: number[] = [];
+  let lastBenchmarkSummary: FrameTimeStats | null = null;
+  const rollingFrameDeltas: number[] = [];
+  let lastFrameTimestamp = performance.now();
+  let lastTelemetryEmit = 0;
+  let elapsedSeconds = 0;
+  let cancelNextFrame: (() => void) | null = null;
+  let contextLost = false;
+
+  const clampFollowYaw = (zoneId: WorldZoneId, yaw: number): number => {
+    const framing = ZONE_FOLLOW_FRAMING[zoneId];
+    if (framing.minYaw !== undefined && framing.maxYaw !== undefined) {
+      return Math.max(framing.minYaw, Math.min(framing.maxYaw, yaw));
+    }
+    return yaw;
+  };
+
+  const syncMitoTransform = () => {
+    playerGroundY = activeZone
+      ? activeZone.groundHeightAt(playerState.x, playerState.z)
+      : activeSpawnPoint.position[1];
+    mitoRig.root.position.set(playerState.x, playerGroundY, playerState.z);
+    mitoRig.root.rotation.y = playerState.yaw;
+  };
+
+  const computeFollowCameraTargets = () => {
+    const framing = ZONE_FOLLOW_FRAMING[activeZoneId];
+    const camX = playerState.x + Math.sin(followYaw) * followDistance;
+    const camZ = playerState.z + Math.cos(followYaw) * followDistance;
+    const groundAtCam = activeZone
+      ? activeZone.groundHeightAt(camX, camZ)
+      : playerGroundY;
+    const camY = Math.max(playerGroundY + framing.heightOffset, groundAtCam + 1.65);
+    _targetCamPos.set(camX, camY, camZ);
+    _targetLookAt.set(playerState.x, playerGroundY + framing.lookHeight, playerState.z);
+  };
+
+  const snapFollowCamera = () => {
+    computeFollowCameraTargets();
+    camera.position.copy(_targetCamPos);
+    controls.target.copy(_targetLookAt);
+    camera.lookAt(_targetLookAt);
+    cameraGliding = false;
+  };
+
+  const unloadActiveZone = () => {
+    if (!activeZone && !activeScopeId) {
+      return;
+    }
+    transitionState = 'disposing';
+    activeTriggerDiamonds = [];
+    if (activeZone) {
+      activeZone.dispose();
+      scene.remove(activeZone.root);
+      disposeObject3DTree(activeZone.root);
+      activeZone = null;
+    }
+    if (activeScopeId) {
+      assetManager.disposeScope(activeScopeId);
+      activeScopeId = null;
+    }
+    renderer.renderLists.dispose();
+  };
+
+  const applyCameraPreset = (zoneId: WorldZoneId, immediate: boolean) => {
+    const framing = ZONE_FOLLOW_FRAMING[zoneId];
+    followYaw = framing.defaultYaw;
+    followDistance = framing.distance;
+
+    if (cameraMode === 'follow') {
+      controls.enabled = false;
+      if (immediate || currentReducedMotion) {
+        snapFollowCamera();
+      } else {
+        computeFollowCameraTargets();
+      }
+      return;
+    }
+
+    controls.enabled = true;
+    const preset = getZoneManifest(zoneId).cameraPreset;
+    controls.minDistance = preset.minDistance;
+    controls.maxDistance = preset.maxDistance;
+    controls.maxPolarAngle = preset.maxPolarAngle;
+    _targetCamPos.set(...preset.position);
+    _targetLookAt.set(...preset.target);
+    if (immediate || currentReducedMotion) {
+      camera.position.copy(_targetCamPos);
+      controls.target.copy(_targetLookAt);
+      controls.update();
+      cameraGliding = false;
+    } else {
+      cameraGliding = true;
+    }
+  };
+
+  const getResourceLedger = (): ResourceLedgerSnapshot => {
+    const scopeStats = assetManager.getScopeStats();
+    return {
+      zoneId: activeZoneId,
+      geometries: renderer.info.memory.geometries,
+      textures: renderer.info.memory.textures,
+      activeScopes: scopeStats.activeScopeCount,
+      trackedObjects: scopeStats.trackedObjectCount,
+      transitionCount,
+    };
+  };
+
+  const buildTelemetry = (): SceneManagerTelemetry => {
+    const stats = computeFrameTimeStats(rollingFrameDeltas);
+    const scopeStats = assetManager.getScopeStats();
+    const activeTriangles =
+      (activeZone ? countObjectTriangles(activeZone.root) : 0) +
+      countObjectTriangles(mitoRig.root);
+    const totalMeshes = activeZone
+      ? (() => {
+          let count = 0;
+          activeZone.root.traverse((obj) => {
+            if ((obj as THREE.Mesh).isMesh) {
+              count += 1;
+            }
+          });
+          return count;
+        })()
+      : 0;
+
+    return {
+      activeZoneId,
+      activeSpawnPoint,
+      transitionState,
+      transitionCount,
+      lastZoneLoadMs,
+      activeAssetScopes: scopeStats.activeScopeCount,
+      trackedScopedObjects: scopeStats.trackedObjectCount,
+      lastLeakTestReport,
+      cameraMode,
+      playerPosition: [
+        Number(playerState.x.toFixed(2)),
+        Number(playerGroundY.toFixed(2)),
+        Number(playerState.z.toFixed(2)),
+      ],
+      playerMoving: playerState.isMoving,
+      activeTrigger,
+      lastInteractionId,
+      quality: currentQuality,
+      rendererLabel,
+      isSoftwareWebGL,
+      webglVersion,
+      proceduralReady: activeZone !== null,
+      assetBuildMs: lastZoneLoadMs,
+      assetSource: 'procedural',
+      activeLodLevel: 'high',
+      activeTriangles,
+      drawCalls: renderer.info.render.calls,
+      totalMeshes,
+      totalInstances: activeZone ? activeZone.getInstanceCount() : 0,
+      gpuGeometries: renderer.info.memory.geometries,
+      gpuTextures: renderer.info.memory.textures,
+      jsHeapUsedMb: getJsHeapUsedMb(),
+      fps: stats.avgFps,
+      medianFrameMs: stats.medianFrameMs,
+      p95FrameMs: stats.p95FrameMs,
+      benchmarkState,
+      benchmarkProgressPct,
+      lastBenchmarkSummary,
+    };
+  };
+
+  const loadZone = async (
+    zoneId: WorldZoneId,
+    spawnPointId?: string,
+    immediateCamera = false
+  ): Promise<void> => {
+    if (disposed) {
+      return;
+    }
+
+    const token = ++transitionToken;
+    const started = performance.now();
+    transitionState = 'loading';
+    options.onInspect?.(null);
+    options.onTelemetry(buildTelemetry());
+
+    try {
+      unloadActiveZone();
+      scopeSequence += 1;
+      const nextScopeId = `zone:${zoneId}:${scopeSequence}`;
+      const nextZone = await buildZoneLazily(zoneId, {
+        assetManager,
+        scopeId: nextScopeId,
+        theme: activeTheme,
+        quality: currentQuality,
+        isSoftwareWebGL,
+      });
+
+      // If another loadZone() or dispose() superseded this load, discard cleanly
+      if (disposed || token !== transitionToken) {
+        nextZone.dispose();
+        disposeObject3DTree(nextZone.root);
+        assetManager.disposeScope(nextScopeId);
+        return;
+      }
+
+      // Build matte diegetic portal & inspection markers inside the zone scope
+      const markers = buildZoneTriggerMarkers(zoneId, (x, z) =>
+        nextZone.groundHeightAt(x, z)
+      );
+      nextZone.root.add(markers.group);
+      assetManager.trackInScope(nextScopeId, markers.group);
+
+      activeZone = nextZone;
+      activeScopeId = nextScopeId;
+      activeTriggerDiamonds = markers.animatedDiamonds;
+      activeZoneId = zoneId;
+      activeSpawnPoint = resolveZoneSpawnPoint(zoneId, spawnPointId);
+
+      playerState = {
+        x: activeSpawnPoint.position[0],
+        z: activeSpawnPoint.position[2],
+        yaw: activeSpawnPoint.yawRadians,
+        speed: 0,
+        isMoving: false,
+        isSprinting: false,
+      };
+      syncMitoTransform();
+      activeTrigger = findNearestActiveTrigger(zoneId, playerState.x, playerState.z);
+
+      scene.add(nextZone.root);
+      transitionCount += 1;
+      lastZoneLoadMs = Number((performance.now() - started).toFixed(2));
+      transitionState = 'active';
+      applyCameraPreset(zoneId, immediateCamera || cameraMode === 'follow');
+
+      if (!contextLost) {
+        if (!isSoftwareWebGL) {
+          renderer.compile(scene, camera);
+        }
+        renderer.render(scene, camera);
+      }
+
+      options.onTelemetry(buildTelemetry());
+    } catch (error) {
+      if (!disposed && token === transitionToken) {
+        transitionState = 'error';
+        options.onTelemetry(buildTelemetry());
+      }
+      throw error;
+    }
+  };
+
+  const interact = async (): Promise<ZoneTrigger | null> => {
+    if (disposed || transitionState !== 'active' || !activeTrigger) {
+      return null;
+    }
+    const triggered = activeTrigger;
+    lastInteractionId = triggered.id;
+    mitoRig.triggerInteract();
+
+    if (triggered.kind === 'portal' && triggered.targetZoneId) {
+      options.onInspect?.(null);
+      await loadZone(triggered.targetZoneId, triggered.targetSpawnPointId, true);
+      return triggered;
+    }
+
+    if (triggered.kind === 'inspect') {
+      options.onInspect?.(triggered);
+      options.onTelemetry(buildTelemetry());
+      return triggered;
+    }
+
+    return triggered;
+  };
+
+  const applyQualitySettings = (nextQuality: RenderQualityPreset) => {
+    currentQuality = nextQuality;
+    const cfg = QUALITY_PRESETS[nextQuality];
+    renderer.setPixelRatio(
+      isSoftwareWebGL
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, 2) / cfg.hardwareScaling
+    );
+    sunLight.castShadow = !isSoftwareWebGL && cfg.enableShadows;
+    if (cfg.shadowMapSize > 0 && !isSoftwareWebGL) {
+      sunLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+      sunLight.shadow.map?.dispose();
+      sunLight.shadow.map = null;
+    }
+    activeZone?.applyQuality(nextQuality);
+  };
+
+  const applyPaletteTheme = (nextPalette: DioramaPalette) => {
+    currentPalette = nextPalette;
+    activeTheme = DIORAMA_PALETTE_THEMES[nextPalette];
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.set(activeTheme.fogColor);
+    }
+    skyDome.updatePalette(activeTheme);
+    sunLight.color.set(activeTheme.sunColor);
+    sunLight.intensity = activeTheme.sunIntensity;
+    hemiLight.color.set(activeTheme.hemiSky);
+    hemiLight.groundColor.set(activeTheme.hemiGround);
+    hemiLight.intensity = activeTheme.hemiIntensity;
+    rimLight.color.set(activeTheme.rimColor);
+    activeZone?.applyPalette(activeTheme);
+  };
+
+  const runLeakStressTest = async (): Promise<LeakStressTestReport> => {
+    const startZone = activeZoneId;
+    const others = ALPHA_ZONE_IDS.filter((id) => id !== startZone);
+    const sequence: WorldZoneId[] = [
+      ...others,
+      startZone,
+      others[0] ?? startZone,
+      startZone,
+    ];
+
+    if (!contextLost) {
+      renderer.render(scene, camera);
+    }
+    const baseline = getResourceLedger();
+
+    for (const nextId of sequence) {
+      if (disposed) {
+        break;
+      }
+      await loadZone(nextId, undefined, true);
+    }
+
+    if (!contextLost && !disposed) {
+      renderer.render(scene, camera);
+    }
+    const finalSnapshot = getResourceLedger();
+    const evaluation = evaluateZoneTransitionLeak(baseline, finalSnapshot, {
+      maxAllowedGeometryDelta: 0,
+      maxAllowedTextureDelta: 0,
+      expectedActiveScopes: 1,
+    });
+
+    const report: LeakStressTestReport = {
+      completedAtUtc: new Date().toISOString(),
+      sequence,
+      transitionsExecuted: sequence.length,
+      baseline,
+      final: finalSnapshot,
+      evaluation,
+    };
+    lastLeakTestReport = report;
+    options.onTelemetry(buildTelemetry());
+    return report;
+  };
+
+  const handleResize = () => {
+    if (disposed) {
+      return;
+    }
+    const w = Math.max(canvas.clientWidth || window.innerWidth, 320);
+    const h = Math.max(canvas.clientHeight || window.innerHeight, 240);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  };
+
+  const handleContextLost = (event: Event) => {
+    event.preventDefault();
+    contextLost = true;
+    options.onContextLostChange(true);
+  };
+
+  const handleContextRestored = () => {
+    contextLost = false;
+    options.onContextLostChange(false);
+    if (!disposed) {
+      renderer.render(scene, camera);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    if (disposed || isEditableEventTarget(event.target)) {
+      return;
+    }
+    const { code } = event;
+    if (
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Space'
+    ) {
+      event.preventDefault();
+    }
+    pressedKeys.add(code);
+
+    if ((code === 'KeyE' || code === 'Space') && !event.repeat && activeTrigger) {
+      void interact();
+    }
+  };
+
+  const handleKeyUp = (event: KeyboardEvent) => {
+    pressedKeys.delete(event.code);
+  };
+
+  const handleWindowBlur = () => {
+    pressedKeys.clear();
+    pointerDraggingFollow = false;
+  };
+
+  const handleCanvasPointerDown = (event: PointerEvent) => {
+    if (cameraMode !== 'follow' || event.button !== 0) {
+      return;
+    }
+    pointerDraggingFollow = true;
+    lastPointerX = event.clientX;
+  };
+
+  const handleCanvasPointerMove = (event: PointerEvent) => {
+    if (!pointerDraggingFollow || cameraMode !== 'follow') {
+      return;
+    }
+    const dx = event.clientX - lastPointerX;
+    lastPointerX = event.clientX;
+    followYaw = clampFollowYaw(activeZoneId, followYaw - dx * 0.0055);
+  };
+
+  const handleCanvasPointerUp = () => {
+    pointerDraggingFollow = false;
+  };
+
+  const handleCanvasWheel = (event: WheelEvent) => {
+    if (cameraMode !== 'follow') {
+      return;
+    }
+    const framing = ZONE_FOLLOW_FRAMING[activeZoneId];
+    followDistance = Math.max(
+      framing.minDistance,
+      Math.min(framing.maxDistance, followDistance + Math.sign(event.deltaY) * 0.55)
+    );
+  };
+
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('keydown', handleKeyDown);
+  window.addEventListener('keyup', handleKeyUp);
+  window.addEventListener('blur', handleWindowBlur);
+  canvas.addEventListener('webglcontextlost', handleContextLost);
+  canvas.addEventListener('webglcontextrestored', handleContextRestored);
+  canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+  window.addEventListener('pointermove', handleCanvasPointerMove);
+  window.addEventListener('pointerup', handleCanvasPointerUp);
+  window.addEventListener('pointercancel', handleCanvasPointerUp);
+  canvas.addEventListener('wheel', handleCanvasWheel, { passive: true });
+
+  const tick = () => {
+    if (disposed) {
+      return;
+    }
+
+    const now = performance.now();
+    const deltaMs = now - lastFrameTimestamp;
+    lastFrameTimestamp = now;
+    const dt = Math.min(0.05, Math.max(0.001, deltaMs / 1000));
+    elapsedSeconds += dt;
+
+    if (deltaMs > 0 && deltaMs < 1000) {
+      rollingFrameDeltas.push(deltaMs);
+      if (rollingFrameDeltas.length > 90) {
+        rollingFrameDeltas.shift();
+      }
+    }
+
+    // E16 Camera yaw keys (Q / R) in follow mode
+    if (cameraMode === 'follow' && benchmarkState !== 'running') {
+      const yawTurn =
+        (pressedKeys.has('KeyQ') ? 1 : 0) - (pressedKeys.has('KeyR') ? 1 : 0);
+      if (yawTurn !== 0) {
+        followYaw = clampFollowYaw(activeZoneId, followYaw + yawTurn * 1.8 * dt);
+      }
+    }
+
+    // E16 Deterministic third-person locomotion & collision step
+    if (activeZone && transitionState === 'active') {
+      const keyMoveX =
+        (pressedKeys.has('KeyD') || pressedKeys.has('ArrowRight') ? 1 : 0) -
+        (pressedKeys.has('KeyA') || pressedKeys.has('ArrowLeft') ? 1 : 0);
+      const keyMoveZ =
+        (pressedKeys.has('KeyS') || pressedKeys.has('ArrowDown') ? 1 : 0) -
+        (pressedKeys.has('KeyW') || pressedKeys.has('ArrowUp') ? 1 : 0);
+      const moveX = keyMoveX !== 0 ? keyMoveX : virtualMoveX;
+      const moveZ = keyMoveZ !== 0 ? keyMoveZ : virtualMoveZ;
+      const sprint =
+        pressedKeys.has('ShiftLeft') || pressedKeys.has('ShiftRight') || virtualSprint;
+
+      const effectiveCameraYaw =
+        cameraMode === 'follow'
+          ? followYaw
+          : Math.atan2(
+              camera.position.x - controls.target.x,
+              camera.position.z - controls.target.z
+            );
+
+      const prevYaw = playerState.yaw;
+      const prevTriggerId = activeTrigger?.id ?? null;
+      const step = stepCharacterMovement(activeZoneId, playerState, {
+        moveX,
+        moveZ,
+        cameraYaw: effectiveCameraYaw,
+        sprint,
+        dt,
+      });
+      playerState = step.state;
+      activeTrigger = step.activeTrigger;
+      syncMitoTransform();
+
+      let yawDelta = playerState.yaw - prevYaw;
+      if (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+      if (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+      const turnRate = dt > 0 ? yawDelta / dt : 0;
+
+      const walkRatio = Math.min(1, playerState.speed / SPRINT_SPEED_MPS);
+      mitoRig.animate(
+        elapsedSeconds,
+        currentReducedMotion,
+        walkRatio,
+        dt,
+        playerState.isSprinting,
+        turnRate
+      );
+
+      // Emit telemetry immediately when crossing a trigger boundary so HUD prompt is instant
+      if ((activeTrigger?.id ?? null) !== prevTriggerId) {
+        lastTelemetryEmit = now;
+        options.onTelemetry(buildTelemetry());
+      }
+    } else {
+      mitoRig.animate(elapsedSeconds, currentReducedMotion, 0, dt, false, 0);
+    }
+
+    // Subtle matte bob on inspection diamonds
+    if (!currentReducedMotion) {
+      for (let i = 0; i < activeTriggerDiamonds.length; i += 1) {
+        const entry = activeTriggerDiamonds[i];
+        entry.mesh.rotation.y = elapsedSeconds * 1.1 + i;
+        entry.mesh.position.y = entry.baseY + Math.sin(elapsedSeconds * 2.1 + i) * 0.06;
+      }
+    }
+
+    // Camera update (Benchmark > Follow > Orbit)
+    if (benchmarkState === 'running') {
+      benchmarkElapsedSec += dt;
+      benchmarkSamples.push(deltaMs);
+      const durationSec = 4.2;
+      const progress = Math.min(1, benchmarkElapsedSec / durationSec);
+      benchmarkProgressPct = Math.round(progress * 100);
+      const angle = progress * Math.PI * 2;
+      const preset = getZoneManifest(activeZoneId).cameraPreset;
+      const baseRadius = Math.hypot(preset.position[0], preset.position[2]);
+      camera.position.set(
+        Math.cos(angle) * baseRadius,
+        preset.position[1],
+        Math.sin(angle) * baseRadius
+      );
+      controls.target.set(...preset.target);
+      controls.update();
+      if (progress >= 1) {
+        benchmarkState = 'completed';
+        lastBenchmarkSummary = computeFrameTimeStats(benchmarkSamples);
+        cameraMode = benchmarkReturnCameraMode;
+        applyCameraPreset(activeZoneId, false);
+        options.onTelemetry(buildTelemetry());
+      }
+    } else if (cameraMode === 'follow') {
+      computeFollowCameraTargets();
+      if (currentReducedMotion) {
+        camera.position.copy(_targetCamPos);
+        controls.target.copy(_targetLookAt);
+      } else {
+        const posLambda = 8.2;
+        const lookLambda = 11.5;
+        camera.position.x = THREE.MathUtils.damp(
+          camera.position.x,
+          _targetCamPos.x,
+          posLambda,
+          dt
+        );
+        camera.position.y = THREE.MathUtils.damp(
+          camera.position.y,
+          _targetCamPos.y,
+          posLambda,
+          dt
+        );
+        camera.position.z = THREE.MathUtils.damp(
+          camera.position.z,
+          _targetCamPos.z,
+          posLambda,
+          dt
+        );
+        controls.target.x = THREE.MathUtils.damp(
+          controls.target.x,
+          _targetLookAt.x,
+          lookLambda,
+          dt
+        );
+        controls.target.y = THREE.MathUtils.damp(
+          controls.target.y,
+          _targetLookAt.y,
+          lookLambda,
+          dt
+        );
+        controls.target.z = THREE.MathUtils.damp(
+          controls.target.z,
+          _targetLookAt.z,
+          lookLambda,
+          dt
+        );
+      }
+      camera.lookAt(controls.target);
+    } else {
+      if (cameraGliding) {
+        const lambda = 6.5;
+        camera.position.x = THREE.MathUtils.damp(
+          camera.position.x,
+          _targetCamPos.x,
+          lambda,
+          dt
+        );
+        camera.position.y = THREE.MathUtils.damp(
+          camera.position.y,
+          _targetCamPos.y,
+          lambda,
+          dt
+        );
+        camera.position.z = THREE.MathUtils.damp(
+          camera.position.z,
+          _targetCamPos.z,
+          lambda,
+          dt
+        );
+        controls.target.x = THREE.MathUtils.damp(
+          controls.target.x,
+          _targetLookAt.x,
+          lambda,
+          dt
+        );
+        controls.target.y = THREE.MathUtils.damp(
+          controls.target.y,
+          _targetLookAt.y,
+          lambda,
+          dt
+        );
+        controls.target.z = THREE.MathUtils.damp(
+          controls.target.z,
+          _targetLookAt.z,
+          lambda,
+          dt
+        );
+        if (
+          camera.position.distanceToSquared(_targetCamPos) < 0.002 &&
+          controls.target.distanceToSquared(_targetLookAt) < 0.002
+        ) {
+          camera.position.copy(_targetCamPos);
+          controls.target.copy(_targetLookAt);
+          cameraGliding = false;
+        }
+      }
+      controls.update();
+    }
+
+    activeZone?.update(dt, elapsedSeconds, currentReducedMotion);
+
+    if (!contextLost) {
+      renderer.render(scene, camera);
+    }
+
+    if (now - lastTelemetryEmit >= 350) {
+      lastTelemetryEmit = now;
+      options.onTelemetry(buildTelemetry());
+    }
+
+    cancelNextFrame = managed.scheduleNextFrame(tick);
+  };
+
+  // Boot initial zone and start paced render loop
+  void loadZone(activeZoneId, options.initialSpawnPointId, true).then(() => {
+    if (!disposed) {
+      lastFrameTimestamp = performance.now();
+      cancelNextFrame = managed.scheduleNextFrame(tick);
+    }
+  });
+
+  return {
+    loadZone: (zoneId, spawnPointId) => loadZone(zoneId, spawnPointId, false),
+    setQuality(quality) {
+      applyQualitySettings(quality);
+      options.onTelemetry(buildTelemetry());
+    },
+    setPalette(palette) {
+      applyPaletteTheme(palette);
+      options.onTelemetry(buildTelemetry());
+    },
+    setReducedMotion(reducedMotion) {
+      currentReducedMotion = reducedMotion;
+    },
+    setCameraMode(mode) {
+      if (cameraMode === mode) {
+        return;
+      }
+      cameraMode = mode;
+      pointerDraggingFollow = false;
+      applyCameraPreset(activeZoneId, false);
+      options.onTelemetry(buildTelemetry());
+    },
+    setAppearance(appearance) {
+      if (!disposed) {
+        mitoRig.updateAppearance(appearance);
+      }
+    },
+    setVirtualMovement(moveX, moveZ, sprint = false) {
+      virtualMoveX = Math.max(-1, Math.min(1, moveX));
+      virtualMoveZ = Math.max(-1, Math.min(1, moveZ));
+      virtualSprint = sprint;
+    },
+    interact,
+    resetCamera() {
+      applyCameraPreset(activeZoneId, false);
+    },
+    startBenchmarkSweep() {
+      benchmarkReturnCameraMode = cameraMode;
+      cameraMode = 'orbit';
+      controls.enabled = true;
+      benchmarkState = 'running';
+      benchmarkProgressPct = 0;
+      benchmarkElapsedSec = 0;
+      benchmarkSamples = [];
+      cameraGliding = false;
+      options.onTelemetry(buildTelemetry());
+    },
+    runLeakStressTest,
+    getTelemetry: buildTelemetry,
+    getResourceLedger,
+    dispose() {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      transitionToken += 1;
+      if (cancelNextFrame) {
+        cancelNextFrame();
+        cancelNextFrame = null;
+      }
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      canvas.removeEventListener('webglcontextlost', handleContextLost);
+      canvas.removeEventListener('webglcontextrestored', handleContextRestored);
+      canvas.removeEventListener('pointerdown', handleCanvasPointerDown);
+      window.removeEventListener('pointermove', handleCanvasPointerMove);
+      window.removeEventListener('pointerup', handleCanvasPointerUp);
+      window.removeEventListener('pointercancel', handleCanvasPointerUp);
+      canvas.removeEventListener('wheel', handleCanvasWheel);
+      controls.removeEventListener('start', handleControlsStart);
+      unloadActiveZone();
+      scene.remove(mitoRig.root);
+      mitoRig.dispose();
+      scene.remove(skyDome.mesh);
+      disposeObject3DTree(skyDome.mesh);
+      assetManager.disposeAll();
+      controls.dispose();
+      managed.dispose();
+    },
+  };
+}

@@ -1,0 +1,24 @@
+# PERCEPTRON — Local Engineering PostgreSQL Stack (Stage E09)
+# Binds strictly to localhost (127.0.0.1); never expose PostgreSQL directly to public networks.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: perceptron-postgres-dev
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-perceptron_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-perceptron_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in local .env}
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - perceptron_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-perceptron_app} -d ${POSTGRES_DB:-perceptron_dev}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  perceptron_pgdata:

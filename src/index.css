@@ -1,0 +1,754 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ==========================================================================
+   PERCEPTRON — Minimal Soft Neumorphism Design System (Light & Dark Modes)
+   Centralized Elevation 0-3, matte solid surfaces, zero decorative glow,
+   discreet antique gold accents, crisp WCAG AA contrast & focus indicators.
+   Standardized primitives: .glass-panel, .btn-tactile, .glass-input
+   ========================================================================== */
+
+:root,
+[data-ui-theme='dark'] {
+  color-scheme: dark;
+  --font-display: 'Cinzel', 'Noto Serif JP', 'Noto Serif Devanagari', Georgia, serif;
+  --font-ui:
+    'Outfit', 'Noto Sans JP', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+
+  /* Dark Mode Matte Palette (Petroleum Blue, Charcoal Gray & Deep Navy) */
+  --app-bg: #101b26;
+  --admin-bg: #101b26;
+  --admin-header-bg: #152330;
+
+  --panel-bg: #162431;
+  --panel-solid: #162431;
+  --panel-card: #1c2c3b;
+  --panel-card-hover: #223547;
+  --panel-inset: #101b26;
+  --panel-badge: #182736;
+  --select-option-bg: #162431;
+
+  --panel-border: #283b4e;
+  --panel-border-strong: #375068;
+  --panel-border-gold: rgba(204, 170, 96, 0.34);
+  --panel-divider: #25384a;
+  --panel-gold-sheen: rgba(204, 170, 96, 0.12);
+
+  /* Elevation Scale 0-3 (Soft, natural dark shadows — zero neon or blue glow) */
+  --elevation-0: none;
+  --elevation-1: 0 8px 20px rgba(3, 9, 16, 0.36), 0 2px 6px rgba(3, 9, 16, 0.24);
+  --elevation-2: 0 4px 10px rgba(3, 9, 16, 0.3), 0 1px 3px rgba(3, 9, 16, 0.22);
+  --elevation-2-hover: 0 6px 14px rgba(3, 9, 16, 0.36), 0 2px 4px rgba(3, 9, 16, 0.24);
+  --elevation-3: 0 14px 32px rgba(2, 7, 14, 0.5), 0 4px 10px rgba(2, 7, 14, 0.3);
+  --elevation-inset:
+    inset 2px 2px 5px rgba(3, 9, 16, 0.46), inset -1px -1px 3px rgba(255, 255, 255, 0.03);
+  --elevation-pressed: inset 2px 2px 5px rgba(3, 9, 16, 0.52);
+
+  /* Semantic elevation mappings (no shadow stacking inside nested cards) */
+  --neu-panel-shadow: var(--elevation-1);
+  --neu-panel-gold-shadow: var(--elevation-1);
+  --neu-subcard-shadow: var(--elevation-0);
+  --neu-inset-shadow: var(--elevation-inset);
+
+  /* Matte Solid Interactive Controls (Dark) */
+  --neu-btn-bg: #203244;
+  --neu-btn-bg-hover: #273d52;
+  --neu-btn-stone-bg: #182837;
+  --neu-btn-stone-hover: #213447;
+  --neu-btn-subtle-bg: #1b2b3a;
+  --neu-btn-subtle-hover: #233749;
+  --neu-btn-shadow: var(--elevation-2);
+  --neu-btn-shadow-hover: var(--elevation-2-hover);
+  --neu-btn-shadow-active: var(--elevation-pressed);
+  --neu-nested-btn-shadow: 0 1px 2px rgba(3, 9, 16, 0.24);
+
+  --pill-bg: #1b2b3a;
+  --pill-bg-hover: #223648;
+  --pill-active-bg: #2a4c6b;
+  --pill-active-border: #6ba5d6;
+  --pill-active-ink: #f4f8fc;
+  --pill-icon-well: #121f2c;
+
+  --seg-active-bg: #e2ebf4;
+  --seg-active-ink: #122336;
+  --seg-active-shadow: var(--elevation-2);
+
+  /* Semantic Status Tones (Matte, High Legibility) */
+  --status-ok-bg: #163026;
+  --status-ok-border: #388860;
+  --status-ok-ink: #d5f2e1;
+
+  --status-warn-bg: #302818;
+  --status-warn-border: #a6863c;
+  --status-warn-ink: #f4e6be;
+
+  --status-danger-bg: #361d1e;
+  --status-danger-border: #b85852;
+  --status-danger-ink: #f8dbd8;
+
+  --hover-row-bg: rgba(255, 255, 255, 0.04);
+  --progress-track-bg: #101b26;
+
+  /* Compatibility aliases */
+  --parchment-bg: #162431;
+  --parchment-bg-strong: #1c2c3b;
+  --parchment-edge: #283b4e;
+  --parchment-inset: #101b26;
+  --wood-dark: #13202d;
+  --wood-mid: #1c2c3b;
+  --wood-light: #24374a;
+  --wood-highlight: #d4b262;
+  --wood-border: #375068;
+  --stone-dark: #162431;
+  --stone-mid: #1f3142;
+  --stone-light: #293e52;
+  --stone-border: #283b4e;
+
+  /* High-Contrast Typography on Petroleum Charcoal */
+  --ink-primary: #edf3f8;
+  --ink-secondary: #c1d0de;
+  --ink-muted: #8fa5ba;
+  --ink-on-dark: #f2f7fc;
+  --ink-on-dark-muted: #c1d0de;
+
+  /* Hero Title Lockup over Dark Procedural Sky (Crisp, Zero Halo) */
+  --hero-title-ink: #f2f7fc;
+  --hero-subtitle-ink: #d4e3f2;
+  --hero-kicker-ink: #d8b86a;
+  --hero-shadow: 0 2px 6px rgba(6, 14, 24, 0.52);
+  --hero-kicker-shadow: 0 1px 4px rgba(6, 14, 24, 0.56);
+
+  /* Refined Matte Botanical CTA & Discreet PERCEPTRON Gold Accents */
+  --accent-lime: #67b33a;
+  --accent-lime-hover: #73c245;
+  --accent-lime-deep: #468023;
+  --accent-lime-ink: #0a1f05;
+  --accent-lime-subink: #132e0b;
+  --accent-lime-shadow: var(--elevation-2);
+
+  --accent-gold: #d4b262;
+  --accent-sky: #7cb3de;
+  --accent-emerald: #67b33a;
+  --accent-emerald-bright: #73c245;
+  --accent-emerald-deep: #78cc92;
+  --accent-turquoise: #4ab5aa;
+  --accent-turquoise-bright: #68c9bf;
+  --accent-terracotta: #e3867b;
+  --accent-ochre: #d4b262;
+
+  --focus-ring: #d8b86a;
+  --focus-ring-outer: #0d1722;
+
+  --ui-font-scale: 1;
+}
+
+/* ==========================================================================
+   LIGHT MODE — Minimal Soft Neumorphism (Cool Light Blue-Gray Matte Surfaces)
+   Deep navy typography, discreet antique gold, soft shadows, ZERO white glare
+   ========================================================================== */
+[data-ui-theme='light'] {
+  color-scheme: light;
+
+  --app-bg: #d7e1ec;
+  --admin-bg: #dde6f0;
+  --admin-header-bg: #e4ecf4;
+
+  --panel-bg: #e5edf4;
+  --panel-solid: #e5edf4;
+  --panel-card: #edf2f7;
+  --panel-card-hover: #dfe8f2;
+  --panel-inset: #d8e2ec;
+  --panel-badge: #e6eef5;
+  --select-option-bg: #edf2f7;
+
+  --panel-border: #c5d2e0;
+  --panel-border-strong: #9fb2c7;
+  --panel-border-gold: rgba(154, 118, 42, 0.36);
+  --panel-divider: #c9d5e2;
+  --panel-gold-sheen: rgba(154, 118, 42, 0.08);
+
+  /* Elevation Scale 0-3 (Natural cool-slate shadows — ZERO white-light halos) */
+  --elevation-0: none;
+  --elevation-1: 0 8px 20px rgba(24, 46, 74, 0.14), 0 2px 6px rgba(24, 46, 74, 0.08);
+  --elevation-2: 0 3px 9px rgba(24, 46, 74, 0.12), 0 1px 3px rgba(24, 46, 74, 0.08);
+  --elevation-2-hover:
+    0 5px 12px rgba(24, 46, 74, 0.16), 0 2px 4px rgba(24, 46, 74, 0.09);
+  --elevation-3: 0 14px 30px rgba(20, 40, 68, 0.2), 0 4px 10px rgba(20, 40, 68, 0.1);
+  --elevation-inset:
+    inset 2px 2px 5px rgba(84, 108, 136, 0.22),
+    inset -1px -1px 3px rgba(255, 255, 255, 0.24);
+  --elevation-pressed: inset 2px 2px 5px rgba(74, 98, 126, 0.26);
+
+  --neu-panel-shadow: var(--elevation-1);
+  --neu-panel-gold-shadow: var(--elevation-1);
+  --neu-subcard-shadow: var(--elevation-0);
+  --neu-inset-shadow: var(--elevation-inset);
+
+  /* Matte Solid Interactive Controls (Light) */
+  --neu-btn-bg: #ecf2f7;
+  --neu-btn-bg-hover: #dfe8f2;
+  --neu-btn-stone-bg: #e4ecf4;
+  --neu-btn-stone-hover: #d9e4f0;
+  --neu-btn-subtle-bg: #e8eff6;
+  --neu-btn-subtle-hover: #dde7f1;
+  --neu-btn-shadow: var(--elevation-2);
+  --neu-btn-shadow-hover: var(--elevation-2-hover);
+  --neu-btn-shadow-active: var(--elevation-pressed);
+  --neu-nested-btn-shadow: 0 1px 2px rgba(24, 46, 74, 0.09);
+
+  --pill-bg: #e9f0f6;
+  --pill-bg-hover: #dfe8f1;
+  --pill-active-bg: #cddfef;
+  --pill-active-border: #255a8a;
+  --pill-active-ink: #10243a;
+  --pill-icon-well: #d9e3ee;
+
+  --seg-active-bg: #1b3654;
+  --seg-active-ink: #f3f7fb;
+  --seg-active-shadow: var(--elevation-2);
+
+  /* Semantic Status Tones (WCAG AA Matte on Light) */
+  --status-ok-bg: #dceee2;
+  --status-ok-border: #3d8858;
+  --status-ok-ink: #134427;
+
+  --status-warn-bg: #f4ebd2;
+  --status-warn-border: #ab8024;
+  --status-warn-ink: #523804;
+
+  --status-danger-bg: #f5dfdd;
+  --status-danger-border: #b84a44;
+  --status-danger-ink: #641915;
+
+  --hover-row-bg: rgba(20, 39, 62, 0.04);
+  --progress-track-bg: #d1dce8;
+
+  /* Compatibility aliases */
+  --parchment-bg: #e5edf4;
+  --parchment-bg-strong: #edf2f7;
+  --parchment-edge: #c5d2e0;
+  --parchment-inset: #d8e2ec;
+  --wood-dark: #d7e1ec;
+  --wood-mid: #e5edf4;
+  --wood-light: #edf2f7;
+  --wood-highlight: #8a6418;
+  --wood-border: #9fb2c7;
+  --stone-dark: #e4ecf4;
+  --stone-mid: #edf2f7;
+  --stone-light: #f3f7fb;
+  --stone-border: #c5d2e0;
+
+  /* Deep Navy Typography on Cool Matte Blue-Gray */
+  --ink-primary: #14273e;
+  --ink-secondary: #314965;
+  --ink-muted: #4e6682;
+  --ink-on-dark: #f2f7fc;
+  --ink-on-dark-muted: #d1e0f0;
+
+  /* Hero Title Lockup over Light Procedural Sky (Crisp, Zero White Fog) */
+  --hero-title-ink: #10243b;
+  --hero-subtitle-ink: #1e3857;
+  --hero-kicker-ink: #78540d;
+  --hero-shadow: 0 1px 2px rgba(226, 236, 246, 0.45);
+  --hero-kicker-shadow: 0 1px 2px rgba(226, 236, 246, 0.45);
+
+  /* Refined Matte Botanical CTA & Discreet Antique Gold Accents */
+  --accent-lime: #5fa833;
+  --accent-lime-hover: #6ab53c;
+  --accent-lime-deep: #3d731c;
+  --accent-lime-ink: #0a1e04;
+  --accent-lime-subink: #132e0a;
+  --accent-lime-shadow: var(--elevation-2);
+
+  --accent-gold: #8a6418;
+  --accent-sky: #1b5c91;
+  --accent-emerald: #267c46;
+  --accent-emerald-bright: #2e9154;
+  --accent-emerald-deep: #1b6437;
+  --accent-turquoise: #166f69;
+  --accent-turquoise-bright: #1d857e;
+  --accent-terracotta: #ad342e;
+  --accent-ochre: #8a6418;
+
+  --focus-ring: #1b5c91;
+  --focus-ring-outer: #e5edf4;
+}
+
+[data-text-scale='large'] {
+  --ui-font-scale: 1.125;
+}
+
+/* High Contrast — Dark Theme */
+[data-high-contrast='true'] {
+  --panel-bg: #08111c;
+  --panel-solid: #08111c;
+  --panel-card: #112030;
+  --panel-card-hover: #192d44;
+  --panel-inset: #050b13;
+  --panel-badge: #0b1624;
+  --panel-border: rgba(236, 244, 252, 0.72);
+  --panel-border-strong: #f4f8fc;
+  --panel-border-gold: #f5d742;
+  --panel-divider: rgba(236, 244, 252, 0.45);
+
+  --neu-btn-bg: #132436;
+  --neu-btn-bg-hover: #1c3550;
+  --neu-btn-stone-bg: #0d1a28;
+  --neu-btn-stone-hover: #172d44;
+  --neu-btn-subtle-bg: #0f1e2e;
+  --neu-btn-subtle-hover: #1a314a;
+  --pill-bg: #132436;
+  --pill-bg-hover: #1c3550;
+  --pill-active-bg: #234973;
+  --pill-active-border: #f5d742;
+
+  --ink-primary: #ffffff;
+  --ink-secondary: #edf4ff;
+  --ink-muted: #d0e1f8;
+  --accent-lime: #8be044;
+  --accent-lime-deep: #529c18;
+  --accent-lime-ink: #041202;
+  --accent-gold: #f5d742;
+  --accent-sky: #99d6ff;
+  --accent-emerald-deep: #86efac;
+  --accent-terracotta: #ff9e94;
+  --focus-ring: #f5d742;
+}
+
+/* High Contrast — Light Theme */
+[data-ui-theme='light'][data-high-contrast='true'] {
+  --panel-bg: #f6f9fc;
+  --panel-solid: #f6f9fc;
+  --panel-card: #ebf1f7;
+  --panel-card-hover: #dde7f2;
+  --panel-inset: #e2ebf4;
+  --panel-badge: #f6f9fc;
+  --panel-border: #12263f;
+  --panel-border-strong: #061224;
+  --panel-border-gold: #6e4a04;
+  --panel-divider: #486387;
+
+  --neu-btn-bg: #edf3f9;
+  --neu-btn-bg-hover: #dde8f4;
+  --neu-btn-stone-bg: #e7eff7;
+  --neu-btn-stone-hover: #d7e4f2;
+  --neu-btn-subtle-bg: #edf3f9;
+  --neu-btn-subtle-hover: #dde8f4;
+  --pill-bg: #edf3f9;
+  --pill-bg-hover: #dde8f4;
+  --pill-active-bg: #c5dcf5;
+  --pill-active-border: #061224;
+  --pill-active-ink: #041020;
+
+  --ink-primary: #051121;
+  --ink-secondary: #122745;
+  --ink-muted: #243d5e;
+  --accent-gold: #6b4604;
+  --accent-sky: #074680;
+  --accent-emerald-deep: #0b5227;
+  --accent-terracotta: #941915;
+  --focus-ring: #061224;
+}
+
+html {
+  font-family: var(--font-ui);
+  font-size: calc(16px * var(--ui-font-scale));
+  color: var(--ink-primary);
+  background-color: var(--app-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+  color: var(--ink-primary);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-ui {
+  font-family: var(--font-ui);
+}
+
+/* ==========================================================================
+   ELEVATION UTILITY CLASSES (0: Flat, 1: Panels, 2: Interactive, 3: Modals)
+   ========================================================================== */
+.elevation-0 {
+  box-shadow: var(--elevation-0);
+}
+
+.elevation-1 {
+  box-shadow: var(--elevation-1);
+}
+
+.elevation-2 {
+  box-shadow: var(--elevation-2);
+}
+
+.elevation-3 {
+  box-shadow: var(--elevation-3);
+}
+
+/* ==========================================================================
+   STANDARDIZED PRIMITIVE 1: .glass-panel (Matte Soft Neumorphic Surfaces)
+   Zero backdrop-filter, zero glow halos, single elevation layer per panel.
+   ========================================================================== */
+.glass-panel {
+  background-color: var(--panel-bg);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 20px;
+  box-shadow: var(--elevation-1);
+}
+
+.glass-panel-gold {
+  background-color: var(--panel-bg);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border-gold);
+  border-radius: 20px;
+  box-shadow: var(--elevation-1);
+}
+
+.glass-panel-solid {
+  background-color: var(--panel-solid);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 18px;
+  box-shadow: var(--elevation-1);
+}
+
+/* Modal / Floating Overlay Surface (Elevation 3) */
+.glass-modal {
+  background-color: var(--panel-solid);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border-strong);
+  border-radius: 20px;
+  box-shadow: var(--elevation-3);
+}
+
+/* Nested Section Surface (Elevation 0 — flat matte step, zero stacked shadow) */
+.glass-subcard {
+  background-color: var(--panel-card);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  box-shadow: var(--elevation-0);
+}
+
+/* Recessed Well / Metric Cell / Track (Subtle Inset Depth) */
+.glass-inset {
+  background-color: var(--panel-inset);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  box-shadow: var(--elevation-inset);
+}
+
+/* Standalone / Inline Matte Badge (Elevation 0 inside panels, gentle depth outside) */
+.glass-badge {
+  background-color: var(--panel-badge);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  box-shadow: var(--elevation-2);
+}
+
+.glass-panel .glass-badge,
+.glass-subcard .glass-badge {
+  box-shadow: var(--elevation-0);
+}
+
+.glass-divider {
+  border-color: var(--panel-divider);
+}
+
+.glass-status-ok {
+  background-color: var(--status-ok-bg);
+  border: 1px solid var(--status-ok-border);
+  color: var(--status-ok-ink);
+  border-radius: 14px;
+}
+
+.glass-status-warn {
+  background-color: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-border);
+  color: var(--status-warn-ink);
+  border-radius: 14px;
+}
+
+.glass-status-danger {
+  background-color: var(--status-danger-bg);
+  border: 1px solid var(--status-danger-border);
+  color: var(--status-danger-ink);
+  border-radius: 14px;
+}
+
+/* ==========================================================================
+   STANDARDIZED PRIMITIVE 2: .glass-input (Recessed Matte Form Fields)
+   ========================================================================== */
+.glass-input {
+  background-color: var(--panel-inset);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border-strong);
+  border-radius: 13px;
+  box-shadow: var(--elevation-inset);
+  transition:
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.glass-input:focus {
+  border-color: var(--accent-sky);
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.glass-input option {
+  background-color: var(--select-option-bg);
+  color: var(--ink-primary);
+}
+
+/* ==========================================================================
+   STANDARDIZED PRIMITIVE 3: .btn-tactile & Minimal Soft Neumorphic Controls
+   ========================================================================== */
+.btn-tactile {
+  position: relative;
+  border-radius: 14px;
+  transition:
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-tactile:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn-tactile:active:not(:disabled) {
+  transform: translateY(0.5px);
+  box-shadow: var(--elevation-pressed);
+}
+
+.btn-tactile:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+/* TactileButton Semantic Matte Variants */
+.btn-neu-wood {
+  background-color: var(--neu-btn-bg);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border-strong);
+  box-shadow: var(--neu-btn-shadow);
+}
+
+.btn-neu-wood:hover:not(:disabled) {
+  background-color: var(--neu-btn-bg-hover);
+  box-shadow: var(--neu-btn-shadow-hover);
+}
+
+.btn-neu-stone {
+  background-color: var(--neu-btn-stone-bg);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--neu-btn-shadow);
+}
+
+.btn-neu-stone:hover:not(:disabled) {
+  background-color: var(--neu-btn-stone-hover);
+  border-color: var(--panel-border-strong);
+  box-shadow: var(--neu-btn-shadow-hover);
+}
+
+.btn-neu-parchment {
+  background-color: var(--neu-btn-subtle-bg);
+  color: var(--ink-secondary);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--neu-btn-shadow);
+}
+
+.btn-neu-parchment:hover:not(:disabled) {
+  background-color: var(--neu-btn-subtle-hover);
+  color: var(--ink-primary);
+  border-color: var(--panel-border-strong);
+  box-shadow: var(--neu-btn-shadow-hover);
+}
+
+/* Prevent shadow stacking on controls nested inside panels/subcards */
+.glass-panel .btn-neu-wood,
+.glass-panel .btn-neu-stone,
+.glass-panel .btn-neu-parchment,
+.glass-panel .pill-option {
+  box-shadow: var(--neu-nested-btn-shadow);
+}
+
+.glass-panel .btn-neu-wood:hover:not(:disabled),
+.glass-panel .btn-neu-stone:hover:not(:disabled),
+.glass-panel .btn-neu-parchment:hover:not(:disabled),
+.glass-panel .pill-option:hover:not(:disabled) {
+  box-shadow: var(--elevation-2);
+}
+
+/* Primary Matte Botanical CTA (Zero Neon Glow) */
+.btn-lime-cta {
+  background-color: var(--accent-lime);
+  color: var(--accent-lime-ink);
+  border: 1px solid rgba(12, 34, 6, 0.16);
+  border-bottom: 3px solid var(--accent-lime-deep);
+  border-radius: 14px;
+  box-shadow: var(--accent-lime-shadow);
+}
+
+.btn-lime-cta:hover:not(:disabled) {
+  background-color: var(--accent-lime-hover);
+  box-shadow: var(--elevation-2-hover);
+}
+
+.btn-lime-cta:active:not(:disabled) {
+  border-bottom-width: 1.5px;
+  box-shadow: var(--elevation-pressed);
+}
+
+/* Segmented Recessed Track & Crisp High-Contrast Active Thumb */
+.segmented-track {
+  background-color: var(--panel-inset);
+  border: 1px solid var(--panel-border);
+  border-radius: 14px;
+  padding: 4px;
+  box-shadow: var(--elevation-inset);
+}
+
+.segmented-item {
+  border-radius: 10px;
+  transition:
+    background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.segmented-item-active {
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-ink);
+  box-shadow: var(--seg-active-shadow);
+}
+
+.segmented-item-idle {
+  color: var(--ink-secondary);
+}
+
+.segmented-item-idle:hover {
+  color: var(--ink-primary);
+  background-color: var(--hover-row-bg);
+}
+
+/* Interactive Option Pill (Active State via Solid Color Contrast, Zero Glow) */
+.pill-option {
+  background-color: var(--pill-bg);
+  color: var(--ink-primary);
+  border: 1px solid var(--panel-border);
+  border-radius: 13px;
+  box-shadow: var(--neu-btn-shadow);
+}
+
+.pill-option:hover:not(:disabled) {
+  background-color: var(--pill-bg-hover);
+  border-color: var(--panel-border-strong);
+  box-shadow: var(--neu-btn-shadow-hover);
+}
+
+.pill-option-active,
+.glass-panel .pill-option-active {
+  background-color: var(--pill-active-bg);
+  color: var(--pill-active-ink);
+  border: 1.5px solid var(--pill-active-border);
+  box-shadow: var(--elevation-0);
+}
+
+.pill-option-active:hover:not(:disabled),
+.glass-panel .pill-option-active:hover:not(:disabled) {
+  background-color: var(--pill-active-bg);
+  border-color: var(--pill-active-border);
+  box-shadow: var(--elevation-0);
+}
+
+/* Legacy utility aliases mapped smoothly to rounded matte panels */
+.chamfer-lg {
+  border-radius: 20px;
+}
+
+.chamfer-md {
+  border-radius: 14px;
+}
+
+.chamfer-sm {
+  border-radius: 12px;
+}
+
+/* High-Visibility Crisp Keyboard Focus Indicator (WCAG 2.2, Zero Blur Halo) */
+:where(button, a, input, select, [tabindex]):focus-visible {
+  outline: 2.5px solid var(--focus-ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring-outer);
+}
+
+/* Respect both OS prefers-reduced-motion and in-app setting */
+@media (prefers-reduced-motion: reduce) {
+  .btn-tactile,
+  .pill-option,
+  .segmented-item,
+  .glass-input {
+    transition: none !important;
+  }
+}
+
+[data-reduced-motion='true'] .btn-tactile,
+[data-reduced-motion='true'] .pill-option,
+[data-reduced-motion='true'] .segmented-item,
+[data-reduced-motion='true'] .glass-input {
+  transition: none !important;
+}
+
+/* Matte Soft Neumorphic Range Input */
+input[type='range'].tactile-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 9px;
+  border-radius: 999px;
+  background-color: var(--panel-inset);
+  border: 1px solid var(--panel-border);
+  box-shadow: var(--elevation-inset);
+  accent-color: var(--accent-lime);
+  cursor: pointer;
+}
+
+input[type='range'].tactile-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background-color: var(--accent-lime);
+  border: 2px solid var(--panel-card);
+  box-shadow: var(--elevation-2);
+  cursor: pointer;
+}
+
+input[type='range'].tactile-range::-moz-range-thumb {
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  background-color: var(--accent-lime);
+  border: 2px solid var(--panel-card);
+  box-shadow: var(--elevation-2);
+  cursor: pointer;
+}

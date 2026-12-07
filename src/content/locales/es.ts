@@ -1,0 +1,819 @@
+import type { TranslationCatalog } from '../../core/i18n';
+
+export const esCatalog = {
+  brand: {
+    title: 'PERCEPTRON',
+    subtitle: 'Crónica de los Siete Dominios',
+    archipelago: 'El Archipiélago Sintético',
+  },
+  common: {
+    backToMenu: 'Volver al menú',
+    returnToSplash: 'Pantalla de presentación',
+    languageLabel: 'Idioma',
+    languageAria: 'Seleccionar idioma de la interfaz',
+    provisionalMarker: 'Prototipo E05 · Guardado demo y admin mock',
+    pendingLabel: 'Pendiente',
+    demoDataLabel: 'Datos ficticios de muestra',
+    close: 'Cerrar',
+    reset: 'Restablecer',
+    enabled: 'Activado',
+    disabled: 'Desactivado',
+    stageTag: 'Etapa {{stage}}',
+  },
+  prototype: {
+    originVillage: 'Aldea Brisa',
+    protagonistRole: 'Explorador de Aldea Brisa · 18 años',
+  },
+  splash: {
+    premise:
+      'Hace treinta años, una tormenta de ruido separó las islas del Archipiélago Sintético. La antigua red dejó de conectar a sus habitantes y los siete Primarios se dispersaron. En Aldea Brisa, un joven explorador descubre una señal que podría devolver al mundo sus conexiones y revelar la verdad sobre la expedición de su padre. La aventura comienza con una pregunta, no con una respuesta.',
+    enterCta: 'Entrar al menú',
+    keyboardHint: 'Pulsa Enter o Espacio para entrar al menú principal',
+    scopeNote: 'Prototipo visual navegable · Gráficos 100 % procedurales bajo demanda',
+  },
+  menu: {
+    premiseShort:
+      'Treinta años después de la Tormenta de Ruido, una señal despierta en Aldea Brisa. Reúne a los siete Primarios y descubre qué ocurrió con la expedición de Darío.',
+    navAria: 'Menú principal de PERCEPTRON',
+    actions: {
+      newAdventure: 'Nueva aventura',
+      continue: 'Continuar',
+      settings: 'Configuración',
+      credits: 'Créditos',
+    },
+    descriptions: {
+      newAdventure: 'Ver introducción narrativa y personalizar a {{playerName}}',
+      continue: 'Cargar, guardar o eliminar ranuras locales demo (IndexedDB)',
+      settings: 'Idioma, accesibilidad, reducción de movimiento y vista previa de paleta',
+      credits: 'Canon narrativo, dirección de arte, alcance E05 y notas técnicas',
+    },
+    mockLinks: {
+      techDemo3d: 'Diorama 3D de Aldea Brisa',
+      accountMock: 'Acceso (Maqueta DEMO)',
+      adminMock: 'Panel Admin (Mock)',
+    },
+    keyboardHint: '↑↓ o Tab para navegar · Enter para abrir · Esc para volver',
+  },
+  newAdventure: {
+    heading: 'Nueva aventura',
+    subheading: 'Etapa E05 · Intro, avatar y ranuras locales de demostración',
+    protagonistHeading: 'Protagonista configurado',
+    protagonistBio:
+      'Explorador actual: {{playerName}}. Parte desde la Casa de las Ventanas Verdes con el cuaderno y el instrumento de navegación de su padre.',
+    customizationNotice:
+      'Puedes cambiar nombre y apariencia modular en cualquier momento sin afectar estadísticas ni jugabilidad.',
+    profileSavedTag: 'Perfil guardado localmente en este navegador',
+    profileDefaultTag: 'Perfil inicial (aún sin confirmar)',
+    startIntroCta: 'Iniciar introducción',
+    replayIntroCta: 'Repetir introducción',
+    customizeCta: 'Personalizar protagonista',
+    demoSavesCta: 'Gestionar ranuras demo',
+    chapterPreviewHeading: 'Punto de partida previsto',
+    chapterPreviewTitle: 'Parte I · El despertar — Aldea Brisa',
+    chapterPreviewBody:
+      'Una mañana, los molinos sintéticos de las Colinas del Viento se detienen y la antigua terminal emite destellos naranjas procedentes del Sendero de los Cristales.',
+    pendingHeading: 'Módulos aún pendientes de etapas posteriores',
+    pendingSummary:
+      'Este prototipo no simula cuentas reales, contraseñas ni carga del mundo 3D. Cada módulo siguiente pertenece a una etapa posterior:',
+    startBlockedNote:
+      'La entrada jugable a la casa de Aldea Brisa en 3D se activará al completar las etapas de prueba técnica 3D (E08) y escena de Aldea Brisa (E18).',
+  },
+  intro: {
+    heading: 'Prólogo · Cuando las islas dejaron de cantar',
+    stepCounter: 'Escena {{current}} de {{total}}',
+    skipCta: 'Saltar introducción',
+    previousCta: 'Anterior',
+    nextCta: 'Siguiente',
+    finishCta: 'Ir al creador de protagonista',
+    autoPlayOn: 'Avance automático: activado',
+    autoPlayOff: 'Avance automático: en pausa',
+    keyboardHint: '← → para cambiar de escena · Espacio para pausar · Esc para volver',
+    segments: {
+      archipelago: {
+        title: '1. El mundo sobre las nubes',
+        subtitle:
+          'Durante siglos, las comunidades del Archipiélago Sintético construyeron hogares sobre verdes colinas suspendidas en el cielo, uniendo la naturaleza con la tecnología.',
+        caption: 'Era del Descubrimiento · Islas suspendidas sobre minerales energéticos',
+      },
+      sevenDomains: {
+        title: '2. El Pacto de los Siete Dominios',
+        subtitle:
+          'Los investigadores comprendieron que ningún conocimiento basta por sí solo. Nacieron siete Agentes Primarios —Nimbo, Pixel, Nodo, Prisma, Crono, Vector y Lumo— coordinados por NEXO.',
+        caption: 'Era de la Convergencia · Elara Lumen, Aster Varen y la Red Raíz',
+      },
+      stormOfNoise: {
+        title: '3. La Tormenta de Ruido',
+        subtitle:
+          'Hace treinta años, las decisiones precipitadas rompieron el equilibrio. La Red Raíz se fragmentó, las estaciones se apagaron y los siete Primarios se dispersaron por el archipiélago.',
+        caption: 'Año 0 · Silencio en las rutas aéreas y separación de los Núcleos',
+      },
+      darioExpedition: {
+        title: '4. La Casa de las Ventanas Verdes',
+        subtitle:
+          'En Aldea Brisa, Darío partió hace tres años tras una pista sobre NEXO y nunca volvió. Su último mensaje dejó apenas unas palabras y una coordenada incompleta.',
+        caption: 'Año 27 · El cuaderno de rutas y la brújula del cartógrafo',
+      },
+      firstSignal: {
+        title: '5. La primera señal',
+        subtitle:
+          'Hoy los molinos de las Colinas del Viento se han detenido. La antigua terminal de la plaza parpadea en naranja hacia el Sendero de los Cristales. La aventura comienza con una pregunta.',
+        caption: 'Año 30 · El despertar en Aldea Brisa',
+      },
+    },
+  },
+  creator: {
+    heading: 'Creador de protagonista',
+    subheading: 'Nombre Unicode y estudio 3D modular 100 % procedural',
+    previewNote:
+      'Estudio 3D modular procedural bajo demanda (Three.js Low Poly). Todas las opciones son estéticas y no alteran atributos.',
+    viewAngles: {
+      front: 'Frontal',
+      threeQuarter: '3/4',
+      back: 'Espalda',
+    },
+    zoomLabel: 'Zoom',
+    nameLabel: 'Nombre del explorador',
+    nameHint:
+      'Entre 2 y 20 caracteres Unicode (es, en, pt-BR, ja, hi). Sin etiquetas HTML ni correos personales.',
+    graphemeCount: '{{count}} / {{max}} caracteres',
+    useCanonicalName: 'Usar Mito',
+    randomizeCta: 'Aleatorio',
+    resetMitoCta: 'Restablecer a Mito',
+    confirmCta: 'Confirmar y guardar explorador',
+    replayIntroCta: 'Repetir introducción',
+    confirmedBanner:
+      'Perfil guardado localmente para {{playerName}}. La configuración se conserva al recargar; el acceso a Aldea Brisa 3D llegará en la etapa E18.',
+    tabs: {
+      faceHair: 'Rostro y pelo',
+      clothing: 'Vestuario',
+      gear: 'Equipo',
+      finish: 'Acabados',
+    },
+    poses: {
+      idle: 'Reposo',
+      walk: 'Caminar',
+      run: 'Correr',
+    },
+    sections: {
+      hairstyle: 'Peinado',
+      hairColor: 'Color de cabello',
+      eyebrowStyle: 'Cejas',
+      facialFeature: 'Rasgo facial',
+      eyeColor: 'Color de ojos',
+      skinTone: 'Tono de piel',
+      outfit: 'Vestimenta',
+      pantsColor: 'Pantalón',
+      backGear: 'Mochila / Capa',
+      materialFinish: 'Acabado de material',
+      footwear: 'Calzado',
+      accessory: 'Accesorio',
+    },
+    validation: {
+      empty: 'Escribe un nombre para el explorador antes de confirmar.',
+      tooShort: 'El nombre debe tener al menos {{min}} caracteres.',
+      tooLong: 'El nombre no puede superar los {{max}} caracteres.',
+      forbiddenCharacters:
+        'Evita caracteres de control o símbolos reservados como <, >, {, }, [ o ].',
+      personalInfo:
+        'No utilices correos electrónicos ni enlaces web como nombre del personaje.',
+    },
+    options: {
+      hairstyles: {
+        mitoSpiky: 'Brisa clásico',
+        shortCurly: 'Rizado corto',
+        wavyShoulder: 'Ondulado medio',
+        braidedCrown: 'Trenza viajera',
+        croppedFade: 'Corte urbano',
+        highPonytail: 'Coleta alta',
+        sidePartBob: 'Media melena',
+        twinBuns: 'Moños dobles',
+      },
+      hairColors: {
+        jetBlack: 'Azabache',
+        warmChestnut: 'Castaño',
+        copperRust: 'Cobre',
+        sunlitGold: 'Dorado',
+        silverMist: 'Plateado',
+        deepIndigo: 'Índigo',
+        forestTeal: 'Turquesa brisa',
+        roseAuburn: 'Caoba rosado',
+      },
+      eyebrows: {
+        classic: 'Clásicas',
+        determined: 'Decididas',
+        arched: 'Arqueadas',
+        thick: 'Pobladas',
+      },
+      facialFeatures: {
+        none: 'Natural',
+        freckles: 'Pecas cálidas',
+        bandaid: 'Curita viajera',
+        rosyCheeks: 'Mejillas cálidas',
+        windMark: 'Marca del viento',
+        shortBeard: 'Barba corta',
+      },
+      eyeColors: {
+        breezeGreen: 'Verde brisa',
+        warmAmber: 'Ámbar',
+        skyBlue: 'Celeste',
+        hazelEarth: 'Avellana',
+        violetPrism: 'Violeta',
+        obsidianSpark: 'Ónix',
+      },
+      skinTones: {
+        porcelain: 'Claro frío',
+        warmPeach: 'Claro cálido',
+        goldenOlive: 'Oliva dorado',
+        caramelTan: 'Canela',
+        richUmber: 'Ámbar oscuro',
+        deepEspresso: 'Ébano cálido',
+      },
+      outfits: {
+        breezeJacket: 'Chaqueta de Aldea Brisa',
+        cartographerTunic: 'Túnica de cartógrafo',
+        workshopOveralls: 'Overol del Workshop',
+        hillsPoncho: 'Poncho de las colinas',
+        skyVest: 'Chaleco de aviador',
+        guardianCoat: 'Abrigo de guardián',
+      },
+      pantsColors: {
+        slateDenim: 'Pizarra',
+        earthKhaki: 'Caqui',
+        forestMoss: 'Musgo',
+        charcoalInk: 'Carbón',
+        indigoWeave: 'Índigo',
+      },
+      backGear: {
+        none: 'Sin equipo',
+        explorerPack: 'Mochila exploradora',
+        travelCape: 'Capa de viajero',
+        crystalSatchel: 'Morral de cristales',
+        windGliderPack: 'Alas plegadas',
+      },
+      footwear: {
+        trailBoots: 'Botas de sendero',
+        windSneakers: 'Zapatillas de brisa',
+        workshopGreaves: 'Botas de taller',
+        rangerMoccasins: 'Botines de ruta',
+      },
+      accessories: {
+        none: 'Ninguno',
+        windGoggles: 'Gafas de viento',
+        darioCompass: 'Brújula de Darío',
+        greenScarf: 'Pañuelo verde',
+        scholarGlasses: 'Lentes de lectura',
+        explorerHat: 'Sombrero viajero',
+        headband: 'Cinta de viento',
+      },
+      materials: {
+        matteCloth: 'Tela mate',
+        wovenCanvas: 'Lona tejida',
+        craftLeather: 'Cuero artesanal',
+        polishedTrim: 'Detalles pulidos',
+      },
+    },
+    studio3d: {
+      modeLabel3d: 'Estudio 3D modular procedural',
+      canvasAria: 'Vista previa 3D interactiva de {{playerName}}',
+      dragHint: 'Arrastra 360°',
+      loading: 'Cargando estudio 3D de Mito bajo demanda…',
+    },
+  },
+  continueScreen: {
+    heading: 'Continuar · Guardado demo',
+    subheading: 'Tres ranuras locales de demostración (IndexedDB · sin servidor)',
+    pendingNotice:
+      'MODO DEMO: estas ranuras se guardan localmente en este navegador (IndexedDB con respaldo seguro) usando datos provisionales. La sincronización en Linode y resolución de conflictos llegan en la etapa E11.',
+    slotTitle: 'Ranura {{slot}}',
+    occupiedStatus: 'Guardado demo',
+    emptyStatus: 'Vacía',
+    activeSlotTag: 'Ranura activa en sesión demo',
+    syncLocalOnly: 'Solo local · DEMO',
+    revisionLabel: 'rev. {{rev}}',
+    demoChapter: 'Cap. 1 · Aldea Brisa (muestra)',
+    companionsLabel: 'Compañeros activos: {{count}} / 3',
+    playtimeLabel: 'Tiempo de muestra: {{minutes}} min',
+    emptyDetail: 'Ranura libre. Puedes guardar aquí el perfil actual de {{playerName}}.',
+    loadingNotice: 'Cargando ranuras locales de demostración...',
+    storageIndexedDb: 'Almacenamiento local: IndexedDB activo (solo en este dispositivo)',
+    storageFallback:
+      'Almacenamiento local: respaldo compatible (IndexedDB no disponible)',
+    loadCta: 'Cargar',
+    saveHereCta: 'Guardar perfil actual',
+    overwriteCta: 'Sobrescribir',
+    deleteCta: 'Eliminar',
+    confirmDeletePrompt:
+      '¿Eliminar la ranura demo {{slot}}? Esta acción borra solo los datos locales de prueba.',
+    confirmDeleteCta: 'Confirmar eliminación',
+    confirmOverwritePrompt:
+      '¿Sobrescribir la ranura {{slot}} con el perfil actual de {{playerName}}?',
+    confirmOverwriteCta: 'Confirmar sobrescritura',
+    cancelCta: 'Cancelar',
+    resetSeedsCta: 'Restablecer muestras demo',
+    confirmResetPrompt: '¿Restaurar las 3 ranuras al estado inicial de muestra?',
+    confirmResetCta: 'Restaurar muestras',
+    loadedFeedback:
+      'Ranura demo {{slot}} cargada: explorador {{playerName}} listo en Nueva aventura y Creador.',
+    savedFeedback:
+      'Perfil de {{playerName}} guardado localmente en la ranura demo {{slot}}.',
+    deletedFeedback: 'Ranura demo {{slot}} eliminada localmente.',
+    resetFeedback: 'Ranuras de demostración restauradas al estado inicial.',
+    openAdventureCta: 'Ir a Nueva aventura',
+  },
+  accountMock: {
+    heading: 'Acceso de cuenta · Maqueta DEMO',
+    subheading: 'Vista previa de flujo UX (sin autenticación real ni contraseñas)',
+    demoBanner:
+      'MAQUETA DEMO SIN SEGURIDAD REAL: esta pantalla no crea cuentas, no almacena contraseñas ni inicia sesiones reales. La autenticación segura con servidor propio llega en la etapa E10.',
+    tabs: {
+      login: 'Iniciar sesión',
+      register: 'Crear cuenta',
+      recovery: 'Recuperar acceso',
+    },
+    handleLabel: 'Nombre de cuenta (muestra ficticia)',
+    handlePlaceholder: 'ej. explorador_brisa',
+    emailLabel: 'Correo de recuperación (solo maqueta)',
+    emailPlaceholder: 'demo@ejemplo.invalido',
+    passwordNotice:
+      'Campo de contraseña omitido deliberadamente en el prototipo P0 para evitar recoger credenciales reales.',
+    submitLoginCta: 'Simular vista de sesión demo',
+    submitRegisterCta: 'Simular alta demo',
+    submitRecoveryCta: 'Simular solicitud de recuperación',
+    validationError:
+      'Introduce un alias de muestra de al menos 3 caracteres (sin espacios ni contraseñas).',
+    demoResultLogin:
+      'Vista previa completada para alias ficticio "{{handle}}". No se ha creado sesión real ni cookie.',
+    demoResultRegister:
+      'Flujo de registro revisado para "{{handle}}". En E10 se validará en servidor con hash seguro.',
+    demoResultRecovery:
+      'Flujo de recuperación revisado. En E10 enviará enlace único mediante proveedor autorizado.',
+  },
+  adminMock: {
+    heading: 'Panel de administración · Maqueta DEMO',
+    subheading: 'Indicadores sintéticos agregados · Sin motor 3D · Sin datos personales',
+    demoBanner:
+      'MODO DEMO · DATOS 100 % SINTÉTICOS: las cifras no representan jugadores reales ni se mezclan con partidas locales. El panel autorizado con RBAC y MFA se implementará en la etapa E13.',
+    breadcrumb: 'PERCEPTRON Admin (DEMO) / Métricas sintéticas',
+    lastUpdatedLabel: 'Última actualización sintética: {{timestamp}}',
+    exportCsvCta: 'Exportar reporte CSV (DEMO)',
+    exportSuccess:
+      'Reporte agregado sintético descargado (encabezado DEMO_SYNTHETIC_DATA).',
+    roleSection: 'Rol simulado (vista previa RBAC)',
+    roles: {
+      analyst: 'Analista (agregados)',
+      support: 'Soporte limitado',
+      editor: 'Editor de catálogo',
+      admin: 'Administrador (maqueta)',
+    },
+    rolePermissions: {
+      analyst:
+        'Solo lectura de indicadores agregados y exportación sin identificadores personales.',
+      support:
+        'Consulta seudónima de eventos técnicos recientes; sin acceso a credenciales ni edición de progreso.',
+      editor: 'Revisión de progreso por territorios y balance de los siete Primarios.',
+      admin:
+        'Vista consolidada de auditoría simulada; en producción exige MFA obligatorio en servidor (E10/E13).',
+    },
+    filters: {
+      rangeLabel: 'Rango',
+      localeLabel: 'Idioma',
+      versionLabel: 'Versión',
+      allLocales: 'Todos',
+      allVersions: 'Todas',
+      range7d: '7 días',
+      range30d: '30 días',
+      range90d: '90 días',
+    },
+    originServer: 'Verificado por servidor (simulado)',
+    originClient: 'Reportado por cliente (simulado)',
+    kpis: {
+      registered: 'Jugadores registrados (demo)',
+      active: 'Jugadores activos (≥1 sesión)',
+      saves: 'Partidas guardadas (demo)',
+      avgSession: 'Tiempo medio de sesión',
+      introRate: 'Finalización de intro',
+      errorRate: 'Tasa de error cliente',
+      minutesUnit: 'min',
+    },
+    sections: {
+      territoriesTitle: 'Progreso sintético por territorio',
+      territoriesNote:
+        'Cifras ficticias distribuidas en los cinco territorios del canon (42 capítulos).',
+      agentsTitle: 'Uso y formas de los siete Primarios',
+      agentsNote:
+        'Catálogo cerrado a los 7 Primarios canónicos (Núcleo / Especialista / Maestro) y sesiones de Workshop.',
+      eventsTitle: 'Catálogo reciente de eventos sintéticos',
+      eventsNote:
+        'Identificadores seudónimos; sin contraseñas, teclas ni nombres reales de avatar.',
+      emptyEvents:
+        'No hay eventos sintéticos para la combinación actual de idioma y versión.',
+    },
+    table: {
+      agent: 'Agente',
+      domain: 'Dominio',
+      usage: 'Uso activo',
+      avgLevel: 'Nivel medio',
+      forms: 'Núcleo / Esp. / Maestro',
+      workshop: 'Workshop',
+      eventType: 'Evento',
+      origin: 'Origen',
+      pseudoId: 'ID seudónimo',
+      localeVersion: 'Idioma / Versión',
+      timestamp: 'Fecha UTC',
+    },
+    territories: {
+      breeze: 'Territorios de Brisa',
+      central: 'Tierras Centrales',
+      celestial: 'Cordillera Celeste',
+      threshold: 'Tierras del Umbral',
+      silence: 'Tierras del Silencio',
+    },
+    domains: {
+      information: 'Información',
+      perception: 'Percepción',
+      action: 'Acción',
+      memory: 'Memoria',
+      compute: 'Energía y cómputo',
+      reasoning: 'Razonamiento',
+      learning: 'Aprendizaje',
+    },
+    events: {
+      sessionStarted: 'Inicio de sesión sintético registrado',
+      introCompleted: 'Introducción narrativa completada',
+      characterCreated: 'Perfil modular validado y creado',
+      saveSynced: 'Snapshot de partida sincronizado (demo)',
+      encounterCompleted: 'Encuentro con Eco resuelto',
+      minigameCompleted: 'Minijuego de sincronización completado',
+      trainingCompleted: 'Actividad de Workshop finalizada',
+      clientError: 'Advertencia técnica recuperable en cliente',
+    },
+  },
+  settings: {
+    heading: 'Configuración',
+    subheading: 'Preferencias locales del prototipo y accesibilidad',
+    languageSection: 'Idioma de la interfaz',
+    languageHelp:
+      'Catálogos separados en cinco idiomas con carga diferida de fuentes japonesas y devanagari.',
+    accessibilitySection: 'Accesibilidad y lectura',
+    reducedMotionLabel: 'Reducir movimiento',
+    reducedMotionDesc:
+      'Detiene la rotación de los molinos, el desplazamiento de nubes y las partículas del fondo.',
+    highContrastLabel: 'Alto contraste',
+    highContrastDesc:
+      'Refuerza los bordes dorados, los marcos de cristal y el contraste del texto para máxima legibilidad.',
+    textScaleLabel: 'Tamaño de texto',
+    textScaleNormal: 'Normal',
+    textScaleLarge: 'Grande',
+    themeSection: 'Modo de interfaz (Neumorfismo)',
+    themeDesc:
+      'Alterna entre la estética Neumórfica Oscura y Clara en todos los paneles, botones, formularios y el cielo procedural.',
+    themes: {
+      dark: 'Oscuro',
+      light: 'Claro',
+    },
+    paletteSection: 'Vista previa de paleta (Dirección de Arte)',
+    paletteDesc:
+      'Alterna las tres paletas Low Poly de alto detalle definidas en la guía artística sobre el fondo procedural.',
+    palettes: {
+      adventure: 'Aventura',
+      dusk: 'Crepúsculo',
+      frost: 'Helada',
+    },
+    audioSection: 'Audio (preferencias provisionales)',
+    audioPendingNote:
+      'El motor de audio y la banda sonora aún no están implementados; los controles guardan la preferencia local sin simular reproducción.',
+    masterVolume: 'Volumen general',
+    musicVolume: 'Música',
+    sfxVolume: 'Efectos',
+    privacySection: 'Privacidad y telemetría (opcional)',
+    telemetryConsentLabel: 'Compartir telemetría técnica seudónima',
+    telemetryConsentDesc:
+      'Desactivada por defecto. Envía únicamente métricas agregadas de progreso y errores técnicos cuando tienes una cuenta activa.',
+    telemetryConsentNote:
+      'Nunca se recopilan contraseñas, correos, nombres de avatar, teclas ni coordenadas.',
+    resetDefaults: 'Restablecer valores',
+    savedNotice: 'Preferencias guardadas localmente en este navegador.',
+  },
+  credits: {
+    heading: 'Créditos y alcance',
+    subheading: 'PERCEPTRON · Crónica de los Siete Dominios',
+    projectSection: 'Identidad del proyecto',
+    projectBody:
+      'RPG web 3D individual de aventura, exploración y coordinación de compañeros sintéticos. El conocimiento no es el destino: es el camino.',
+    canonSection: 'Fuentes de canon y arte',
+    canonItems: {
+      narrative:
+        'Canon narrativo: PerceptronAdventure.pdf (42 capítulos, 5 territorios, 7 Primarios).',
+      art: 'Dirección de arte: Low Poly de alto detalle (geometría facetada, madera, piedra y pergamino).',
+      plan: 'Planificación: PLAN_MAESTRO_PERCEPTRON.md, AGENTS.md y ADR-001 (tipografías ligeras y pnpm).',
+    },
+    prototypeSection: 'Alcance actual (E02–E05 · Prototipo P0 completo)',
+    prototypeBody:
+      'Portada, menús, cinco idiomas, introducción omitible/repetible, creador de protagonista, ranuras locales demo en IndexedDB y maquetas de acceso y panel administrativo con datos sintéticos. Sin motor 3D en portada, sin claves API ni servicios externos; listo para auditoría y exportación E06.',
+    i18nSection: 'Internacionalización',
+    i18nBody:
+      'Español como fuente narrativa base junto a inglés, portugués (pt-BR), japonés e hindi verificados automáticamente por paridad de claves y tokens.',
+  },
+  pending: {
+    authTitle: 'Cuenta y acceso seguro',
+    authDetail:
+      'Registro, inicio de sesión, recuperación y MFA en backend propio (sin autenticación en P0).',
+    syncTitle: 'Sincronización remota y conflictos',
+    syncDetail:
+      'Guardado versionado en PostgreSQL/Linode con resolución de conflictos multidispositivo.',
+    world3dTitle: 'Escena 3D de Aldea Brisa',
+    world3dDetail:
+      'Escena Three.js 100 % procedural bajo demanda (Low Poly facetado); excluida de portada y panel admin.',
+  },
+  diorama: {
+    ariaLabel:
+      'Ilustración Low Poly facetada de Aldea Brisa sobre islas flotantes con colinas verdes, molinos, casas coloridas y agua turquesa',
+  },
+  techDemo3d: {
+    heading: 'Diorama 3D · Aldea Brisa',
+    subheading: 'Aldea Brisa Low Poly · 100 % Procedural · InstancedMesh · LOD',
+    canvasAria: 'Escena 3D interactiva y procedural de Aldea Brisa',
+    controlsAria: 'Controles de calidad, atmósfera y telemetría 3D',
+    showControls: 'Mostrar panel',
+    hideControls: 'Ocultar panel',
+    loadingTitle: 'Generando diorama 3D procedural de Aldea Brisa…',
+    loadingBody:
+      'El motor WebGL 2, el terreno insular, los edificios y el faro de la Red Raíz se generan de forma procedural bajo demanda para mantener la portada bajo 2 MB.',
+    errorTitle: 'No se pudo inicializar WebGL 2',
+    errorFallback: 'El navegador no pudo crear el contexto gráfico de Three.js.',
+    contextLostNotice: 'Contexto WebGL perdido. Esperando recuperación del navegador…',
+    qualityLabel: 'Nivel de calidad',
+    qualities: {
+      low: 'Baja',
+      medium: 'Media',
+      high: 'Alta',
+    },
+    runBenchmarkCta: 'Medir ruta 3D',
+    benchmarkRunning: 'Midiendo {{pct}}%',
+    resetCameraCta: 'Reiniciar cámara',
+    metricsHeading: 'Telemetría real del motor',
+    metricP95: 'p95 frame',
+    metricDrawCalls: 'Draw calls',
+    metricTriangles: 'Triángulos',
+    metricInstances: 'Instancias GPU',
+    metricGpuResources: 'GPU Geo/Tex',
+    metricMemory: 'Memoria JS',
+    memoryUnavailable: 'No expuesta por el navegador',
+    softwareWebglNote:
+      'Renderizador por software detectado (SwiftShader/CPU): sombras dinámicas desactivadas para proteger fluidez.',
+    benchmarkDoneTitle: 'Recorrido repetible completado',
+    benchmarkDoneStats:
+      '{{fps}} FPS prom · mediana {{median}} ms · p95 {{p95}} ms ({{samples}} muestras)',
+    cameraHint: 'Arrastra para orbitar · Rueda para acercar · Esc para volver al menú',
+  },
+  adminReal: {
+    breadcrumb: 'Panel administrativo real · RBAC y auditoría',
+    liveBanner:
+      'Conectado a API real · Sesión autenticada como {{username}} ({{role}}) con MFA TOTP verificado.',
+    heading: 'Consola administrativa',
+    subheading:
+      'Métricas reales verificadas en servidor, gestión saneada de cuentas, catálogo canónico y registro inmutable de auditoría.',
+    sessionLabel: 'Sesión administrativa activa',
+    mfaVerifiedBadge: 'MFA TOTP verificado',
+    refreshCta: 'Actualizar datos',
+    exportCsvCta: 'Exportar CSV',
+    exportJsonCta: 'Exportar JSON',
+    exportSuccess: 'Reporte {{format}} exportado y registrado en auditoría.',
+    openAccountCta: 'Ir a cuenta y MFA',
+    tabs: {
+      metrics: 'Métricas',
+      accounts: 'Cuentas',
+      content: 'Contenido canónico',
+      audit: 'Auditoría',
+    },
+    gates: {
+      loading: 'Verificando sesión administrativa, rol RBAC y estado de MFA…',
+      unauthenticatedTitle: 'Autenticación requerida',
+      unauthenticatedBody:
+        'Inicia sesión con una cuenta de personal autorizada desde la pantalla de Cuenta para acceder al panel administrativo.',
+      forbiddenTitle: 'Acceso denegado por RBAC',
+      forbiddenBody:
+        'Tu rol actual no tiene permisos administrativos en el servidor. Todas las rutas /api/v1/admin/* rechazan cuentas de jugador.',
+      mfaTitle: 'MFA TOTP obligatorio',
+      mfaBody:
+        'Activa y verifica un código TOTP en la pantalla de Cuenta antes de consultar métricas, cuentas o registros de auditoría.',
+      networkTitle: 'API administrativa no disponible',
+      networkBody:
+        'No se pudo contactar con el servidor configurado. Comprueba que la API Fastify esté activa y accesible.',
+    },
+    filters: {
+      rangeLabel: 'Ventana temporal (UTC)',
+      range7d: '7 días',
+      range30d: '30 días',
+      range90d: '90 días',
+      rangeAll: 'Todo',
+      localeLabel: 'Idioma',
+      allLocales: 'Todos los idiomas',
+      versionLabel: 'Versión del juego',
+      allVersions: 'Todas las versiones',
+      sourceLabel: 'Origen de eventos',
+      allSources: 'Todos los orígenes',
+      sourceServer: 'Verificado por servidor',
+      sourceClient: 'Reportado por cliente',
+      searchPlaceholder: 'Buscar por nombre de usuario…',
+      allRoles: 'Todos los roles',
+      actionLabel: 'Acción auditada',
+      allActions: 'Todas las acciones',
+    },
+    kpis: {
+      totalAccounts: 'Cuentas registradas',
+      activeAccounts: 'Cuentas activas',
+      totalSaves: 'Partidas guardadas',
+      mfaStaff: 'Personal con MFA',
+      activePlayersPeriod: 'Jugadores activos (periodo)',
+      serverEvents: 'Eventos verificados',
+      clientEvents: 'Eventos reportados',
+      clientErrors: 'Errores de cliente',
+      activePlayerNote:
+        'Jugador activo = sujeto seudónimo único con actividad verificada por servidor.',
+    },
+    sections: {
+      dailyTitle: 'Agregados diarios de telemetría',
+      dailyNote:
+        'Cifras contrastadas directamente contra PostgreSQL; separación estricta entre eventos verificados por servidor y reportados por cliente.',
+      territoriesTitle: 'Progreso por territorio',
+      territoriesNote: 'Distribución real de partidas guardadas activas por región.',
+      agentsTitle: 'Uso de los 7 Primarios',
+      agentsNote: 'Presencia en equipo activo y eventos registrados por cada Primario.',
+      accountsTitle: 'Soporte y gobierno de cuentas',
+      accountsNote:
+        'Vista saneada sin contraseñas, correos de recuperación ni secretos MFA. Toda modificación exige motivo y revoca sesiones activas.',
+      contentTitle: 'Catálogo canónico (7 Primarios)',
+      contentNote:
+        'Referencia inmutable cargada desde canonical_agents junto con la distribución de versiones de contenido e idiomas.',
+      versionsTitle: 'Versiones de contenido en partidas',
+      localesTitle: 'Distribución de idiomas en perfiles',
+      auditTitle: 'Registro de auditoría administrativa',
+      auditNote:
+        'Historial de lecturas, exportaciones y cambios realizados por personal.',
+    },
+    table: {
+      date: 'Fecha UTC',
+      locale: 'Idioma',
+      version: 'Versión',
+      activePlayers: 'Activos',
+      savedGames: 'Guardados',
+      serverEvents: 'Servidor',
+      clientEvents: 'Cliente',
+      errors: 'Errores',
+      region: 'Territorio / Región',
+      saves: 'Partidas',
+      accounts: 'Cuentas',
+      introDone: 'Intro completada',
+      agent: 'Primario',
+      domain: 'Dominio',
+      activeSaves: 'En equipo activo',
+      recruited: 'Reclutados',
+      evolved: 'Evoluciones',
+      workshop: 'Taller',
+      username: 'Usuario',
+      role: 'Rol',
+      status: 'Estado',
+      mfa: 'MFA',
+      slots: 'Ranuras',
+      actions: 'Acciones',
+      timestamp: 'Fecha UTC',
+      actor: 'Actor',
+      action: 'Acción',
+      resource: 'Recurso',
+      details: 'Detalle',
+      contentVersion: 'Versión de contenido',
+      profiles: 'Perfiles',
+    },
+    status: {
+      active: 'Activa',
+      suspended: 'Suspendida',
+      mfaOn: 'Activo',
+      mfaOff: 'Inactivo',
+    },
+    accountActions: {
+      suspendCta: 'Suspender',
+      reactivateCta: 'Reactivar',
+      changeRoleCta: 'Cambiar rol',
+      reasonLabel: 'Motivo de auditoría (mín. 8 caracteres)',
+      reasonPlaceholder: 'Ej.: Revisión de soporte o ajuste de permisos aprobados…',
+      confirmCta: 'Confirmar acción',
+      cancelCta: 'Cancelar',
+      selfProtected: 'Cuenta propia protegida',
+      supportPlayerOnly: 'Soporte solo gestiona jugadores',
+      updatedSuccess:
+        'Cuenta {{username}} actualizada y registrada en auditoría ({{revoked}} sesiones revocadas).',
+    },
+    empty: {
+      daily: 'Sin agregados diarios para los filtros seleccionados.',
+      territories: 'Todavía no hay partidas guardadas que coincidan con estos filtros.',
+      accounts: 'No se encontraron cuentas con ese criterio.',
+      audit: 'No hay registros de auditoría para este filtro.',
+      versions: 'Sin versiones registradas todavía.',
+    },
+  },
+  sceneManager: {
+    zones: {
+      aldea_brisa_casa: {
+        name: 'Casa de Mito',
+        subtitle: 'Interior · Casa de las Ventanas Verdes · Escritorio de Darío',
+      },
+      aldea_brisa_plaza: {
+        name: 'Plaza Aldea Brisa',
+        subtitle: 'Aldea · Molino de las Colinas del Viento y Faro de la Red Raíz',
+      },
+      sendero_cristales: {
+        name: 'Sendero de los Cristales',
+        subtitle: 'Ruta · Puente colgante, agujas de resonancia y claro de señal',
+      },
+    },
+    spawns: {
+      mito_desk: 'Escritorio de Mito',
+      from_plaza: 'Puerta hacia la plaza',
+      plaza_beacon: 'Faro de la Red Raíz',
+      from_casa: 'Umbral de la Casa de Mito',
+      from_sendero: 'Arco norte de Aldea Brisa',
+      trailhead: 'Entrada del sendero',
+      resonance_clearing: 'Claro de resonancia',
+    },
+    zoneSectionLabel: 'Zonas jugables (carga diferida)',
+    activeZoneBadge: 'Zona activa',
+    transitionsMetric: 'Cambios',
+    scopesMetric: 'Scopes activos',
+    loadTimeMetric: 'Carga zona',
+    leakTestCta: 'Verificar sin fugas',
+    leakTestRunning: 'Probando zonas…',
+    leakTestPass:
+      'Sin fugas tras {{transitions}} cambios · ΔGeo {{deltaGeo}} · ΔTex {{deltaTex}} · Scopes {{scopes}}',
+    leakTestFail: 'Fuga detectada: {{reasons}}',
+    switchingZone: 'Cambiando zona y liberando recursos GPU…',
+  },
+  interaction: {
+    cameraFollowLabel: '3.ª persona',
+    cameraOrbitLabel: 'Cámara libre',
+    controlsMoveHint:
+      'WASD / Flechas caminar · Shift correr · Q/R o arrastrar cámara · E interactuar',
+    interactKeyBadge: 'E',
+    closeInspectCta: 'Cerrar nota',
+    portalBadge: 'Acceso de zona',
+    inspectBadge: 'Inspección',
+    positionLabel: 'Posición',
+    saveSafePointCta: 'Guardar punto seguro',
+    savingSafePoint: 'Guardando…',
+    safePointSaved: 'Punto seguro guardado: {{zone}} (Ranura {{slot}} · rev. {{rev}})',
+    safePointSaveError: 'No se pudo guardar el punto seguro.',
+    enterWorldCta: 'Entrar a Aldea Brisa 3D',
+    triggers: {
+      exitToPlaza: {
+        label: 'Puerta hacia Plaza Aldea Brisa',
+        action: 'Salir a la plaza',
+      },
+      enterCasa: {
+        label: 'Casa de las Ventanas Verdes (Mito)',
+        action: 'Entrar a la casa',
+      },
+      goToSendero: {
+        label: 'Paso hacia el Sendero de los Cristales',
+        action: 'Ir al sendero',
+      },
+      returnToPlaza: {
+        label: 'Camino de vuelta a Aldea Brisa',
+        action: 'Volver a la plaza',
+      },
+      darioDesk: {
+        label: 'Escritorio de Darío',
+        action: 'Examinar libreta',
+      },
+      plazaBeacon: {
+        label: 'Faro de la Red Raíz',
+        action: 'Inspeccionar faro',
+      },
+      relayArch: {
+        label: 'Arco de resonancia del sendero',
+        action: 'Leer inscripción',
+      },
+      isletLookout: {
+        label: 'Mirador del islote del este',
+        action: 'Observar horizonte',
+      },
+    },
+    inspect: {
+      darioDesk: {
+        title: 'Libreta y mapa de Darío',
+        body: 'Entre notas de mantenimiento y trazos incompletos sobre la Red Raíz, destaca una coordenada marcada al norte de Aldea Brisa: el Sendero de los Cristales. La brújula vibra suavemente hacia las Colinas del Viento.',
+      },
+      plazaBeacon: {
+        title: 'Faro antiguo de Aldea Brisa',
+        body: 'El cristal tallado marca el pulso de la Red Raíz. Aunque su latido lleva días debilitado por la caída de la señal, conserva una resonancia tenue en dirección al Sendero de los Cristales.',
+      },
+      relayArch: {
+        title: 'Arco repetidor de las Colinas del Viento',
+        body: 'Dos pilares de basalto enmarcan el claro de resonancia. Los surcos minerales aún guardan carga atmosférica reciente: un rastro claro de que algo —o alguien— cruzó este paso hace poco.',
+      },
+      isletLookout: {
+        title: 'Piedra de vientos del islote oriental',
+        body: 'Desde este mirador al otro lado del puente de madera se distinguen las islas flotantes del Archipiélago Sintético. Las corrientes de aire traen un eco constante desde las Colinas del Viento.',
+      },
+    },
+  },
+} as const satisfies TranslationCatalog;

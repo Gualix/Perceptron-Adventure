@@ -1,0 +1,26 @@
+{
+  "name": "@perceptron/api",
+  "version": "0.10.0-e10",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx src/server.ts",
+    "migrate": "tsx src/cli.ts migrate",
+    "seed": "tsx src/cli.ts seed",
+    "test": "tsx --test src/integration.test.ts src/auth.integration.test.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/rate-limit": "^11.3.0",
+    "@node-rs/argon2": "^2.2.2",
+    "@perceptron/contracts": "workspace:*",
+    "fastify": "^5.12.8",
+    "otpauth": "^9.6.0",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@types/pg": "^8.23.1"
+  }
+}

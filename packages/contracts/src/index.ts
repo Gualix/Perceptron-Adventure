@@ -1,0 +1,618 @@
+import { z } from 'zod';
+
+/**
+ * Shared Zod contracts for PERCEPTRON (PLAN_MAESTRO_PERCEPTRON.md §4, §8, §10).
+ * Imported by both backend (`apps/api`) and frontend (`src`) with zero Node/DOM coupling.
+ */
+
+export const LocaleCodeSchema = z.enum(['es', 'en', 'pt-BR', 'ja', 'hi']);
+export type ContractLocaleCode = z.infer<typeof LocaleCodeSchema>;
+
+export const PrimaryAgentIdSchema = z.enum([
+  'nimbo',
+  'pixel',
+  'vector',
+  'crono',
+  'lumo',
+  'nodo',
+  'prisma',
+]);
+export type PrimaryAgentId = z.infer<typeof PrimaryAgentIdSchema>;
+
+export const UserRoleSchema = z.enum(['player', 'analyst', 'support', 'editor', 'admin']);
+export type UserRole = z.infer<typeof UserRoleSchema>;
+
+export const SaveSlotNumberSchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+export type ContractSaveSlotNumber = z.infer<typeof SaveSlotNumberSchema>;
+
+export const CanonicalAgentSchema = z.object({
+  id: PrimaryAgentIdSchema,
+  displayName: z.string().min(1).max(40),
+  domainKey: z.string().min(1).max(60),
+  initialEncounterKey: z.string().min(1).max(80),
+  minigameKey: z.string().min(1).max(80),
+  slotOrder: z.number().int().min(1).max(7),
+});
+export type CanonicalAgentContract = z.infer<typeof CanonicalAgentSchema>;
+
+export const SaveGamePayloadSchema = z
+  .object({
+    protagonistName: z.string().min(2).max(60),
+    regionId: z.string().min(1).max(64),
+    safePointId: z.string().min(1).max(64),
+    introCompleted: z.boolean(),
+    activeAgentIds: z.array(PrimaryAgentIdSchema).max(3),
+    storyFlags: z.record(z.string().max(64), z.boolean()),
+    chapterKey: z.string().min(1).max(80).optional(),
+    playMinutes: z.number().int().min(0).max(99999).optional(),
+    appearance: z.record(z.string().max(40), z.string().max(64)).optional(),
+  })
+  .strict();
+export type SaveGamePayload = z.infer<typeof SaveGamePayloadSchema>;
+
+export const SaveGameContractSchema = z.object({
+  id: z.string().uuid(),
+  ownerId: z.string().uuid(),
+  slotNumber: SaveSlotNumberSchema,
+  schemaVersion: z.number().int().positive(),
+  contentVersion: z.string().min(1).max(32),
+  revision: z.number().int().nonnegative(),
+  updatedAt: z.string().datetime(),
+  payload: SaveGamePayloadSchema,
+});
+export type SaveGameContract = z.infer<typeof SaveGameContractSchema>;
+
+export const GameEventTypeSchema = z.enum([
+  'session_started',
+  'session_ended',
+  'intro_completed',
+  'character_created',
+  'save_synced',
+  'quest_completed',
+  'region_entered',
+  'agent_recruited',
+  'agent_evolved',
+  'encounter_completed',
+  'minigame_completed',
+  'training_completed',
+  'client_error',
+]);
+
+export const GameEventSourceSchema = z.enum(['server-verified', 'client-reported']);
+
+export const GameEventContractSchema = z.object({
+  uuid: z.string().uuid(),
+  eventType: GameEventTypeSchema,
+  source: GameEventSourceSchema,
+  schemaVersion: z.number().int().positive(),
+  gameVersion: z.string().min(1).max(32),
+  locale: LocaleCodeSchema,
+  payload: z.record(
+    z.string().max(64),
+    z.union([z.string().max(200), z.number(), z.boolean()])
+  ),
+});
+export type GameEventContract = z.infer<typeof GameEventContractSchema>;
+
+export const HealthResponseSchema = z.object({
+  status: z.enum(['ok', 'degraded']),
+  service: z.literal('perceptron-api'),
+  version: z.string().min(1),
+  timestampUtc: z.string().datetime(),
+  database: z.object({
+    connected: z.boolean(),
+    latencyMs: z.number().nonnegative().nullable(),
+    appliedMigrations: z.number().int().nonnegative(),
+  }),
+});
+export type HealthResponse = z.infer<typeof HealthResponseSchema>;
+
+export const ApiMetaResponseSchema = z.object({
+  service: z.literal('perceptron-api'),
+  version: z.string().min(1),
+  stage: z.enum(['E09', 'E10', 'E11', 'E12', 'E13']),
+  supportedLocales: z.array(LocaleCodeSchema).length(5),
+  territoriesCount: z.literal(5),
+  maxActiveAgents: z.literal(3),
+  maxAgentLevel: z.literal(30),
+  canonicalAgents: z.array(CanonicalAgentSchema).length(7),
+});
+export type ApiMetaResponse = z.infer<typeof ApiMetaResponseSchema>;
+
+export const ApiErrorResponseSchema = z.object({
+  code: z.string().min(1),
+  message: z.string().min(1),
+  requestId: z.string().min(1),
+});
+export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
+
+// --- E10: Real Account, Session, RBAC, Recovery & TOTP MFA Contracts ---
+
+export const UsernameSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(32)
+  .regex(/^[a-zA-Z0-9._-]+$/, 'Username may only contain letters, digits, ., _, and -.');
+
+/**
+ * Long-password policy (PLAN_MAESTRO §8 & NIST SP 800-63B):
+ * minimum 12 chars, maximum 128 chars, no arbitrary composition restrictions.
+ */
+export const PasswordSchema = z.string().min(12).max(128);
+
+export const RecoveryEmailSchema = z.string().trim().email().max(254);
+
+export const RegisterRequestSchema = z
+  .object({
+    username: UsernameSchema,
+    password: PasswordSchema,
+    recoveryEmail: RecoveryEmailSchema.optional(),
+    locale: LocaleCodeSchema.optional(),
+  })
+  .strict();
+export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
+
+export const LoginRequestSchema = z
+  .object({
+    username: UsernameSchema,
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+export type LoginRequest = z.infer<typeof LoginRequestSchema>;
+
+export const RecoveryRequestSchema = z
+  .object({
+    identifier: z.string().trim().min(3).max(254),
+  })
+  .strict();
+export type RecoveryRequest = z.infer<typeof RecoveryRequestSchema>;
+
+export const RecoveryConfirmSchema = z
+  .object({
+    token: z.string().trim().min(32).max(128),
+    newPassword: PasswordSchema,
+  })
+  .strict();
+export type RecoveryConfirm = z.infer<typeof RecoveryConfirmSchema>;
+
+export const EmailVerifyConfirmSchema = z
+  .object({
+    token: z.string().trim().min(32).max(128),
+  })
+  .strict();
+export type EmailVerifyConfirm = z.infer<typeof EmailVerifyConfirmSchema>;
+
+export const MfaVerifyRequestSchema = z
+  .object({
+    code: z.string().trim().min(6).max(32),
+  })
+  .strict();
+export type MfaVerifyRequest = z.infer<typeof MfaVerifyRequestSchema>;
+
+export const UpdateProfileRequestSchema = z
+  .object({
+    protagonistName: z.string().trim().min(2).max(60).optional(),
+    locale: LocaleCodeSchema.optional(),
+  })
+  .strict();
+export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
+
+export const AuthenticatedProfileSchema = z.object({
+  protagonistName: z.string().min(2).max(60),
+  locale: LocaleCodeSchema,
+  introCompleted: z.boolean(),
+});
+
+export const AuthenticatedUserSchema = z.object({
+  id: z.string().uuid(),
+  username: z.string().min(3).max(32),
+  role: UserRoleSchema,
+  mfaEnabled: z.boolean(),
+  mfaVerified: z.boolean(),
+  recoveryEmailVerified: z.boolean(),
+  profile: AuthenticatedProfileSchema,
+});
+export type AuthenticatedUser = z.infer<typeof AuthenticatedUserSchema>;
+
+export const AuthSessionResponseSchema = z.object({
+  user: AuthenticatedUserSchema,
+  csrfToken: z.string().min(32),
+});
+export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
+
+export const MfaSetupResponseSchema = z.object({
+  otpauthUri: z.string().startsWith('otpauth://totp/'),
+  manualSecret: z.string().min(16),
+  recoveryCodes: z.array(z.string().min(8)).length(8),
+});
+export type MfaSetupResponse = z.infer<typeof MfaSetupResponseSchema>;
+
+export const GenericActionResponseSchema = z.object({
+  ok: z.literal(true),
+  message: z.string().min(1),
+});
+export type GenericActionResponse = z.infer<typeof GenericActionResponseSchema>;
+
+export const AdminGuardResponseSchema = z.object({
+  ok: z.literal(true),
+  actorId: z.string().uuid(),
+  role: z.enum(['analyst', 'support', 'editor', 'admin']),
+  mfaVerified: z.literal(true),
+  checkedAtUtc: z.string().datetime(),
+});
+export type AdminGuardResponse = z.infer<typeof AdminGuardResponseSchema>;
+
+// --- E11: Synchronized SaveGame, Revisions & Optimistic Concurrency Contracts ---
+
+export const IdempotencyKeySchema = z
+  .string()
+  .trim()
+  .min(8)
+  .max(128)
+  .regex(/^[a-zA-Z0-9._:-]+$/, 'Invalid idempotency key format.');
+
+export const CreateSaveRequestSchema = z
+  .object({
+    slotNumber: SaveSlotNumberSchema,
+    schemaVersion: z.number().int().min(1).max(2).default(2),
+    contentVersion: z.string().min(1).max(32),
+    payload: SaveGamePayloadSchema,
+    idempotencyKey: IdempotencyKeySchema.optional(),
+  })
+  .strict();
+export type CreateSaveRequest = z.infer<typeof CreateSaveRequestSchema>;
+
+export const UpdateSaveRequestSchema = z
+  .object({
+    expectedRevision: z.number().int().nonnegative(),
+    schemaVersion: z.number().int().min(1).max(2).default(2),
+    contentVersion: z.string().min(1).max(32),
+    payload: SaveGamePayloadSchema,
+    idempotencyKey: IdempotencyKeySchema.optional(),
+  })
+  .strict();
+export type UpdateSaveRequest = z.infer<typeof UpdateSaveRequestSchema>;
+
+export const SaveListResponseSchema = z.object({
+  saves: z.array(SaveGameContractSchema).max(3),
+});
+export type SaveListResponse = z.infer<typeof SaveListResponseSchema>;
+
+export const SaveRevisionRecordSchema = z.object({
+  id: z.string().uuid(),
+  saveGameId: z.string().uuid(),
+  revision: z.number().int().nonnegative(),
+  schemaVersion: z.number().int().positive(),
+  contentVersion: z.string().min(1).max(32),
+  payload: SaveGamePayloadSchema,
+  createdAt: z.string().datetime(),
+});
+export type SaveRevisionRecord = z.infer<typeof SaveRevisionRecordSchema>;
+
+export const SaveRevisionsResponseSchema = z.object({
+  saveId: z.string().uuid(),
+  revisions: z.array(SaveRevisionRecordSchema),
+});
+export type SaveRevisionsResponse = z.infer<typeof SaveRevisionsResponseSchema>;
+
+export const SaveConflictResponseSchema = z.object({
+  code: z.literal('SAVE_CONFLICT'),
+  message: z.string().min(1),
+  requestId: z.string().min(1),
+  serverSave: SaveGameContractSchema,
+});
+export type SaveConflictResponse = z.infer<typeof SaveConflictResponseSchema>;
+
+// --- E12: Initial Telemetry, Deduplication & Daily Aggregates Contracts ---
+
+export const SERVER_ONLY_EVENT_TYPES = ['session_started', 'save_synced'] as const;
+
+export const ClientReportableEventTypeSchema = z.enum([
+  'session_ended',
+  'intro_completed',
+  'character_created',
+  'quest_completed',
+  'region_entered',
+  'agent_recruited',
+  'agent_evolved',
+  'encounter_completed',
+  'minigame_completed',
+  'training_completed',
+  'client_error',
+]);
+export type ClientReportableEventType = z.infer<typeof ClientReportableEventTypeSchema>;
+export type GameEventType = z.infer<typeof GameEventTypeSchema>;
+export type GameEventSource = z.infer<typeof GameEventSourceSchema>;
+
+export const TELEMETRY_MAX_BATCH_SIZE = 50;
+export const TELEMETRY_MAX_PAYLOAD_KEYS = 12;
+export const TELEMETRY_MAX_STRING_VALUE_LEN = 120;
+
+export const TelemetryPayloadValueSchema = z.union([
+  z.string().max(TELEMETRY_MAX_STRING_VALUE_LEN),
+  z.number().finite(),
+  z.boolean(),
+]);
+export type TelemetryPayloadValue = z.infer<typeof TelemetryPayloadValueSchema>;
+
+export const ClientGameEventInputSchema = z
+  .object({
+    uuid: z.string().uuid(),
+    eventType: ClientReportableEventTypeSchema,
+    schemaVersion: z.number().int().min(1).max(10).default(1),
+    gameVersion: z.string().trim().min(1).max(32),
+    locale: LocaleCodeSchema,
+    sessionId: z.string().uuid().optional(),
+    activeSeconds: z.number().int().min(0).max(86400).optional(),
+    payload: z.record(z.string().min(1).max(48), TelemetryPayloadValueSchema).default({}),
+  })
+  .strict();
+export type ClientGameEventInput = z.infer<typeof ClientGameEventInputSchema>;
+
+export const EventBatchRequestSchema = z
+  .object({
+    consentGranted: z.literal(true),
+    events: z.array(ClientGameEventInputSchema).min(1).max(TELEMETRY_MAX_BATCH_SIZE),
+  })
+  .strict();
+export type EventBatchRequest = z.infer<typeof EventBatchRequestSchema>;
+
+export const EventBatchResponseSchema = z.object({
+  accepted: z.number().int().nonnegative(),
+  deduplicated: z.number().int().nonnegative(),
+  rejected: z.number().int().nonnegative(),
+  serverTimestampUtc: z.string().datetime(),
+});
+export type EventBatchResponse = z.infer<typeof EventBatchResponseSchema>;
+
+const IsoDateStringSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must use YYYY-MM-DD format.');
+
+export const TelemetryDailyQuerySchema = z
+  .object({
+    from: IsoDateStringSchema.optional(),
+    to: IsoDateStringSchema.optional(),
+    locale: LocaleCodeSchema.optional(),
+    gameVersion: z.string().trim().min(1).max(32).optional(),
+    source: GameEventSourceSchema.optional(),
+  })
+  .strict();
+export type TelemetryDailyQuery = z.infer<typeof TelemetryDailyQuerySchema>;
+
+export const DailyMetricRowSchema = z.object({
+  metricDate: IsoDateStringSchema,
+  locale: LocaleCodeSchema,
+  gameVersion: z.string().min(1).max(32),
+  registeredPlayers: z.number().int().nonnegative(),
+  activePlayers: z.number().int().nonnegative(),
+  savedGames: z.number().int().nonnegative(),
+  clientErrors: z.number().int().nonnegative(),
+  serverVerifiedEvents: z.number().int().nonnegative(),
+  clientReportedEvents: z.number().int().nonnegative(),
+  completedSessions: z.number().int().nonnegative(),
+  totalActiveSeconds: z.number().int().nonnegative(),
+  updatedAt: z.string().datetime(),
+});
+export type DailyMetricRow = z.infer<typeof DailyMetricRowSchema>;
+
+export const DailyEventBreakdownSchema = z.object({
+  metricDate: IsoDateStringSchema,
+  locale: LocaleCodeSchema,
+  gameVersion: z.string().min(1).max(32),
+  eventType: GameEventTypeSchema,
+  source: GameEventSourceSchema,
+  eventCount: z.number().int().nonnegative(),
+});
+export type DailyEventBreakdown = z.infer<typeof DailyEventBreakdownSchema>;
+
+export const TelemetryDailyResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  activePlayerDefinition: z.literal(
+    'distinct_pseudo_players_with_server_verified_activity'
+  ),
+  retentionPolicy: z.object({
+    rawEventsDays: z.number().int().positive(),
+    dailyAggregatesMonths: z.number().int().positive(),
+  }),
+  totals: z.object({
+    registeredPlayers: z.number().int().nonnegative(),
+    activePlayers: z.number().int().nonnegative(),
+    savedGames: z.number().int().nonnegative(),
+    clientErrors: z.number().int().nonnegative(),
+    serverVerifiedEvents: z.number().int().nonnegative(),
+    clientReportedEvents: z.number().int().nonnegative(),
+    completedSessions: z.number().int().nonnegative(),
+    totalActiveSeconds: z.number().int().nonnegative(),
+  }),
+  dailyMetrics: z.array(DailyMetricRowSchema),
+  eventBreakdown: z.array(DailyEventBreakdownSchema),
+});
+export type TelemetryDailyResponse = z.infer<typeof TelemetryDailyResponseSchema>;
+
+// --- E13: Real Admin Panel, Server RBAC, Accounts Support & Audit Contracts ---
+
+export const AdminStaffRoleSchema = z.enum(['analyst', 'support', 'editor', 'admin']);
+export type AdminStaffRole = z.infer<typeof AdminStaffRoleSchema>;
+
+export const AdminMetricsQuerySchema = TelemetryDailyQuerySchema;
+export type AdminMetricsQuery = z.infer<typeof AdminMetricsQuerySchema>;
+
+export const AdminMetricsExportQuerySchema = TelemetryDailyQuerySchema.extend({
+  format: z.enum(['csv', 'json']).default('csv'),
+}).strict();
+export type AdminMetricsExportQuery = z.infer<typeof AdminMetricsExportQuerySchema>;
+
+export const AdminTerritoryProgressRowSchema = z.object({
+  regionId: z.string().min(1).max(64),
+  saveCount: z.number().int().nonnegative(),
+  distinctAccounts: z.number().int().nonnegative(),
+  introCompletedSaves: z.number().int().nonnegative(),
+});
+export type AdminTerritoryProgressRow = z.infer<typeof AdminTerritoryProgressRowSchema>;
+
+export const AdminAgentUsageRowSchema = z.object({
+  agentId: PrimaryAgentIdSchema,
+  displayName: z.string().min(1).max(40),
+  domainKey: z.string().min(1).max(60),
+  activeSaveCount: z.number().int().nonnegative(),
+  recruitedEvents: z.number().int().nonnegative(),
+  evolvedEvents: z.number().int().nonnegative(),
+  workshopEvents: z.number().int().nonnegative(),
+});
+export type AdminAgentUsageRow = z.infer<typeof AdminAgentUsageRowSchema>;
+
+export const AdminMetricsOverviewResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  actorRole: AdminStaffRoleSchema,
+  activePlayerDefinition: z.literal(
+    'distinct_pseudo_players_with_server_verified_activity'
+  ),
+  retentionPolicy: z.object({
+    rawEventsDays: z.number().int().positive(),
+    dailyAggregatesMonths: z.number().int().positive(),
+  }),
+  platformTotals: z.object({
+    totalRegisteredAccounts: z.number().int().nonnegative(),
+    activeAccounts: z.number().int().nonnegative(),
+    totalSavedGames: z.number().int().nonnegative(),
+    mfaEnabledStaff: z.number().int().nonnegative(),
+  }),
+  telemetryTotals: z.object({
+    registeredPlayers: z.number().int().nonnegative(),
+    activePlayers: z.number().int().nonnegative(),
+    savedGames: z.number().int().nonnegative(),
+    clientErrors: z.number().int().nonnegative(),
+    serverVerifiedEvents: z.number().int().nonnegative(),
+    clientReportedEvents: z.number().int().nonnegative(),
+    completedSessions: z.number().int().nonnegative(),
+    totalActiveSeconds: z.number().int().nonnegative(),
+  }),
+  availableVersions: z.array(z.string().min(1).max(32)),
+  dailyMetrics: z.array(DailyMetricRowSchema),
+  eventBreakdown: z.array(DailyEventBreakdownSchema),
+  territoryProgress: z.array(AdminTerritoryProgressRowSchema),
+  agentUsage: z.array(AdminAgentUsageRowSchema),
+});
+export type AdminMetricsOverviewResponse = z.infer<
+  typeof AdminMetricsOverviewResponseSchema
+>;
+
+export const AdminAuditLogsQuerySchema = z
+  .object({
+    action: z.string().trim().min(1).max(64).optional(),
+    actorRole: AdminStaffRoleSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    offset: z.coerce.number().int().min(0).max(5000).default(0),
+  })
+  .strict();
+export type AdminAuditLogsQuery = z.infer<typeof AdminAuditLogsQuerySchema>;
+
+export const AdminAuditLogEntrySchema = z.object({
+  id: z.string().uuid(),
+  actorUserId: z.string().uuid().nullable(),
+  actorUsername: z.string().min(1).max(32).nullable(),
+  actorRole: AdminStaffRoleSchema,
+  action: z.string().min(1).max(80),
+  targetResource: z.string().min(1).max(120),
+  metadata: z.record(z.string(), z.unknown()),
+  createdAtUtc: z.string().datetime(),
+});
+export type AdminAuditLogEntry = z.infer<typeof AdminAuditLogEntrySchema>;
+
+export const AdminAuditLogsResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  totalCount: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+  entries: z.array(AdminAuditLogEntrySchema),
+});
+export type AdminAuditLogsResponse = z.infer<typeof AdminAuditLogsResponseSchema>;
+
+export const AdminAccountsQuerySchema = z
+  .object({
+    search: z.string().trim().max(48).optional(),
+    role: UserRoleSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+    offset: z.coerce.number().int().min(0).max(5000).default(0),
+  })
+  .strict();
+export type AdminAccountsQuery = z.infer<typeof AdminAccountsQuerySchema>;
+
+/**
+ * Sanitized administrative account summary.
+ * Deliberately excludes password hashes, recovery emails, TOTP secrets, and recovery codes.
+ */
+export const AdminAccountSummarySchema = z.object({
+  id: z.string().uuid(),
+  username: z.string().min(3).max(32),
+  role: UserRoleSchema,
+  isActive: z.boolean(),
+  mfaEnabled: z.boolean(),
+  recoveryEmailVerified: z.boolean(),
+  locale: LocaleCodeSchema,
+  saveSlotCount: z.number().int().min(0).max(3),
+  createdAtUtc: z.string().datetime(),
+  updatedAtUtc: z.string().datetime(),
+});
+export type AdminAccountSummary = z.infer<typeof AdminAccountSummarySchema>;
+
+export const AdminAccountsResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  totalCount: z.number().int().nonnegative(),
+  limit: z.number().int().positive(),
+  offset: z.number().int().nonnegative(),
+  accounts: z.array(AdminAccountSummarySchema),
+});
+export type AdminAccountsResponse = z.infer<typeof AdminAccountsResponseSchema>;
+
+export const AdminUpdateAccountRoleRequestSchema = z
+  .object({
+    role: UserRoleSchema,
+    reason: z.string().trim().min(8).max(200),
+  })
+  .strict();
+export type AdminUpdateAccountRoleRequest = z.infer<
+  typeof AdminUpdateAccountRoleRequestSchema
+>;
+
+export const AdminUpdateAccountStatusRequestSchema = z
+  .object({
+    isActive: z.boolean(),
+    reason: z.string().trim().min(8).max(200),
+  })
+  .strict();
+export type AdminUpdateAccountStatusRequest = z.infer<
+  typeof AdminUpdateAccountStatusRequestSchema
+>;
+
+export const AdminAccountMutationResponseSchema = z.object({
+  ok: z.literal(true),
+  account: AdminAccountSummarySchema,
+  sessionsRevoked: z.number().int().nonnegative(),
+});
+export type AdminAccountMutationResponse = z.infer<
+  typeof AdminAccountMutationResponseSchema
+>;
+
+export const AdminContentOverviewResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  canonicalAgents: z.array(CanonicalAgentSchema).length(7),
+  supportedLocales: z.array(LocaleCodeSchema).length(5),
+  contentVersions: z.array(
+    z.object({
+      contentVersion: z.string().min(1).max(32),
+      saveCount: z.number().int().nonnegative(),
+    })
+  ),
+  localeDistribution: z.array(
+    z.object({
+      locale: LocaleCodeSchema,
+      profileCount: z.number().int().nonnegative(),
+    })
+  ),
+});
+export type AdminContentOverviewResponse = z.infer<
+  typeof AdminContentOverviewResponseSchema
+>;
