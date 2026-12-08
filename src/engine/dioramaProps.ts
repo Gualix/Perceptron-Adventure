@@ -1324,7 +1324,7 @@ const ALDEA_PATH_SEGMENTS: readonly [number, number, number, number, number][] =
   [-2.0, 17.4, -2.0, 21.0, 1.5], // South bridge landing
 ];
 
-function isOnAldeaPath(x: number, z: number): boolean {
+export function isOnAldeaPath(x: number, z: number): boolean {
   if (Math.hypot(x, z) <= 5.2) return true;
   if (Math.hypot(x - -2.0, z - 20.5) <= 2.65) return true;
   for (const [x1, z1, x2, z2, halfW] of ALDEA_PATH_SEGMENTS) {
@@ -1403,23 +1403,27 @@ export function buildAldeaBrisaTerrain(
       })
   );
 
-  // Faceted inverted cliff strata under the island (top layer openEnded so it NEVER pokes through the grass or carved riverbed!)
+  // Faceted inverted cliff strata under the island (top layer openEnded & craggy below the 0.42m grass lip)
   const strataLayers: readonly [number, number, number, number, number, boolean][] = [
-    [25.42, 23.2, 2.25, -0.82, 0, true],
-    [23.2, 18.4, 3.9, -3.9, 1, false],
-    [18.2, 11.0, 5.2, -8.45, 2, false],
-    [10.8, 2.4, 6.2, -14.1, 3, false],
+    [25.15, 22.8, 2.35, -1.12, 0, true],
+    [22.8, 18.0, 3.9, -4.15, 1, false],
+    [18.0, 10.8, 5.2, -8.65, 2, false],
+    [10.8, 2.4, 6.2, -14.3, 3, false],
   ];
   strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx, openEnded]) => {
-    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 32, 1, openEnded);
+    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 36, 2, openEnded);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const vz = pos.getZ(i);
       const angle = Math.atan2(vz, vx);
-      const wave = 1 + Math.sin(angle * 5) * 0.028 + Math.cos(angle * 3) * 0.02;
-      pos.setXYZ(i, vx * wave, vy, vz * wave);
+      const baseWave = 1 + Math.sin(angle * 5) * 0.028 + Math.cos(angle * 3) * 0.02;
+      const crag =
+        1 +
+        Math.sin(angle * 11 + matIdx * 1.7 + vy * 0.55) * 0.024 +
+        Math.cos(angle * 7 - vy * 0.4) * 0.018;
+      pos.setXYZ(i, vx * baseWave * crag, vy, vz * baseWave * crag);
     }
     geo.computeVertexNormals();
     const mesh = new THREE.Mesh(geo, strataMaterials[matIdx % strataMaterials.length]);
@@ -1523,6 +1527,27 @@ export function buildAldeaBrisaTerrain(
       indices.push(a, b, d);
       indices.push(a, d, c);
     }
+  }
+
+  // Thick overhanging Low Poly grass turf lip (0.42 m vertical skirt around the outer island rim — 0 extra DC)
+  const outerRingStart = 1 + (rings - 1) * segs;
+  const skirtRingStart = positions.length / 3;
+  for (let s = 0; s < segs; s += 1) {
+    const oIdx = (outerRingStart + s) * 3;
+    const ox = positions[oIdx];
+    const oy = positions[oIdx + 1];
+    const oz = positions[oIdx + 2];
+    const drop = 0.42 + (s % 2 === 0 ? 0.1 : -0.06);
+    positions.push(ox * 0.992, oy - drop, oz * 0.992);
+  }
+  for (let s = 0; s < segs; s += 1) {
+    const next = (s + 1) % segs;
+    const a = outerRingStart + s;
+    const b = outerRingStart + next;
+    const c = skirtRingStart + s;
+    const d = skirtRingStart + next;
+    indices.push(a, b, d);
+    indices.push(a, d, c);
   }
 
   const terrainGeo = new THREE.BufferGeometry();

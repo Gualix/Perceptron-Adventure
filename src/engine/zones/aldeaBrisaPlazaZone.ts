@@ -12,6 +12,7 @@ import {
   buildWindTurbine,
   computeAldeaBrisaGroundHeight,
   getRioBrisaCenterZ,
+  isOnAldeaPath,
   mergeStaticGeometries,
   type DioramaPaletteTheme,
   type VillageArchitectureBuckets,
@@ -741,7 +742,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     [-18.4, 8.2, 1.12, theme.foliageTints[1]],
     [18.8, 5.4, 1.1, theme.foliageTints[2]],
     [16.2, 9.6, 1.04, theme.foliageTints[0]],
-    [9.8, 12.8, 0.98, theme.foliageTints[1]],
+    [11.8, 15.6, 0.98, theme.foliageTints[1]],
   ];
 
   const trunkMat = new THREE.MeshStandardMaterial({
@@ -778,13 +779,13 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     const [tx, tz, s, hex] = treeCoords[i];
     const gy = computeGroundHeight(tx, tz);
     const ry = rand() * Math.PI * 2;
-    dummy.position.set(tx, gy + 0.92 * s, tz);
+    dummy.position.set(tx, gy + 0.78 * s, tz);
     dummy.rotation.set(0, ry, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     treeTrunks.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(tx, gy + 2.38 * s, tz);
+    dummy.position.set(tx, gy + 2.24 * s, tz);
     dummy.rotation.set(0, ry, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -820,7 +821,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   for (let i = 0; i < maxRocks; i += 1) {
     const [rx, rz, s] = rockCoords[i];
     const gy = computeGroundHeight(rx, rz);
-    dummy.position.set(rx, gy + 0.25 * s, rz);
+    dummy.position.set(rx, gy + 0.14 * s, rz);
     dummy.rotation.set(rand() * 0.5, rand() * Math.PI * 2, rand() * 0.4);
     dummy.scale.set(s * 1.25, s * 0.75, s);
     dummy.updateMatrix();
@@ -840,20 +841,20 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   tuftBladeC.translate(0.0, 0.22, 0.08);
   const tuftGeo = mergeStaticGeometries([tuftBladeA, tuftBladeB, tuftBladeC]);
 
-  const maxTufts = 90;
+  const maxTufts = 130;
   const grassTufts = new THREE.InstancedMesh(tuftGeo, foliageMat, maxTufts);
   grassTufts.name = 'AldeaBrisaGrassTufts';
   grassTufts.receiveShadow = true;
   let placedTufts = 0;
-  for (let attempt = 0; attempt < 260 && placedTufts < maxTufts; attempt += 1) {
+  for (let attempt = 0; attempt < 420 && placedTufts < maxTufts; attempt += 1) {
     const a = rand() * Math.PI * 2;
-    const r = 5.8 + Math.sqrt(rand()) * 16.8;
+    const r = 5.6 + Math.sqrt(rand()) * 17.0;
     const gx = Math.cos(a) * r;
     const gz = Math.sin(a) * r;
-    if (Math.abs(gz - getRioBrisaCenterZ(gx)) < 2.6) continue;
+    if (isOnAldeaPath(gx, gz) || Math.abs(gz - getRioBrisaCenterZ(gx)) < 2.65) continue;
     const gy = computeGroundHeight(gx, gz);
-    const s = 0.75 + rand() * 0.65;
-    dummy.position.set(gx, gy - 0.02, gz);
+    const s = 0.72 + rand() * 0.68;
+    dummy.position.set(gx, gy - 0.04, gz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
@@ -864,6 +865,50 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   grassTufts.instanceMatrix.needsUpdate = true;
   assetManager.trackInScope(scopeId, grassTufts);
   root.add(grassTufts);
+
+  // Instanced Low Poly wildflowers (pink, yellow, white blossoms) across meadows (+1 draw call)
+  const petalA = new THREE.OctahedronGeometry(0.11, 0);
+  petalA.translate(-0.08, 0.16, 0.05);
+  const petalB = new THREE.OctahedronGeometry(0.09, 0);
+  petalB.translate(0.09, 0.14, -0.05);
+  const petalC = new THREE.OctahedronGeometry(0.1, 0);
+  petalC.translate(0.0, 0.18, -0.08);
+  const wildflowerGeo = mergeStaticGeometries([petalA, petalB, petalC]);
+  const wildflowerMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 0.86,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const maxFlowers = 65;
+  const wildflowers = new THREE.InstancedMesh(wildflowerGeo, wildflowerMat, maxFlowers);
+  wildflowers.name = 'AldeaBrisaWildflowers';
+  const flowerPalette = ['#f27eb0', '#f5cf47', '#f7f3e8'] as const;
+  let placedFlowers = 0;
+  for (let attempt = 0; attempt < 260 && placedFlowers < maxFlowers; attempt += 1) {
+    const a = rand() * Math.PI * 2;
+    const r = 5.8 + Math.sqrt(rand()) * 16.6;
+    const fx = Math.cos(a) * r;
+    const fz = Math.sin(a) * r;
+    if (isOnAldeaPath(fx, fz) || Math.abs(fz - getRioBrisaCenterZ(fx)) < 2.6) continue;
+    const fy = computeGroundHeight(fx, fz);
+    const s = 0.75 + rand() * 0.55;
+    dummy.position.set(fx, fy - 0.02, fz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    wildflowers.setMatrixAt(placedFlowers, dummy.matrix);
+    tint.set(flowerPalette[placedFlowers % flowerPalette.length]);
+    wildflowers.setColorAt(placedFlowers, tint);
+    placedFlowers += 1;
+  }
+  wildflowers.count = placedFlowers;
+  wildflowers.instanceMatrix.needsUpdate = true;
+  if (wildflowers.instanceColor) {
+    wildflowers.instanceColor.needsUpdate = true;
+  }
+  assetManager.trackInScope(scopeId, wildflowers);
+  root.add(wildflowers);
 
   // 8. High-altitude 3D matte sky clouds
   const skyClouds = buildHighAltitudeClouds(theme, 4041);
