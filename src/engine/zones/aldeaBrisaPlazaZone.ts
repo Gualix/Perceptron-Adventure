@@ -490,59 +490,77 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     }
   }
 
-  // --- 5f. Arched Timber Bridge over Río Brisa (-2.0, +15.4) with Stone Abutments ---
+  // --- 5f. Arched Timber Bridge over Río Brisa (-2.0, +15.4) with Continuous Stringers & Angled Rails ---
   const bridgeX = -2.0;
+  const bridgeZStart = 13.3;
+  const bridgeZMid = 15.4;
+  const bridgeZEnd = 17.5;
+  const yStart = computeGroundHeight(bridgeX, bridgeZStart);
+  const yMid = computeGroundHeight(bridgeX, bridgeZMid);
+  const yEnd = computeGroundHeight(bridgeX, bridgeZEnd);
+
   pushGeo(
     buckets.stone,
-    new THREE.BoxGeometry(3.6, 0.65, 0.85),
+    new THREE.BoxGeometry(3.65, 0.75, 0.72),
     bridgeX,
-    computeGroundHeight(bridgeX, 13.1) - 0.1,
-    13.1
+    yStart - 0.32,
+    bridgeZStart - 0.25
   );
   pushGeo(
     buckets.stone,
-    new THREE.BoxGeometry(3.6, 0.65, 0.85),
+    new THREE.BoxGeometry(3.65, 0.75, 0.72),
     bridgeX,
-    computeGroundHeight(bridgeX, 17.7) - 0.1,
-    17.7
+    yEnd - 0.32,
+    bridgeZEnd + 0.25
   );
-  for (let i = 0; i < 10; i += 1) {
-    const bz = 13.35 + i * 0.46;
+
+  for (let i = 0; i < 12; i += 1) {
+    const bz = bridgeZStart + (i / 11) * (bridgeZEnd - bridgeZStart);
     const by = computeGroundHeight(bridgeX, bz);
     pushGeo(
       buckets.timber,
-      new THREE.BoxGeometry(3.25, 0.14, 0.38),
+      new THREE.BoxGeometry(3.26, 0.14, 0.34),
       bridgeX,
       by - 0.04,
       bz
     );
   }
+
+  const addBridgeSpan = (
+    bx: number,
+    y1: number,
+    z1: number,
+    y2: number,
+    z2: number,
+    w: number,
+    h: number
+  ) => {
+    const dz = z2 - z1;
+    const dy = y2 - y1;
+    const len = Math.hypot(dz, dy) + 0.06;
+    const g = new THREE.BoxGeometry(w, h, len);
+    g.rotateX(-Math.atan2(dy, dz));
+    g.translate(bx, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
+    buckets.timber.push(g);
+  };
+
   for (const sx of [-1.54, 1.54]) {
-    for (const pz of [13.4, 15.4, 17.4]) {
-      const py = computeGroundHeight(bridgeX + sx, pz);
-      pushGeo(
-        buckets.timber,
-        new THREE.BoxGeometry(0.16, 1.08, 0.16),
-        bridgeX + sx,
-        py + 0.48,
-        pz
-      );
+    const px = bridgeX + sx;
+    addBridgeSpan(px, yStart - 0.12, bridgeZStart, yMid - 0.12, bridgeZMid, 0.18, 0.22);
+    addBridgeSpan(px, yMid - 0.12, bridgeZMid, yEnd - 0.12, bridgeZEnd, 0.18, 0.22);
+
+    for (const [pz, py] of [
+      [bridgeZStart, yStart],
+      [bridgeZMid, yMid],
+      [bridgeZEnd, yEnd],
+    ]) {
+      pushGeo(buckets.timber, new THREE.BoxGeometry(0.16, 1.02, 0.16), px, py + 0.44, pz);
     }
-    const midY = computeGroundHeight(bridgeX + sx, 15.4);
-    pushGeo(
-      buckets.timber,
-      new THREE.BoxGeometry(0.12, 0.12, 4.2),
-      bridgeX + sx,
-      midY + 0.86,
-      15.4
-    );
-    pushGeo(
-      buckets.timber,
-      new THREE.BoxGeometry(0.08, 0.08, 4.2),
-      bridgeX + sx,
-      midY + 0.46,
-      15.4
-    );
+
+    addBridgeSpan(px, yStart + 0.88, bridgeZStart, yMid + 0.88, bridgeZMid, 0.12, 0.1);
+    addBridgeSpan(px, yMid + 0.88, bridgeZMid, yEnd + 0.88, bridgeZEnd, 0.12, 0.1);
+    addBridgeSpan(px, yStart + 0.48, bridgeZStart, yMid + 0.48, bridgeZMid, 0.09, 0.08);
+    addBridgeSpan(px, yMid + 0.48, bridgeZMid, yEnd + 0.48, bridgeZEnd, 0.09, 0.08);
   }
 
   // Carved signpost at the south bridge landing (future Portal a la Plaza de la Ciencia)

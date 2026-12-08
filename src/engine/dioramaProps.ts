@@ -1403,22 +1403,22 @@ export function buildAldeaBrisaTerrain(
       })
   );
 
-  // Faceted inverted cliff strata under the island
-  const strataLayers: readonly [number, number, number, number, number][] = [
-    [25.6, 23.2, 2.3, -0.82, 0],
-    [23.0, 18.4, 3.9, -3.9, 1],
-    [18.2, 11.0, 5.2, -8.45, 2],
-    [10.8, 2.4, 6.2, -14.1, 3],
+  // Faceted inverted cliff strata under the island (top layer openEnded so it NEVER pokes through the grass or carved riverbed!)
+  const strataLayers: readonly [number, number, number, number, number, boolean][] = [
+    [25.42, 23.2, 2.25, -0.82, 0, true],
+    [23.2, 18.4, 3.9, -3.9, 1, false],
+    [18.2, 11.0, 5.2, -8.45, 2, false],
+    [10.8, 2.4, 6.2, -14.1, 3, false],
   ];
-  strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx]) => {
-    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 20, 1);
+  strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx, openEnded]) => {
+    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 32, 1, openEnded);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const vz = pos.getZ(i);
       const angle = Math.atan2(vz, vx);
-      const wave = 1 + Math.sin(angle * 5 + matIdx) * 0.028 + Math.cos(angle * 3) * 0.02;
+      const wave = 1 + Math.sin(angle * 5) * 0.028 + Math.cos(angle * 3) * 0.02;
       pos.setXYZ(i, vx * wave, vy, vz * wave);
     }
     geo.computeVertexNormals();
@@ -2181,7 +2181,7 @@ export function appendCostaRicanHouse(
     d * 0.25 + porchDepth * 0.38,
     slopeAngle * 0.88
   );
-  // Terracotta ridge cap beam
+  // Terracotta ridge cap beam + subtle roof tile ribs on both slopes
   push(
     buckets.roof,
     new THREE.BoxGeometry(roofWidth + 0.08, 0.18, 0.24),
@@ -2189,6 +2189,36 @@ export function appendCostaRicanHouse(
     0.34 + h + roofH + 0.04,
     0
   );
+  const ribCount = 5;
+  for (let i = 0; i < ribCount; i += 1) {
+    const rx = -roofWidth * 0.42 + (i / (ribCount - 1)) * roofWidth * 0.84;
+    push(
+      buckets.roof,
+      new THREE.BoxGeometry(0.09, 0.08, slopeLen - 0.1),
+      rx,
+      roofMidY + 0.08,
+      -(d * 0.25 + 0.12),
+      -slopeAngle
+    );
+    push(
+      buckets.roof,
+      new THREE.BoxGeometry(0.09, 0.08, frontSlopeLen - 0.1),
+      rx,
+      roofMidY - porchDepth * 0.16 + 0.08,
+      d * 0.25 + porchDepth * 0.38,
+      slopeAngle * 0.88
+    );
+  }
+
+  // Corner timber pilasters framing the cream stucco walls
+  for (const [cx, cz] of [
+    [-w * 0.5, -d * 0.5],
+    [w * 0.5, -d * 0.5],
+    [-w * 0.5, d * 0.5],
+    [w * 0.5, d * 0.5],
+  ]) {
+    push(buckets.timber, new THREE.BoxGeometry(0.14, h, 0.14), cx, 0.34 + h * 0.5, cz);
+  }
 
   // Chimney on the back-right roof slope
   push(
@@ -2206,9 +2236,9 @@ export function appendCostaRicanHouse(
     -d * 0.22
   );
 
-  // 4. Covered front porch timber posts + top fascia beam
-  const postZ = d * 0.5 + porchDepth - 0.14;
-  const postH = h - 0.18;
+  // 4. Covered front porch timber posts + top fascia beam (tucked cleanly UNDER the roof eave!)
+  const postZ = d * 0.5 + porchDepth - 0.16;
+  const postH = h - 0.56;
   const postXs = [-w * 0.46, -0.78, 0.78, w * 0.46];
   for (const px of postXs) {
     push(
@@ -2221,19 +2251,33 @@ export function appendCostaRicanHouse(
   }
   push(
     buckets.timber,
-    new THREE.BoxGeometry(w + 0.12, 0.14, 0.16),
+    new THREE.BoxGeometry(w - 0.08, 0.12, 0.14),
     0,
     0.24 + postH,
     postZ
   );
 
-  // 5. Recessed front wooden door with frame + side windows with sills & shutters
+  // 5. Framed front wooden door with lintel & porch lantern + shuttered windows with flower boxes
   push(
     buckets.timber,
-    new THREE.BoxGeometry(0.92, 1.62, 0.14),
+    new THREE.BoxGeometry(1.06, 1.72, 0.1),
     0,
-    0.34 + 0.81,
-    d * 0.5 + 0.02
+    0.34 + 0.86,
+    d * 0.5 + 0.01
+  );
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(0.88, 1.58, 0.14),
+    0,
+    0.34 + 0.8,
+    d * 0.5 + 0.03
+  );
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(1.22, 0.12, 0.2),
+    0,
+    0.34 + 1.74,
+    d * 0.5 + 0.06
   );
   push(
     buckets.gold,
@@ -2242,8 +2286,21 @@ export function appendCostaRicanHouse(
     0.34 + 0.84,
     d * 0.5 + 0.1
   );
+  push(
+    buckets.gold,
+    new THREE.BoxGeometry(0.16, 0.24, 0.16),
+    0.66,
+    0.34 + 1.48,
+    d * 0.5 + 0.14
+  );
 
-  const addWindow = (lx: number, ly: number, lz: number, rotYLocal: number) => {
+  const addWindow = (
+    lx: number,
+    ly: number,
+    lz: number,
+    rotYLocal: number,
+    withFlowerBox: boolean
+  ) => {
     push(
       buckets.timber,
       new THREE.BoxGeometry(0.76, 0.76, 0.12),
@@ -2256,20 +2313,83 @@ export function appendCostaRicanHouse(
     push(buckets.window, new THREE.BoxGeometry(0.6, 0.6, 0.15), lx, ly, lz, 0, rotYLocal);
     push(
       buckets.timber,
-      new THREE.BoxGeometry(0.88, 0.1, 0.2),
+      new THREE.BoxGeometry(0.62, 0.06, 0.17),
+      lx,
+      ly,
+      lz,
+      0,
+      rotYLocal
+    );
+    push(
+      buckets.timber,
+      new THREE.BoxGeometry(0.06, 0.62, 0.17),
+      lx,
+      ly,
+      lz,
+      0,
+      rotYLocal
+    );
+    push(
+      buckets.timber,
+      new THREE.BoxGeometry(0.92, 0.1, 0.22),
       lx,
       ly - 0.4,
       lz,
       0,
       rotYLocal
     );
+    const cosW = Math.cos(rotYLocal);
+    const sinW = Math.sin(rotYLocal);
+    for (const side of [-0.5, 0.5]) {
+      push(
+        buckets.timber,
+        new THREE.BoxGeometry(0.22, 0.74, 0.08),
+        lx + side * cosW,
+        ly,
+        lz - side * sinW,
+        0,
+        rotYLocal
+      );
+    }
+    if (withFlowerBox) {
+      push(
+        buckets.timber,
+        new THREE.BoxGeometry(0.78, 0.18, 0.22),
+        lx,
+        ly - 0.52,
+        lz + 0.1,
+        0,
+        rotYLocal
+      );
+      push(
+        buckets.foliage,
+        new THREE.DodecahedronGeometry(0.14, 0),
+        lx - 0.16,
+        ly - 0.38,
+        lz + 0.12
+      );
+      push(
+        buckets.pink,
+        new THREE.OctahedronGeometry(0.12, 0),
+        lx + 0.04,
+        ly - 0.36,
+        lz + 0.14
+      );
+      push(
+        buckets.yellow,
+        new THREE.OctahedronGeometry(0.11, 0),
+        lx + 0.22,
+        ly - 0.38,
+        lz + 0.12
+      );
+    }
   };
-  // Front flanking windows
-  addWindow(-w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0);
-  addWindow(w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0);
+  // Front flanking windows with flower boxes
+  addWindow(-w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0, true);
+  addWindow(w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0, true);
   // Side windows
-  addWindow(-w * 0.5 - 0.02, 0.34 + 1.18, 0, Math.PI * 0.5);
-  addWindow(w * 0.5 + 0.02, 0.34 + 1.18, 0, Math.PI * 0.5);
+  addWindow(-w * 0.5 - 0.02, 0.34 + 1.18, 0, Math.PI * 0.5, false);
+  addWindow(w * 0.5 + 0.02, 0.34 + 1.18, 0, Math.PI * 0.5, false);
 
   // 6. Casa de Mito signature details: curved catenary hammock + lush climbing bougainvillea + potted plant
   if (spec.isMitoHouse) {
