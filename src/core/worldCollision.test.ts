@@ -51,7 +51,7 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
   };
   let state = casaStart;
   let hitObstacle = false;
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 28; i += 1) {
     const res = stepCharacterMovement('aldea_brisa_casa', state, {
       moveX: 0,
       moveZ: -1,
@@ -75,24 +75,24 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
   assert.equal(beaconHit.collidedObstacle, true);
   assert.ok(Math.hypot(beaconHit.x, beaconHit.z - 0.4) >= 1.85);
 
-  // Plaza Aldea Brisa: trying to walk off the south island rim clamps cleanly inside main radius
-  const rimClamp = resolveZoneCollision('aldea_brisa_plaza', 0, 25);
+  // Plaza Aldea Brisa: trying to walk off the south island rim clamps cleanly inside expanded radius
+  const rimClamp = resolveZoneCollision('aldea_brisa_plaza', 0, 26);
   assert.equal(rimClamp.clampedToBounds, true);
-  assert.ok(rimClamp.z <= 14.5);
+  assert.ok(rimClamp.z <= 23.2);
 
-  // Plaza Aldea Brisa: Mito can walk continuously East across the arched wooden bridge onto the East Satellite Islet
+  // Plaza Aldea Brisa: Mito can walk continuously South across the Río Brisa wooden bridge to the future Plaza de la Ciencia landing
   let plazaState: CharacterMotionState = {
-    x: 11.5,
-    z: -1.6,
-    yaw: Math.PI / 2,
+    x: -2.0,
+    z: 12.2,
+    yaw: 0,
     speed: 0,
     isMoving: false,
     isSprinting: false,
   };
-  for (let i = 0; i < 65; i += 1) {
+  for (let i = 0; i < 28; i += 1) {
     const res = stepCharacterMovement('aldea_brisa_plaza', plazaState, {
-      moveX: 1,
-      moveZ: 0,
+      moveX: 0,
+      moveZ: 1,
       cameraYaw: 0,
       sprint: true,
       dt: 0.035,
@@ -100,8 +100,8 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
     plazaState = res.state;
   }
   assert.ok(
-    plazaState.x > 21.0,
-    `Mito must cross the arched wooden bridge onto the East Satellite Islet (got x=${plazaState.x.toFixed(2)})`
+    plazaState.z > 18.5,
+    `Mito must cross the Río Brisa wooden bridge to the south landing (got z=${plazaState.z.toFixed(2)})`
   );
   const isletTrigger = findNearestActiveTrigger(
     'aldea_brisa_plaza',
@@ -366,9 +366,9 @@ test('E16 interior camera containment prevents wall/pier clipping in Casa de Mit
   assert.equal(plazaCam.clipped, false);
 });
 
-test('E18 Aldea Brisa walkthrough validates Windmill terrace overlook, park benches/signposts colliders, and Sendero signposts', () => {
-  // 1. Windmill terrace inspect point (-4.85, -4.05) is cleanly walkable and triggers inspect_windmill_terrace
-  const terracePos = resolveZoneCollision('aldea_brisa_plaza', -4.85, -4.05);
+test('E18 Aldea Brisa walkthrough validates Eólicas overlook, park benches/signposts colliders, and Sendero signposts', () => {
+  // 1. Eólicas hill inspect point (11.6, -10.2) is cleanly walkable and triggers inspect_windmill_terrace
+  const terracePos = resolveZoneCollision('aldea_brisa_plaza', 11.6, -10.2);
   assert.equal(terracePos.collidedObstacle, false);
   assert.equal(terracePos.clampedToBounds, false);
   assert.equal(
@@ -376,13 +376,13 @@ test('E18 Aldea Brisa walkthrough validates Windmill terrace overlook, park benc
     'inspect_windmill_terrace'
   );
 
-  // 2. E18 Plaza park benches, directional signposts, and NE workshop bench block penetration cleanly
+  // 2. Plaza benches, lamp posts, and structures block penetration cleanly
   const plazaSolidProbes: readonly [string, number, number][] = [
-    ['west park bench', -2.9, 1.1],
-    ['pond promenade bench', 1.75, 5.45],
-    ['east islet bench', 21.2, 0.65],
-    ['center signpost', 1.8, -1.9],
-    ['NE workshop workbench', 4.55, -4.35],
+    ['west plaza bench', -1.75, 3.45],
+    ['east plaza bench', 1.75, 3.45],
+    ['west lamp post', -3.35, 0.4],
+    ['Capilla', 4.6, -10.4],
+    ['Casa de Mito', -12.2, -2.0],
   ];
   for (const [label, px, pz] of plazaSolidProbes) {
     const hit = resolveZoneCollision('aldea_brisa_plaza', px, pz);

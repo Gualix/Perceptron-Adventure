@@ -1271,3 +1271,590 @@ export function buildHighAltitudeClouds(
     },
   };
 }
+
+export interface AldeaBrisaTerrainHandle {
+  readonly group: THREE.Group;
+  readonly mainTopY: number;
+  readonly grassPrimaryMat: THREE.MeshStandardMaterial;
+  readonly grassSecondaryMat: THREE.MeshStandardMaterial;
+  readonly sandPathMat: THREE.MeshStandardMaterial;
+  readonly waterMat: THREE.MeshStandardMaterial;
+  readonly strataMaterials: readonly THREE.MeshStandardMaterial[];
+  readonly updateWaterfallMist: (elapsed: number) => void;
+}
+
+/**
+ * Returns the world Z center of Río Brisa at a given X coordinate.
+ * The river flows diagonally from SE (+16, +10.5) to SW (-14, +18.2).
+ */
+export function getRioBrisaCenterZ(x: number): number {
+  return 14.8 - x * 0.24;
+}
+
+/**
+ * Expanded Low Poly Aldea Brisa floating island (radius ~25 m) inspired by the
+ * Costa Rican village reference: terraced faceted cliff, soft NW/NE hills,
+ * Río Brisa diagonal channel with waterfall, and walkable timber bridge.
+ */
+export function buildAldeaBrisaTerrain(
+  theme: DioramaPaletteTheme
+): AldeaBrisaTerrainHandle {
+  const group = new THREE.Group();
+  group.name = 'AldeaBrisaExpandedTerrain';
+
+  const mainTopY = 0.34;
+  const strataMaterials = theme.strataColors.map(
+    (hex) =>
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        roughness: 0.92,
+        metalness: 0.03,
+        flatShading: true,
+      })
+  );
+
+  // Faceted inverted cliff strata under the island
+  const strataLayers: readonly [number, number, number, number, number][] = [
+    [25.6, 23.4, 2.2, -0.76, 0],
+    [23.2, 18.8, 3.8, -3.76, 1],
+    [18.6, 11.4, 5.2, -8.26, 2],
+    [11.2, 2.6, 6.2, -13.96, 3],
+  ];
+  strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx]) => {
+    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 18, 1);
+    // Subtle organic cliff faceting
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i += 1) {
+      const vx = pos.getX(i);
+      const vy = pos.getY(i);
+      const vz = pos.getZ(i);
+      const angle = Math.atan2(vz, vx);
+      const wave = 1 + Math.sin(angle * 5 + matIdx) * 0.032 + Math.cos(angle * 3) * 0.025;
+      pos.setXYZ(i, vx * wave, vy, vz * wave);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, strataMaterials[matIdx % strataMaterials.length]);
+    mesh.position.y = yCenter;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  });
+
+  // Main lush meadow cap
+  const grassPrimaryMat = new THREE.MeshStandardMaterial({
+    color: theme.grassPrimary,
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const grassSecondaryMat = new THREE.MeshStandardMaterial({
+    color: theme.grassSecondary,
+    roughness: 0.89,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const meadowGeo = new THREE.CylinderGeometry(25.2, 25.6, 0.72, 20, 1);
+  meadowGeo.translate(0, mainTopY - 0.36, 0);
+  const meadowMesh = new THREE.Mesh(meadowGeo, grassPrimaryMat);
+  meadowMesh.receiveShadow = true;
+  group.add(meadowMesh);
+
+  // Soft terraced hills (NW Bosque, NE Eólicas, N Capilla ridge)
+  const hillSpecs: readonly [number, number, number, number, number][] = [
+    [-14.5, -12.5, 9.6, 8.6, 1.45], // NW Forest hill
+    [14.2, -14.2, 8.4, 7.6, 1.95], // NE Wind turbine hill
+    [4.6, -11.2, 6.8, 5.8, 0.92], // N-NE Chapel knoll
+    [-12.5, -2.0, 5.8, 5.4, 0.56], // Mito's house gentle rise
+  ];
+  const hillGeos: THREE.BufferGeometry[] = [];
+  for (const [cx, cz, rx, rz, topY] of hillSpecs) {
+    const h = Math.max(0.28, topY - mainTopY);
+    const geo = new THREE.CylinderGeometry(0.68, 1.0, h, 10, 1);
+    geo.scale(rx, 1, rz);
+    geo.translate(cx, mainTopY + h * 0.5 - 0.04, cz);
+    hillGeos.push(geo);
+  }
+  const hillMesh = new THREE.Mesh(mergeStaticGeometries(hillGeos), grassSecondaryMat);
+  hillMesh.receiveShadow = true;
+  group.add(hillMesh);
+
+  // Warm sandy village footpaths connecting Plaza -> Casa de Mito, Bosque, Capilla, Campo Ganadero, Campos, Puente
+  const sandPathMat = new THREE.MeshStandardMaterial({
+    color: theme.sandPath,
+    roughness: 0.91,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const pathGeos: THREE.BufferGeometry[] = [];
+  // Central plaza apron
+  const plazaApron = new THREE.CylinderGeometry(5.1, 5.3, 0.08, 16);
+  plazaApron.translate(0, mainTopY + 0.02, 0);
+  pathGeos.push(plazaApron);
+
+  const addPathStrip = (
+    x1: number,
+    z1: number,
+    x2: number,
+    z2: number,
+    width: number,
+    yOff = 0.03
+  ) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.1) return;
+    const g = new THREE.BoxGeometry(width, 0.06, len + width * 0.4);
+    g.rotateY(Math.atan2(dx, dz));
+    g.translate((x1 + x2) * 0.5, mainTopY + yOff, (z1 + z2) * 0.5);
+    pathGeos.push(g);
+  };
+  // Plaza -> Casa de Mito (West)
+  addPathStrip(-4.2, -0.4, -9.2, -1.6, 2.3);
+  // Plaza -> Capilla (N-NE)
+  addPathStrip(1.4, -4.0, 4.4, -7.8, 2.2);
+  // Plaza -> Bosque / Sendero (NW)
+  addPathStrip(-3.2, -3.6, -8.5, -12.5, 2.1);
+  // Plaza -> Eólicas hill foot (NE)
+  addPathStrip(4.8, -6.4, 11.4, -10.4, 1.9);
+  // Plaza -> Campo Ganadero (SW)
+  addPathStrip(-3.4, 3.2, -8.0, 6.2, 2.1);
+  // Plaza -> Campos / East pasture (E-SE)
+  addPathStrip(4.2, 1.2, 11.8, 2.4, 2.0);
+  addPathStrip(7.4, 2.2, 9.6, 6.4, 1.9);
+  // Plaza -> Puente del Río Brisa (South)
+  addPathStrip(-0.4, 4.4, -2.0, 14.0, 2.4);
+  // South landing beyond the bridge (future Portal a la Plaza de la Ciencia)
+  addPathStrip(-2.0, 17.6, -2.0, 21.0, 2.8);
+  const southLandingPad = new THREE.CylinderGeometry(2.6, 2.8, 0.08, 12);
+  southLandingPad.translate(-2.0, mainTopY + 0.02, 20.6);
+  pathGeos.push(southLandingPad);
+
+  const pathMesh = new THREE.Mesh(mergeStaticGeometries(pathGeos), sandPathMat);
+  pathMesh.receiveShadow = true;
+  group.add(pathMesh);
+
+  // Río Brisa diagonal water channel + southwest waterfall
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: theme.waterColor,
+    roughness: 0.76,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: '#e6f5fb',
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const riverGeos: THREE.BufferGeometry[] = [];
+  const foamGeos: THREE.BufferGeometry[] = [];
+  const riverSteps = 12;
+  for (let i = 0; i < riverSteps; i += 1) {
+    const t0 = i / riverSteps;
+    const t1 = (i + 1) / riverSteps;
+    const x0 = -14.8 + t0 * 32.0;
+    const x1 = -14.8 + t1 * 32.0;
+    const z0 = getRioBrisaCenterZ(x0);
+    const z1 = getRioBrisaCenterZ(x1);
+    const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.35;
+    const seg = new THREE.BoxGeometry(segLen, 0.14, 2.85);
+    seg.rotateY(-Math.atan2(z1 - z0, x1 - x0));
+    seg.translate((x0 + x1) * 0.5, mainTopY + 0.03, (z0 + z1) * 0.5);
+    riverGeos.push(seg);
+
+    if (i % 2 === 0) {
+      const foam = new THREE.BoxGeometry(1.05, 0.05, 0.34);
+      foam.rotateY(-Math.atan2(z1 - z0, x1 - x0));
+      foam.translate((x0 + x1) * 0.5, mainTopY + 0.11, (z0 + z1) * 0.5 + 0.35);
+      foamGeos.push(foam);
+    }
+  }
+  // Waterfall sheet cascading off the SW cliff edge (-14.2, +18.2)
+  const fallSheet = new THREE.BoxGeometry(2.6, 8.8, 0.65);
+  fallSheet.rotateY(-0.55);
+  fallSheet.translate(-14.5, mainTopY - 4.3, 18.4);
+  riverGeos.push(fallSheet);
+
+  const riverMesh = new THREE.Mesh(mergeStaticGeometries(riverGeos), waterMat);
+  riverMesh.receiveShadow = true;
+  group.add(riverMesh);
+
+  const foamMesh = new THREE.Mesh(mergeStaticGeometries(foamGeos), foamMat);
+  group.add(foamMesh);
+
+  // Waterfall mist instanced puffs (1 draw call)
+  const mistCount = 6;
+  const mistMesh = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.48, 0),
+    foamMat,
+    mistCount
+  );
+  mistMesh.name = 'RioBrisaWaterfallMist';
+  const updateWaterfallMist = (elapsed: number) => {
+    for (let i = 0; i < mistCount; i += 1) {
+      const phase = (elapsed * 0.55 + i / mistCount) % 1;
+      _instDummy.position.set(
+        -14.6 + Math.sin(elapsed + i * 1.4) * 0.45,
+        mainTopY - 0.6 - phase * 7.8,
+        18.6 + Math.cos(elapsed * 0.8 + i) * 0.35
+      );
+      const s = 0.65 + phase * 0.9;
+      _instDummy.scale.set(s, s * 0.72, s);
+      _instDummy.rotation.set(0, elapsed * 0.4 + i, 0);
+      _instDummy.updateMatrix();
+      mistMesh.setMatrixAt(i, _instDummy.matrix);
+    }
+    mistMesh.instanceMatrix.needsUpdate = true;
+  };
+  updateWaterfallMist(0);
+  group.add(mistMesh);
+
+  return {
+    group,
+    mainTopY,
+    grassPrimaryMat,
+    grassSecondaryMat,
+    sandPathMat,
+    waterMat,
+    strataMaterials,
+    updateWaterfallMist,
+  };
+}
+
+export interface WindTurbineBuild {
+  readonly group: THREE.Group;
+  readonly rotorHub: THREE.Group;
+}
+
+/**
+ * Modern white 3-blade wind turbine (Eólica) matching the Aldea Brisa reference:
+ * tapered white mast with subtle terracotta-red base stripe, nacelle, and spinning 3-blade rotor.
+ */
+export function buildWindTurbine(scale = 1.0): WindTurbineBuild {
+  const group = new THREE.Group();
+  group.name = 'AldeaBrisaWindTurbine';
+
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: '#eef2f5',
+    roughness: 0.78,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#d95343',
+    roughness: 0.84,
+    metalness: 0.04,
+    flatShading: true,
+  });
+
+  // Base concrete footing + red warning band + tapered tower
+  const towerGeos: THREE.BufferGeometry[] = [];
+  const footing = new THREE.CylinderGeometry(0.52, 0.68, 0.45, 8);
+  footing.translate(0, 0.22, 0);
+  towerGeos.push(footing);
+
+  const mast = new THREE.CylinderGeometry(0.18, 0.44, 6.8, 8);
+  mast.translate(0, 3.65, 0);
+  towerGeos.push(mast);
+
+  const nacelle = new THREE.BoxGeometry(0.56, 0.52, 1.15);
+  nacelle.translate(0, 7.12, -0.08);
+  towerGeos.push(nacelle);
+
+  const towerMesh = new THREE.Mesh(mergeStaticGeometries(towerGeos), whiteMat);
+  towerMesh.castShadow = true;
+  towerMesh.receiveShadow = true;
+  group.add(towerMesh);
+
+  const stripeGeo = new THREE.CylinderGeometry(0.4, 0.43, 0.42, 8);
+  stripeGeo.translate(0, 1.15, 0);
+  const stripeMesh = new THREE.Mesh(stripeGeo, stripeMat);
+  group.add(stripeMesh);
+
+  // Rotating 3-blade rotor hub (noseCone merged with blades -> 1 draw call per rotor)
+  const rotorHub = new THREE.Group();
+  rotorHub.name = 'WindTurbineRotor';
+  rotorHub.position.set(0, 7.12, 0.56);
+
+  const bladeGeos: THREE.BufferGeometry[] = [];
+  const noseGeo = new THREE.ConeGeometry(0.24, 0.52, 6);
+  noseGeo.rotateX(Math.PI * 0.5);
+  noseGeo.translate(0, 0, 0.22);
+  bladeGeos.push(noseGeo);
+  for (let i = 0; i < 3; i += 1) {
+    const angle = (i * Math.PI * 2) / 3;
+    const blade = new THREE.BoxGeometry(0.24, 2.75, 0.08);
+    blade.translate(0, 1.42, 0);
+    blade.rotateZ(angle);
+    bladeGeos.push(blade);
+  }
+  const bladesMesh = new THREE.Mesh(mergeStaticGeometries(bladeGeos), whiteMat);
+  bladesMesh.castShadow = true;
+  rotorHub.add(bladesMesh);
+
+  group.add(rotorHub);
+  group.scale.setScalar(scale);
+
+  return { group, rotorHub };
+}
+
+export interface ScenicArenalHorizonHandle {
+  readonly group: THREE.Group;
+  readonly applyPalette: (theme: DioramaPaletteTheme) => void;
+}
+
+/**
+ * Distant Costa Rican scenic backdrop behind Aldea Brisa (North / -Z):
+ * Lake Arenal-inspired valley lake, layered green/blue mountain ridges,
+ * and a prominent symmetrical Volcán Arenal cone with subtle volcanic steam.
+ */
+export function buildScenicArenalHorizon(
+  theme: DioramaPaletteTheme
+): ScenicArenalHorizonHandle {
+  const group = new THREE.Group();
+  group.name = 'ScenicArenalHorizon';
+
+  const lakeMat = new THREE.MeshStandardMaterial({
+    color: theme.waterColor,
+    roughness: 0.78,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const foothillMat = new THREE.MeshStandardMaterial({
+    color: theme.grassSecondary,
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const mountainMat = new THREE.MeshStandardMaterial({
+    color: '#4c8194',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const volcanoMat = new THREE.MeshStandardMaterial({
+    color: '#456a7a',
+    roughness: 0.91,
+    metalness: 0.03,
+    flatShading: true,
+  });
+  const steamMat = new THREE.MeshStandardMaterial({
+    color: '#f2f6fa',
+    roughness: 0.92,
+    metalness: 0.01,
+    flatShading: true,
+  });
+
+  // 1. Valley Lake (Lago Arenal) nestled behind the village
+  const lakeGeo = new THREE.CylinderGeometry(28, 28, 0.6, 14);
+  lakeGeo.scale(1.45, 1, 0.58);
+  lakeGeo.translate(-6, -4.6, -68);
+  group.add(new THREE.Mesh(lakeGeo, lakeMat));
+
+  // 2. Green rolling foothills framing the lake
+  const foothillSpecs: readonly [number, number, number, number][] = [
+    [-46, -58, 22, 11],
+    [-22, -62, 18, 9],
+    [16, -64, 21, 10],
+    [42, -56, 24, 12],
+    [62, -46, 20, 10],
+    [-62, -42, 20, 10],
+  ];
+  const foothillGeos = foothillSpecs.map(([x, z, r, h]) => {
+    const g = new THREE.ConeGeometry(r, h, 7);
+    g.translate(x, -4.5 + h * 0.5, z);
+    return g;
+  });
+  group.add(new THREE.Mesh(mergeStaticGeometries(foothillGeos), foothillMat));
+
+  // 3. Distant blue-green mountain range flanking the volcano
+  const mountainSpecs: readonly [number, number, number, number][] = [
+    [-58, -96, 30, 24],
+    [-34, -104, 28, 27],
+    [28, -106, 30, 26],
+    [56, -98, 28, 22],
+    [-82, -82, 26, 19],
+    [80, -80, 26, 20],
+  ];
+  const mountainGeos = mountainSpecs.map(([x, z, r, h]) => {
+    const g = new THREE.ConeGeometry(r, h, 6);
+    g.translate(x, -5.0 + h * 0.5, z);
+    return g;
+  });
+  group.add(new THREE.Mesh(mergeStaticGeometries(mountainGeos), mountainMat));
+
+  // 4. Volcán Arenal (iconic symmetrical truncated volcanic cone at center-north)
+  const volcanoGeos: THREE.BufferGeometry[] = [];
+  const mainCone = new THREE.CylinderGeometry(3.2, 29.0, 35.0, 9, 1);
+  mainCone.translate(-4, -5.0 + 17.5, -108);
+  volcanoGeos.push(mainCone);
+  // Secondary shoulder ridge
+  const shoulder = new THREE.ConeGeometry(16.5, 19.0, 7);
+  shoulder.translate(14, -5.0 + 9.5, -102);
+  volcanoGeos.push(shoulder);
+  group.add(new THREE.Mesh(mergeStaticGeometries(volcanoGeos), volcanoMat));
+
+  // 5. Subtle volcanic steam / crater cloud wisp
+  const steamGeos: THREE.BufferGeometry[] = [];
+  const puffs: readonly [number, number, number, number][] = [
+    [-3.5, 31.2, -107.5, 3.2],
+    [-0.5, 33.4, -108.0, 4.1],
+    [3.8, 34.8, -108.5, 3.5],
+  ];
+  for (const [px, py, pz, pr] of puffs) {
+    const g = new THREE.IcosahedronGeometry(pr, 0);
+    g.scale(1.3, 0.65, 1.0);
+    g.translate(px, py, pz);
+    steamGeos.push(g);
+  }
+  group.add(new THREE.Mesh(mergeStaticGeometries(steamGeos), steamMat));
+
+  return {
+    group,
+    applyPalette(nextTheme: DioramaPaletteTheme) {
+      lakeMat.color.set(nextTheme.waterColor);
+      foothillMat.color.set(nextTheme.grassSecondary);
+      steamMat.color.set(nextTheme.skyBottom);
+    },
+  };
+}
+
+export interface LowPolyCowSpec {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotY: number;
+  readonly variant: 'holstein' | 'brown_white';
+  readonly pose: 'standing' | 'resting';
+  readonly scale?: number;
+}
+
+/**
+ * Builds a batched Low Poly cow herd (Holstein black/white and brown/white)
+ * in just 4 draw calls total, matching the Campo Ganadero & east pasture in the reference.
+ */
+export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'AldeaBrisaCowHerd';
+
+  const whiteMat = new THREE.MeshStandardMaterial({
+    color: '#f2eee6',
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const blackMat = new THREE.MeshStandardMaterial({
+    color: '#2c2c30',
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const brownMat = new THREE.MeshStandardMaterial({
+    color: '#8f5232',
+    roughness: 0.88,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const muzzleMat = new THREE.MeshStandardMaterial({
+    color: '#d9a49c',
+    roughness: 0.86,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const whiteGeos: THREE.BufferGeometry[] = [];
+  const blackGeos: THREE.BufferGeometry[] = [];
+  const brownGeos: THREE.BufferGeometry[] = [];
+  const muzzleGeos: THREE.BufferGeometry[] = [];
+
+  for (const spec of specs) {
+    const s = spec.scale ?? 1.0;
+    const isResting = spec.pose === 'resting';
+    const bodyY = isResting ? 0.32 : 0.72;
+    const patchBucket = spec.variant === 'holstein' ? blackGeos : brownGeos;
+    const cosR = Math.cos(spec.rotY);
+    const sinR = Math.sin(spec.rotY);
+
+    const addPart = (
+      bucket: THREE.BufferGeometry[],
+      geo: THREE.BufferGeometry,
+      lx: number,
+      ly: number,
+      lz: number
+    ) => {
+      geo.scale(s, s, s);
+      if (spec.rotY !== 0) geo.rotateY(spec.rotY);
+      const wx = spec.x + (lx * cosR + lz * sinR) * s;
+      const wz = spec.z + (-lx * sinR + lz * cosR) * s;
+      geo.translate(wx, spec.y + ly * s, wz);
+      bucket.push(geo);
+    };
+
+    // Main barrel body
+    addPart(whiteGeos, new THREE.BoxGeometry(0.62, 0.54, 1.18), 0, bodyY, 0);
+    // Decorative coat patches
+    addPart(patchBucket, new THREE.BoxGeometry(0.64, 0.34, 0.42), 0, bodyY + 0.06, -0.18);
+    addPart(patchBucket, new THREE.BoxGeometry(0.64, 0.28, 0.34), 0, bodyY - 0.02, 0.32);
+
+    // Head + muzzle + ears + small horns
+    const headY = isResting ? bodyY + 0.16 : bodyY + 0.22;
+    addPart(whiteGeos, new THREE.BoxGeometry(0.42, 0.38, 0.44), 0, headY, 0.76);
+    addPart(muzzleGeos, new THREE.BoxGeometry(0.34, 0.22, 0.16), 0, headY - 0.08, 1.0);
+    addPart(
+      patchBucket,
+      new THREE.BoxGeometry(0.14, 0.1, 0.12),
+      -0.26,
+      headY + 0.08,
+      0.68
+    );
+    addPart(
+      patchBucket,
+      new THREE.BoxGeometry(0.14, 0.1, 0.12),
+      0.26,
+      headY + 0.08,
+      0.68
+    );
+    addPart(muzzleGeos, new THREE.ConeGeometry(0.04, 0.14, 4), -0.14, headY + 0.24, 0.68);
+    addPart(muzzleGeos, new THREE.ConeGeometry(0.04, 0.14, 4), 0.14, headY + 0.24, 0.68);
+
+    // 4 legs (standing) or tucked hooves (resting)
+    if (!isResting) {
+      const legCoords: readonly [number, number][] = [
+        [-0.2, 0.38],
+        [0.2, 0.38],
+        [-0.2, -0.38],
+        [0.2, -0.38],
+      ];
+      for (const [lx, lz] of legCoords) {
+        addPart(whiteGeos, new THREE.BoxGeometry(0.14, 0.48, 0.14), lx, 0.24, lz);
+        addPart(blackGeos, new THREE.BoxGeometry(0.15, 0.08, 0.15), lx, 0.04, lz);
+      }
+    }
+    // Tail
+    addPart(patchBucket, new THREE.BoxGeometry(0.06, 0.34, 0.06), 0, bodyY - 0.14, -0.62);
+  }
+
+  if (whiteGeos.length > 0) {
+    const m = new THREE.Mesh(mergeStaticGeometries(whiteGeos), whiteMat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    group.add(m);
+  }
+  if (blackGeos.length > 0) {
+    const m = new THREE.Mesh(mergeStaticGeometries(blackGeos), blackMat);
+    m.castShadow = true;
+    group.add(m);
+  }
+  if (brownGeos.length > 0) {
+    const m = new THREE.Mesh(mergeStaticGeometries(brownGeos), brownMat);
+    m.castShadow = true;
+    group.add(m);
+  }
+  if (muzzleGeos.length > 0) {
+    const m = new THREE.Mesh(mergeStaticGeometries(muzzleGeos), muzzleMat);
+    group.add(m);
+  }
+
+  return group;
+}

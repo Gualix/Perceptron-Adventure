@@ -277,68 +277,89 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
       zoneId: 'aldea_brisa_plaza',
       boundaryPadding: 0,
       walkableRegions: [
-        // Main Aldea Brisa island meadow & upper windmill terrace (full-radius inset -> center max 14.08)
+        // Main expanded Aldea Brisa meadow & hills (radius 23.2 m for generous movement)
         {
           kind: 'circle',
           cx: 0.0,
           cz: 0.0,
-          radius: 14.5,
+          radius: 23.2,
         },
-        // Arched wooden footbridge spanning East-West along z = -1.6 (full-radius inset -> z in [-2.23, -0.97])
+        // Walkable wooden bridge corridor over Río Brisa (x in [-3.4, -0.6], z in [13.0, 18.2])
         {
           kind: 'box',
-          minX: 12.6,
-          maxX: 20.8,
-          minZ: -2.65,
-          maxZ: -0.55,
+          minX: -3.4,
+          maxX: -0.6,
+          minZ: 13.0,
+          maxZ: 18.2,
         },
-        // East Satellite Islet lookout (full-radius inset -> center max 4.03)
+        // South landing beyond the bridge (future Portal a la Plaza de la Ciencia)
         {
           kind: 'circle',
-          cx: 22.2,
-          cz: -1.6,
-          radius: 4.45,
+          cx: -2.0,
+          cz: 20.4,
+          radius: 3.1,
         },
       ],
       obstacles: [
-        // Central Root Network Beacon stone apron (0, 0.4)
-        { id: 'plaza_beacon_col', kind: 'circle', cx: 0.0, cz: 0.4, radius: 1.55 },
-        // Windmill base seated on its elevated NW terrace hill (-7.5, -5.4)
-        { id: 'plaza_windmill_col', kind: 'circle', cx: -7.5, cz: -5.4, radius: 2.2 },
-        // Mito's House cottage including porch eave (-6.2, 4.5)
-        { id: 'plaza_cottage_mito', kind: 'circle', cx: -6.2, cz: 4.5, radius: 2.2 },
-        // North-east workshop cottage (6.4, -4.2)
-        { id: 'plaza_cottage_ne', kind: 'circle', cx: 6.4, cz: -4.2, radius: 2.1 },
-        // South terrace cottage (-1.0, 9.6)
-        { id: 'plaza_cottage_s', kind: 'circle', cx: -1.0, cz: 9.6, radius: 2.1 },
-        // South-east koi reflection pond rim (5.4, 4.9)
-        { id: 'plaza_pond_se', kind: 'circle', cx: 5.4, cz: 4.9, radius: 3.25 },
-        // East Satellite Islet wind cairn base (23.4, -1.6)
-        { id: 'plaza_islet_cairn', kind: 'circle', cx: 23.4, cz: -1.6, radius: 0.82 },
-        // E18 Park wooden benches (plaza, pond promenade & east islet)
-        { id: 'plaza_bench_w', kind: 'circle', cx: -2.9, cz: 1.1, radius: 0.65 },
-        { id: 'plaza_bench_n', kind: 'circle', cx: -1.6, cz: -2.5, radius: 0.65 },
-        { id: 'plaza_bench_pond_w', kind: 'circle', cx: 1.75, cz: 5.45, radius: 0.65 },
-        { id: 'plaza_bench_pond_n', kind: 'circle', cx: 6.8, cz: 1.1, radius: 0.65 },
-        { id: 'plaza_bench_islet', kind: 'circle', cx: 21.2, cz: 0.65, radius: 0.65 },
-        // E18 Carved directional wooden signposts
-        { id: 'plaza_sign_center', kind: 'circle', cx: 1.8, cz: -1.9, radius: 0.35 },
-        { id: 'plaza_sign_casa', kind: 'circle', cx: -2.4, cz: 4.4, radius: 0.35 },
-        { id: 'plaza_sign_sendero', kind: 'circle', cx: 3.8, cz: -6.9, radius: 0.35 },
-        { id: 'plaza_sign_bridge', kind: 'circle', cx: 11.4, cz: -0.35, radius: 0.35 },
-        // E18 Raised stone park planters & NE workshop bench
-        { id: 'plaza_planter_w', kind: 'circle', cx: -2.5, cz: -0.6, radius: 0.58 },
-        { id: 'plaza_planter_e', kind: 'circle', cx: 2.5, cz: -0.2, radius: 0.58 },
-        { id: 'plaza_workshop_bench', kind: 'circle', cx: 4.55, cz: -4.35, radius: 0.72 },
+        // Central Plaza hexagonal kiosk & Red Raíz crystal (0, 0)
+        { id: 'plaza_beacon_col', kind: 'circle', cx: 0.0, cz: 0.0, radius: 2.35 },
+        // Casa de Mito (-12.2, -2.0)
+        { id: 'plaza_cottage_mito', kind: 'circle', cx: -12.2, cz: -2.0, radius: 2.45 },
+        // Capilla blanca (+4.6, -10.4)
+        { id: 'plaza_cottage_capilla', kind: 'circle', cx: 4.6, cz: -10.4, radius: 2.65 },
+        // Village cottages (NW, E, NE, SE)
+        { id: 'plaza_cottage_nw', kind: 'circle', cx: -5.8, cz: -8.8, radius: 2.15 },
+        { id: 'plaza_cottage_e', kind: 'circle', cx: 8.4, cz: -1.6, radius: 2.2 },
+        { id: 'plaza_cottage_ne', kind: 'circle', cx: 13.8, cz: -7.4, radius: 2.05 },
+        { id: 'plaza_cottage_se', kind: 'circle', cx: 2.8, cz: 9.6, radius: 2.15 },
+        // 3 Modern Wind Turbines (Eólicas) on the NE hill
+        { id: 'plaza_turbine_1', kind: 'circle', cx: 12.0, cz: -13.6, radius: 0.95 },
+        { id: 'plaza_turbine_2', kind: 'circle', cx: 15.4, cz: -15.6, radius: 1.05 },
+        { id: 'plaza_turbine_3', kind: 'circle', cx: 18.2, cz: -12.8, radius: 0.9 },
+        // Campo Ganadero hay shelter & cows (-11.2, +8.8)
+        {
+          id: 'plaza_hay_shelter',
+          kind: 'box',
+          minX: -15.3,
+          maxX: -13.1,
+          minZ: 6.5,
+          maxZ: 8.7,
+        },
+        { id: 'plaza_cow_1', kind: 'circle', cx: -11.4, cz: 9.4, radius: 0.85 },
+        { id: 'plaza_cow_2', kind: 'circle', cx: -9.2, cz: 8.0, radius: 0.8 },
+        { id: 'plaza_cow_3', kind: 'circle', cx: -8.6, cz: 10.6, radius: 0.78 },
+        // East pasture cows
+        { id: 'plaza_cow_e1', kind: 'circle', cx: 14.8, cz: -0.4, radius: 0.82 },
+        { id: 'plaza_cow_e2', kind: 'circle', cx: 17.0, cz: 1.2, radius: 0.78 },
+        // Campos de cultivo fenced plot (+8.2..+14.2, +5.2..+10.4)
+        {
+          id: 'plaza_campos_plot',
+          kind: 'box',
+          minX: 8.4,
+          maxX: 14.2,
+          minZ: 5.2,
+          maxZ: 10.4,
+        },
+        // Plaza benches & lamp posts
+        { id: 'plaza_bench_w', kind: 'circle', cx: -1.75, cz: 3.45, radius: 0.65 },
+        { id: 'plaza_bench_e', kind: 'circle', cx: 1.75, cz: 3.45, radius: 0.65 },
+        { id: 'plaza_lamp_w', kind: 'circle', cx: -3.35, cz: 0.4, radius: 0.35 },
+        { id: 'plaza_lamp_e', kind: 'circle', cx: 3.35, cz: 0.4, radius: 0.35 },
+        // Río Brisa water channel blockers (left & right of the walkable bridge at x = -2.0)
+        { id: 'plaza_river_w1', kind: 'circle', cx: -11.5, cz: 17.5, radius: 1.8 },
+        { id: 'plaza_river_w2', kind: 'circle', cx: -7.5, cz: 16.6, radius: 1.8 },
+        { id: 'plaza_river_e1', kind: 'circle', cx: 3.2, cz: 14.0, radius: 1.8 },
+        { id: 'plaza_river_e2', kind: 'circle', cx: 8.2, cz: 12.8, radius: 1.8 },
+        { id: 'plaza_river_e3', kind: 'circle', cx: 13.2, cz: 11.6, radius: 1.8 },
       ],
       triggers: [
         {
           id: 'portal_plaza_to_casa',
           zoneId: 'aldea_brisa_plaza',
           kind: 'portal',
-          x: -3.6,
-          z: 6.1,
-          radius: 1.85,
+          x: -9.3,
+          z: -1.6,
+          radius: 1.95,
           labelKey: 'interaction.triggers.enterCasa.label',
           actionKey: 'interaction.triggers.enterCasa.action',
           targetZoneId: 'aldea_brisa_casa',
@@ -348,9 +369,9 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           id: 'portal_plaza_to_sendero',
           zoneId: 'aldea_brisa_plaza',
           kind: 'portal',
-          x: 6.4,
-          z: -8.4,
-          radius: 2.0,
+          x: -9.2,
+          z: -13.2,
+          radius: 2.1,
           labelKey: 'interaction.triggers.goToSendero.label',
           actionKey: 'interaction.triggers.goToSendero.action',
           targetZoneId: 'sendero_cristales',
@@ -361,8 +382,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           zoneId: 'aldea_brisa_plaza',
           kind: 'inspect',
           x: 0.0,
-          z: 2.5,
-          radius: 1.9,
+          z: 3.0,
+          radius: 2.0,
           labelKey: 'interaction.triggers.plazaBeacon.label',
           actionKey: 'interaction.triggers.plazaBeacon.action',
           inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
@@ -372,9 +393,9 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           id: 'inspect_windmill_terrace',
           zoneId: 'aldea_brisa_plaza',
           kind: 'inspect',
-          x: -4.85,
-          z: -4.05,
-          radius: 1.85,
+          x: 11.6,
+          z: -10.2,
+          radius: 2.0,
           labelKey: 'interaction.triggers.windmillTerrace.label',
           actionKey: 'interaction.triggers.windmillTerrace.action',
           inspectTitleKey: 'interaction.inspect.windmillTerrace.title',
@@ -384,9 +405,9 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           id: 'inspect_islet_lookout',
           zoneId: 'aldea_brisa_plaza',
           kind: 'inspect',
-          x: 22.0,
-          z: -1.6,
-          radius: 1.85,
+          x: -2.0,
+          z: 19.6,
+          radius: 2.1,
           labelKey: 'interaction.triggers.isletLookout.label',
           actionKey: 'interaction.triggers.isletLookout.action',
           inspectTitleKey: 'interaction.inspect.isletLookout.title',

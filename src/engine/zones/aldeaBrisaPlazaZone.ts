@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import { QUALITY_PRESETS, type RenderQualityPreset } from '../../core/engineBenchmark';
 import {
+  buildAldeaBrisaTerrain,
   buildCompositeCottageLod,
-  buildCompositeWindmillLod,
   buildHighAltitudeClouds,
+  buildLowPolyCowHerd,
   buildProceduralRootBeacon,
-  buildTerracedIsland,
+  buildScenicArenalHorizon,
+  buildWindTurbine,
+  getRioBrisaCenterZ,
   mergeStaticGeometries,
   type DioramaPaletteTheme,
 } from '../dioramaProps';
@@ -25,11 +28,17 @@ function smoothstep01(value: number): number {
 }
 
 /**
- * Zone 2 (Alpha P3): Plaza y Molino — Aldea Brisa.
- * Features the terraced floating island, Red Raíz beacon, elevated Windmill terrace,
- * 3 well-spaced LOD cottages (clear of the pond), walkable arched timber footbridge
- * to the East Satellite Islet lookout cairn, clean perimeter trees/rocks, and
- * high-altitude sky clouds.
+ * Zone 2: Aldea Brisa (Expanded Costa Rican-inspired Low Poly Village).
+ * Sectors matching the village reference:
+ *  - Plaza Central (0, 0) with hexagonal kiosk, lamp posts, benches & Red Raíz crystal
+ *  - Casa de Mito (-12.2, -2.0) with porch, hammock, bougainvillea & palm tree
+ *  - Bosque (-14.5, -12.5) with lush green trees, boulders & corteza amarilla / roble sabana
+ *  - Capilla (+4.6, -10.4) with bell tower, golden bell & cross
+ *  - Campo Ganadero (-11.2, +8.8) with hay shelter & Holstein cows + East pasture with brown/white cows
+ *  - Campos de cultivo (+10.8, +7.6) with fenced crop rows
+ *  - Río Brisa & walkable Wooden Bridge (-2.0, +15.3) -> South landing (future Portal a la Plaza de la Ciencia)
+ *  - 3 spinning Wind Turbines (Eólicas) on the NE hill (+14.2, -14.2) — no old windmill
+ *  - Distant Scenic Horizon: Lake Arenal, layered mountains & Volcán Arenal
  */
 export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstance {
   const root = new THREE.Group();
@@ -38,76 +47,72 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   const { assetManager, scopeId, theme, quality } = ctx;
   const preset = QUALITY_PRESETS[quality];
 
-  // 1. Terraced floating island + pond + waterfall + East Satellite Islet + arched footbridge
-  const islandHandle = buildTerracedIsland(theme);
-  const resolvedIsland = assetManager.resolveSlot(
-    'diorama.island',
-    () => islandHandle.group,
-    { scopeId }
-  );
+  // 1. Expanded floating island terrain + Río Brisa + waterfall
+  const terrain = buildAldeaBrisaTerrain(theme);
+  const resolvedIsland = assetManager.resolveSlot('diorama.island', () => terrain.group, {
+    scopeId,
+  });
   root.add(resolvedIsland.object);
 
-  const grassCushions: readonly [number, number, number, number, number][] = [
-    [-6.2, -4.2, 6.4, 5.5, 0.72],
-    [6.8, -3.5, 5.6, 4.9, 0.68],
-    [-5.4, 5.4, 6.1, 5.2, 0.74],
-    [5.6, 5.2, 5.2, 4.5, 0.66],
-    // Elevated upper terrace hill for the Windmill
-    [-7.5, -5.4, 4.4, 3.9, 1.43],
+  // Soft hill elevation lookup matching buildAldeaBrisaTerrain
+  const hillCushions: readonly [number, number, number, number, number][] = [
+    [-14.5, -12.5, 9.6, 8.6, 1.45],
+    [14.2, -14.2, 8.4, 7.6, 1.95],
+    [4.6, -11.2, 6.8, 5.8, 0.92],
+    [-12.5, -2.0, 5.8, 5.4, 0.56],
   ];
 
   const computeGroundHeight = (x: number, z: number): number => {
-    // Arched wooden bridge linking main island (x=14.1) to East Satellite Islet (x=20.3)
-    if (x >= 13.8 && x <= 20.6 && Math.abs(z - -1.6) <= 1.25) {
-      const t = Math.max(-0.5, Math.min(0.5, (x - 17.2) / 6.0));
-      return Number((0.28 + 0.07 + Math.cos(t * Math.PI) * 0.85).toFixed(3));
-    }
-    // East Satellite Islet grass top
-    if (Math.hypot(x - 22.2, z - -1.6) <= 4.7) {
-      return 0.28;
+    // Walkable timber bridge spanning Río Brisa at x in [-3.7, -0.3], z in [13.2, 17.6]
+    if (x >= -3.8 && x <= -0.2 && z >= 13.0 && z <= 17.8) {
+      const t = Math.max(-0.5, Math.min(0.5, (z - 15.4) / 4.4));
+      return Number((terrain.mainTopY + 0.16 + Math.cos(t * Math.PI) * 0.42).toFixed(3));
     }
 
-    let y = islandHandle.mainTopY;
-    for (const [cx, cz, rx, rz, topY] of grassCushions) {
+    let y = terrain.mainTopY;
+    for (const [cx, cz, rx, rz, topY] of hillCushions) {
       const dist = Math.hypot((x - cx) / rx, (z - cz) / rz);
-      if (dist < 1.06) {
-        const blend = smoothstep01((1.06 - dist) / 0.24);
-        const cushionY = islandHandle.mainTopY + (topY - islandHandle.mainTopY) * blend;
+      if (dist < 1.04) {
+        const blend = smoothstep01((1.04 - dist) / 0.28);
+        const cushionY = terrain.mainTopY + (topY - terrain.mainTopY) * blend;
         y = Math.max(y, cushionY);
       }
     }
     return Number(y.toFixed(3));
   };
 
-  // 2. Red Raíz Beacon at plaza center
+  // 2. Distant Scenic Horizon: Lake + Mountains + Volcán Arenal (North / -Z)
+  const arenalHorizon = buildScenicArenalHorizon(theme);
+  assetManager.trackInScope(scopeId, arenalHorizon.group);
+  root.add(arenalHorizon.group);
+
+  // 3. Red Raíz Beacon crystal subtly integrated at the Plaza north-center
   const beaconResolved = assetManager.resolveSlot(
     'diorama.beacon',
     () => buildProceduralRootBeacon(),
     { scopeId }
   );
   const beaconObj = beaconResolved.object;
-  beaconObj.position.set(0, computeGroundHeight(0, 0.4), 0.4);
+  beaconObj.scale.setScalar(0.58);
+  beaconObj.position.set(0, computeGroundHeight(0, 0), 0);
   root.add(beaconObj);
 
-  // 3. Windmill seated squarely atop its NW elevated terrace hill (-7.5, -5.4)
-  const windmillBuild = buildCompositeWindmillLod(
-    preset.lodMediumDistance,
-    preset.lodLowDistance
-  );
-  const windmillResolved = assetManager.resolveSlot(
-    'diorama.windmill',
-    () => windmillBuild.lod,
-    { scopeId }
-  );
-  windmillResolved.object.position.set(
-    -7.5,
-    computeGroundHeight(-7.5, -5.4) - 0.04,
-    -5.4
-  );
-  windmillResolved.object.rotation.y = 0.62;
-  root.add(windmillResolved.object);
+  // 4. Three Modern Wind Turbines (Eólicas) on the NE hill — replacing the old windmill
+  const turbineSpecs: readonly [number, number, number, number][] = [
+    [12.0, -13.6, 0.36, 0.92],
+    [15.4, -15.6, 0.22, 1.06],
+    [18.2, -12.8, 0.45, 0.84],
+  ];
+  const turbines = turbineSpecs.map(([tx, tz, rotY, scale]) => {
+    const built = buildWindTurbine(scale);
+    built.group.position.set(tx, computeGroundHeight(tx, tz) - 0.06, tz);
+    built.group.rotation.y = rotY;
+    assetManager.trackInScope(scopeId, built.group);
+    root.add(built.group);
+    return built;
+  });
 
-  // 4. Composite Aldea Brisa cottages — every cottage grounded flush & clear of the pond
+  // 5. Primary Composite LOD Cottages (Casa de Mito + East Plaza + South-East River)
   const cottageSpecs: readonly {
     readonly x: number;
     readonly z: number;
@@ -118,33 +123,33 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     readonly scale: number;
   }[] = [
     {
-      // Mito's House ("Casa de las Ventanas Verdes")
-      x: -6.2,
-      z: 4.5,
-      rotY: 0.72,
-      roofHex: theme.roofPrimary,
-      wallHex: '#f1e7d2',
-      shutterHex: theme.roofSecondary,
-      scale: 0.96,
+      // Casa de Mito (West, facing Plaza)
+      x: -12.2,
+      z: -2.0,
+      rotY: 1.38,
+      roofHex: '#d95343',
+      wallHex: '#f5ecda',
+      shutterHex: '#356f63',
+      scale: 1.06,
     },
     {
-      // North-east workshop cottage
-      x: 6.4,
-      z: -4.2,
-      rotY: -0.95,
-      roofHex: theme.roofSecondary,
-      wallHex: '#ebe0c9',
-      shutterHex: theme.roofPrimary,
+      // East Plaza cottage
+      x: 8.4,
+      z: -1.6,
+      rotY: -1.25,
+      roofHex: '#d95343',
+      wallHex: '#f4ead6',
+      shutterHex: '#356f63',
       scale: 0.9,
     },
     {
-      // South terrace cottage (moved cleanly out of the koi pond!)
-      x: -1.0,
+      // South-East cottage near Río Brisa & Campos
+      x: 2.8,
       z: 9.6,
-      rotY: Math.PI,
-      roofHex: theme.roofPrimary,
-      wallHex: '#efe5d0',
-      shutterHex: '#2f6d5a',
+      rotY: -0.32,
+      roofHex: '#d95343',
+      wallHex: '#f3e9d6',
+      shutterHex: '#356f63',
       scale: 0.88,
     },
   ];
@@ -171,669 +176,604 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     return built;
   });
 
-  // 5. East Satellite Islet Wind Cairn Lookout Landmark (23.4, -1.6)
-  // Static stone base & brass post are batched into E18VillageStoneProps / E18VillageBrassProps (-2 DC);
-  // only the rotating resonance crystal remains an animated mesh.
-  const cairnBaseY = computeGroundHeight(23.4, -1.6);
-  const cairnGroup = new THREE.Group();
-  cairnGroup.name = 'EastIsletWindCairn';
-  cairnGroup.position.set(23.4, cairnBaseY, -1.6);
+  // 6. Batched Village Architecture & Details (Kiosk, Chapel, 2 Secondary Cottages, Bridge, Fences, Crops, Hammock, Flowers)
+  const villageGroup = new THREE.Group();
+  villageGroup.name = 'AldeaBrisaE18VillageProps';
 
-  const cairnCrystalMat = new THREE.MeshStandardMaterial({
-    color: '#4ab5aa',
-    roughness: 0.8,
-    metalness: 0.06,
+  const timberMat = new THREE.MeshStandardMaterial({
+    color: '#7c5132',
+    roughness: 0.86,
+    metalness: 0.03,
     flatShading: true,
   });
-  const cairnCrystal = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.22, 0),
-    cairnCrystalMat
-  );
-  cairnCrystal.scale.set(0.75, 1.45, 0.75);
-  cairnCrystal.position.y = 2.08;
-  cairnGroup.add(cairnCrystal);
-  assetManager.trackInScope(scopeId, cairnGroup);
-  root.add(cairnGroup);
-
-  // 5b. E18 Aldea Brisa Park, Windmill Terrace, Workshop & 3D Directional Signposts
-  // Batched into 6 matte shared-material meshes + 1 InstancedMesh for stepping pavers (+7 DC total)
-  const e18PropGroup = new THREE.Group();
-  e18PropGroup.name = 'AldeaBrisaE18VillageProps';
-
-  const propTimberMat = new THREE.MeshStandardMaterial({
-    color: '#744d2f',
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: '#f4ecdb',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const roofMat = new THREE.MeshStandardMaterial({
+    color: '#d95343',
     roughness: 0.85,
-    metalness: 0.04,
+    metalness: 0.03,
     flatShading: true,
   });
-  const propStoneMat = new THREE.MeshStandardMaterial({
-    color: '#8a929a',
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: '#8f98a0',
     roughness: 0.9,
     metalness: 0.04,
     flatShading: true,
   });
-  const propFoliageMat = new THREE.MeshStandardMaterial({
-    color: theme.foliageTints[1],
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const propAccentMat = new THREE.MeshStandardMaterial({
-    color: '#c97b5d',
-    roughness: 0.88,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const propBrassMat = new THREE.MeshStandardMaterial({
-    color: '#d4b262',
-    roughness: 0.8,
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#e0b84c',
+    roughness: 0.78,
     metalness: 0.12,
     flatShading: true,
   });
-  const propPlaqueMat = new THREE.MeshStandardMaterial({
-    color: '#e5dcc5',
-    roughness: 0.9,
+  const pinkFlowerMat = new THREE.MeshStandardMaterial({
+    color: '#e8689e',
+    roughness: 0.85,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const yellowFlowerMat = new THREE.MeshStandardMaterial({
+    color: '#f0c438',
+    roughness: 0.85,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const cropGreenMat = new THREE.MeshStandardMaterial({
+    color: '#4e9442',
+    roughness: 0.87,
     metalness: 0.02,
     flatShading: true,
   });
 
-  const propTimberGeos: THREE.BufferGeometry[] = [];
-  const propStoneGeos: THREE.BufferGeometry[] = [];
-  const propFoliageGeos: THREE.BufferGeometry[] = [];
-  const propAccentGeos: THREE.BufferGeometry[] = [];
-  const propBrassGeos: THREE.BufferGeometry[] = [];
-  const propPlaqueGeos: THREE.BufferGeometry[] = [];
+  const timberGeos: THREE.BufferGeometry[] = [];
+  const wallGeos: THREE.BufferGeometry[] = [];
+  const roofGeos: THREE.BufferGeometry[] = [];
+  const stoneGeos: THREE.BufferGeometry[] = [];
+  const goldGeos: THREE.BufferGeometry[] = [];
+  const pinkGeos: THREE.BufferGeometry[] = [];
+  const yellowGeos: THREE.BufferGeometry[] = [];
+  const cropGeos: THREE.BufferGeometry[] = [];
+  const soilGeos: THREE.BufferGeometry[] = [];
+  const lampGeos: THREE.BufferGeometry[] = [];
 
-  const pushTransformed = (
+  const pushGeo = (
     bucket: THREE.BufferGeometry[],
     geo: THREE.BufferGeometry,
-    wx: number,
-    wy: number,
-    wz: number,
+    x: number,
+    y: number,
+    z: number,
     rotY = 0,
     rotZ = 0
   ) => {
     if (rotZ !== 0) geo.rotateZ(rotZ);
     if (rotY !== 0) geo.rotateY(rotY);
-    geo.translate(wx, wy, wz);
+    geo.translate(x, y, z);
     bucket.push(geo);
   };
 
-  // Helper: Park Wooden Bench (grounded at y = groundHeightAt(x, z))
-  const addParkBench = (bx: number, bz: number, rotY: number) => {
+  // --- 6a. Plaza Central Hexagonal Kiosk (0, 0) + 2 Lamp Posts + 2 Benches ---
+  const plazaY = computeGroundHeight(0, 0);
+  // Stone base plinth
+  pushGeo(
+    stoneGeos,
+    new THREE.CylinderGeometry(2.35, 2.55, 0.22, 6),
+    0,
+    plazaY + 0.11,
+    0
+  );
+  // 6 wooden posts + perimeter balustrade rails
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI * 2) / 6;
+    const px = Math.cos(a) * 1.95;
+    const pz = Math.sin(a) * 1.95;
+    pushGeo(timberGeos, new THREE.BoxGeometry(0.14, 2.35, 0.14), px, plazaY + 1.38, pz);
+    if (i !== 1 && i !== 2) {
+      // Leave front opening clear
+      const na = ((i + 1) * Math.PI * 2) / 6;
+      const mx = (px + Math.cos(na) * 1.95) * 0.5;
+      const mz = (pz + Math.sin(na) * 1.95) * 0.5;
+      pushGeo(
+        timberGeos,
+        new THREE.BoxGeometry(1.85, 0.1, 0.1),
+        mx,
+        plazaY + 0.95,
+        mz,
+        -a - Math.PI / 6
+      );
+    }
+  }
+  // Hexagonal terracotta kiosk roof + finial
+  pushGeo(roofGeos, new THREE.ConeGeometry(2.75, 1.35, 6), 0, plazaY + 3.15, 0);
+  pushGeo(goldGeos, new THREE.OctahedronGeometry(0.18, 0), 0, plazaY + 3.9, 0);
+
+  // Two classic Plaza lamp posts flanking the kiosk
+  for (const lx of [-3.35, 3.35]) {
+    const ly = computeGroundHeight(lx, 0.4);
+    pushGeo(
+      lampGeos,
+      new THREE.CylinderGeometry(0.08, 0.14, 2.55, 6),
+      lx,
+      ly + 1.28,
+      0.4
+    );
+    pushGeo(goldGeos, new THREE.BoxGeometry(0.32, 0.42, 0.32), lx, ly + 2.68, 0.4);
+    pushGeo(lampGeos, new THREE.ConeGeometry(0.28, 0.24, 4), lx, ly + 3.0, 0.4);
+  }
+
+  // Plaza wooden benches
+  const addBench = (bx: number, bz: number, rotY: number) => {
     const gy = computeGroundHeight(bx, bz);
-    const cosR = Math.cos(rotY);
-    const sinR = Math.sin(rotY);
-    const toWorld = (lx: number, ly: number, lz: number): [number, number, number] => [
-      bx + lx * cosR + lz * sinR,
-      gy + ly,
-      bz - lx * sinR + lz * cosR,
-    ];
-    // Seat plank
-    pushTransformed(
-      propTimberGeos,
-      new THREE.BoxGeometry(1.36, 0.09, 0.44),
-      ...toWorld(0, 0.44, 0),
+    pushGeo(timberGeos, new THREE.BoxGeometry(1.38, 0.1, 0.46), bx, gy + 0.44, bz, rotY);
+    pushGeo(
+      timberGeos,
+      new THREE.BoxGeometry(1.38, 0.24, 0.08),
+      bx - Math.sin(rotY) * 0.2,
+      gy + 0.72,
+      bz - Math.cos(rotY) * 0.2,
       rotY
     );
-    // Backrest slat
-    pushTransformed(
-      propTimberGeos,
-      new THREE.BoxGeometry(1.36, 0.28, 0.07),
-      ...toWorld(0, 0.76, -0.2),
+    pushGeo(
+      timberGeos,
+      new THREE.BoxGeometry(0.12, 0.44, 0.42),
+      bx - Math.cos(rotY) * 0.48,
+      gy + 0.22,
+      bz + Math.sin(rotY) * 0.48,
       rotY
     );
-    // Legs + backrest posts
-    for (const sx of [-0.52, 0.52]) {
-      pushTransformed(
-        propTimberGeos,
-        new THREE.BoxGeometry(0.1, 0.44, 0.38),
-        ...toWorld(sx, 0.22, 0),
-        rotY
-      );
-      pushTransformed(
-        propTimberGeos,
-        new THREE.BoxGeometry(0.08, 0.48, 0.08),
-        ...toWorld(sx, 0.64, -0.2),
-        rotY
-      );
+    pushGeo(
+      timberGeos,
+      new THREE.BoxGeometry(0.12, 0.44, 0.42),
+      bx + Math.cos(rotY) * 0.48,
+      gy + 0.22,
+      bz - Math.sin(rotY) * 0.48,
+      rotY
+    );
+  };
+  addBench(-1.75, 3.45, 0.28);
+  addBench(1.75, 3.45, -0.28);
+
+  // --- 6b. Capilla (White Village Chapel with Bell Tower & Cross) at (+4.6, -10.4) ---
+  const capX = 4.6;
+  const capZ = -10.4;
+  const capY = computeGroundHeight(capX, capZ);
+  // Main nave walls
+  pushGeo(wallGeos, new THREE.BoxGeometry(3.8, 2.7, 4.6), capX, capY + 1.35, capZ);
+  // Gable terracotta roof (two pitched slopes)
+  pushGeo(
+    roofGeos,
+    new THREE.ConeGeometry(3.6, 1.85, 4),
+    capX,
+    capY + 3.55,
+    capZ,
+    Math.PI * 0.25
+  );
+  // Front bell tower belfry
+  pushGeo(
+    wallGeos,
+    new THREE.BoxGeometry(1.45, 1.8, 1.35),
+    capX,
+    capY + 3.45,
+    capZ + 1.55
+  );
+  pushGeo(
+    roofGeos,
+    new THREE.ConeGeometry(1.25, 0.95, 4),
+    capX,
+    capY + 4.82,
+    capZ + 1.55,
+    Math.PI * 0.25
+  );
+  // Golden bell + wooden cross
+  pushGeo(
+    goldGeos,
+    new THREE.ConeGeometry(0.24, 0.36, 6),
+    capX,
+    capY + 3.55,
+    capZ + 2.05
+  );
+  pushGeo(
+    timberGeos,
+    new THREE.BoxGeometry(0.12, 0.92, 0.12),
+    capX,
+    capY + 5.65,
+    capZ + 1.55
+  );
+  pushGeo(
+    timberGeos,
+    new THREE.BoxGeometry(0.56, 0.12, 0.12),
+    capX,
+    capY + 5.82,
+    capZ + 1.55
+  );
+  // Arched wooden door + stone steps
+  pushGeo(
+    timberGeos,
+    new THREE.BoxGeometry(1.05, 1.65, 0.14),
+    capX,
+    capY + 0.85,
+    capZ + 2.32
+  );
+  pushGeo(
+    stoneGeos,
+    new THREE.BoxGeometry(1.7, 0.22, 0.75),
+    capX,
+    capY + 0.11,
+    capZ + 2.65
+  );
+
+  // Two secondary batched village cottages (NW near Bosque & NE below Eólicas — 0 extra draw calls)
+  for (const [cx, cz, rotY] of [
+    [-5.8, -8.8, 0.42],
+    [13.8, -7.4, -0.68],
+  ] as const) {
+    const cy = computeGroundHeight(cx, cz);
+    pushGeo(wallGeos, new THREE.BoxGeometry(3.2, 2.2, 2.8), cx, cy + 1.1, cz, rotY);
+    pushGeo(
+      roofGeos,
+      new THREE.ConeGeometry(2.85, 1.45, 4),
+      cx,
+      cy + 2.88,
+      cz,
+      rotY + Math.PI * 0.25
+    );
+    pushGeo(
+      timberGeos,
+      new THREE.BoxGeometry(0.85, 1.4, 0.12),
+      cx + Math.sin(rotY) * 1.42,
+      cy + 0.72,
+      cz + Math.cos(rotY) * 1.42,
+      rotY
+    );
+  }
+
+  // --- 6c. Casa de Mito Signature Details (Hammock + Pink Bougainvillea) ---
+  const mitoHouseY = computeGroundHeight(-10.1, -1.6);
+  // Colorful hammock slung across the front porch
+  pushGeo(
+    yellowFlowerMat ? yellowGeos : goldGeos,
+    new THREE.BoxGeometry(0.32, 0.16, 1.35),
+    -10.15,
+    mitoHouseY + 0.82,
+    -1.55,
+    0.18,
+    0.15
+  );
+  // Pink bougainvillea climbing cluster on Casa de Mito's front eave
+  pushGeo(
+    pinkGeos,
+    new THREE.IcosahedronGeometry(0.46, 0),
+    -10.25,
+    mitoHouseY + 2.15,
+    -2.55
+  );
+  pushGeo(
+    pinkGeos,
+    new THREE.IcosahedronGeometry(0.36, 0),
+    -10.05,
+    mitoHouseY + 1.75,
+    -2.85
+  );
+
+  // --- 6d. Wooden Fence Helper ---
+  const addFenceSegment = (x1: number, z1: number, x2: number, z2: number) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const steps = Math.max(1, Math.round(len / 1.8));
+    const rotY = Math.atan2(dx, dz);
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const px = x1 + dx * t;
+      const pz = z1 + dz * t;
+      const gy = computeGroundHeight(px, pz);
+      pushGeo(timberGeos, new THREE.BoxGeometry(0.12, 0.82, 0.12), px, gy + 0.41, pz);
     }
-    // Stone foot pads
-    for (const sx of [-0.52, 0.52]) {
-      pushTransformed(
-        propStoneGeos,
-        new THREE.BoxGeometry(0.18, 0.06, 0.46),
-        ...toWorld(sx, 0.03, 0),
-        rotY
-      );
-    }
+    const mx = (x1 + x2) * 0.5;
+    const mz = (z1 + z2) * 0.5;
+    const my = computeGroundHeight(mx, mz);
+    pushGeo(timberGeos, new THREE.BoxGeometry(0.08, 0.1, len), mx, my + 0.62, mz, rotY);
+    pushGeo(timberGeos, new THREE.BoxGeometry(0.08, 0.1, len), mx, my + 0.34, mz, rotY);
   };
 
-  const benchSpecs: readonly [number, number, number][] = [
-    [-2.9, 1.1, Math.PI / 2],
-    [-1.6, -2.5, 0.35],
-    [1.75, 5.45, Math.PI / 2 - 0.14],
-    [6.8, 1.1, 0.15],
-    [21.2, 0.65, 2.55],
-  ];
-  for (const [bx, bz, rotY] of benchSpecs) {
-    addParkBench(bx, bz, rotY);
-  }
+  // Campo Ganadero corral fence (-15.5..-6.8, +5.8..+12.2) with gate gap on NE
+  addFenceSegment(-15.5, 5.8, -9.6, 5.8);
+  addFenceSegment(-15.5, 5.8, -15.5, 12.2);
+  addFenceSegment(-15.5, 12.2, -6.8, 12.2);
+  addFenceSegment(-6.8, 7.6, -6.8, 12.2);
 
-  // Helper: Carved 3D Directional Signpost with pointed wooden arrow plaques
-  const addDirectionalSignpost = (
-    sx: number,
-    sz: number,
-    arrows: readonly { readonly yaw: number; readonly height: number }[]
-  ) => {
-    const gy = computeGroundHeight(sx, sz);
-    // Stone base plinth
-    pushTransformed(
-      propStoneGeos,
-      new THREE.CylinderGeometry(0.24, 0.3, 0.22, 7),
-      sx,
-      gy + 0.11,
-      sz
-    );
-    // Vertical timber post
-    pushTransformed(
-      propTimberGeos,
-      new THREE.CylinderGeometry(0.085, 0.105, 2.15, 6),
-      sx,
-      gy + 1.18,
-      sz
-    );
-    // Matte brass finial cap
-    pushTransformed(
-      propBrassGeos,
-      new THREE.OctahedronGeometry(0.13, 0),
-      sx,
-      gy + 2.34,
-      sz
-    );
-
-    for (const arrow of arrows) {
-      const dirX = Math.sin(arrow.yaw);
-      const dirZ = Math.cos(arrow.yaw);
-      // Timber backing arm
-      pushTransformed(
-        propTimberGeos,
-        new THREE.BoxGeometry(0.12, 0.24, 0.78),
-        sx + dirX * 0.36,
-        gy + arrow.height,
-        sz + dirZ * 0.36,
-        arrow.yaw
-      );
-      // Painted parchment plaque face + pointed arrowhead tip
-      pushTransformed(
-        propPlaqueGeos,
-        new THREE.BoxGeometry(0.14, 0.18, 0.62),
-        sx + dirX * 0.34,
-        gy + arrow.height,
-        sz + dirZ * 0.34,
-        arrow.yaw
-      );
-      const tipGeo = new THREE.ConeGeometry(0.14, 0.26, 4);
-      tipGeo.rotateX(Math.PI / 2);
-      pushTransformed(
-        propPlaqueGeos,
-        tipGeo,
-        sx + dirX * 0.76,
-        gy + arrow.height,
-        sz + dirZ * 0.76,
-        arrow.yaw
-      );
-    }
-  };
-
-  // 4 Directional Signposts pointing accurately to real Plaza/Village landmarks
-  addDirectionalSignpost(1.8, -1.9, [
-    { yaw: Math.atan2(-7.5 - 1.8, -5.4 - -1.9), height: 1.98 }, // -> Windmill
-    { yaw: Math.atan2(6.4 - 1.8, -8.4 - -1.9), height: 1.66 }, // -> Sendero
-    { yaw: Math.atan2(17.2 - 1.8, -1.6 - -1.9), height: 1.34 }, // -> East Islet Bridge
-  ]);
-  addDirectionalSignpost(-2.4, 4.4, [
-    { yaw: Math.atan2(-6.2 - -2.4, 4.5 - 4.4), height: 1.92 }, // -> Casa de Mito
-    { yaw: Math.atan2(0 - -2.4, 0.4 - 4.4), height: 1.58 }, // -> Plaza Beacon
-  ]);
-  addDirectionalSignpost(3.8, -6.9, [
-    { yaw: Math.atan2(6.4 - 3.8, -8.4 - -6.9), height: 1.92 }, // -> Sendero Portal
-    { yaw: Math.atan2(0 - 3.8, 0.4 - -6.9), height: 1.58 }, // -> Plaza Center
-  ]);
-  addDirectionalSignpost(11.4, -0.35, [
-    { yaw: Math.atan2(22.2 - 11.4, -1.6 - -0.35), height: 1.92 }, // -> East Satellite Islet
-    { yaw: Math.atan2(0 - 11.4, 0.4 - -0.35), height: 1.58 }, // -> Plaza Center
-  ]);
-
-  // Batched East Satellite Islet Wind Cairn static masonry + brass spire
-  pushTransformed(
-    propStoneGeos,
-    new THREE.CylinderGeometry(0.62, 0.78, 0.34, 7),
-    23.4,
-    cairnBaseY + 0.17,
-    -1.6
-  );
-  pushTransformed(
-    propStoneGeos,
-    new THREE.CylinderGeometry(0.42, 0.56, 0.42, 7),
-    23.4,
-    cairnBaseY + 0.55,
-    -1.6
-  );
-  pushTransformed(
-    propStoneGeos,
-    new THREE.DodecahedronGeometry(0.28, 0),
-    23.4,
-    cairnBaseY + 0.94,
-    -1.6
-  );
-  pushTransformed(
-    propBrassGeos,
-    new THREE.CylinderGeometry(0.05, 0.06, 0.95, 6),
-    23.4,
-    cairnBaseY + 1.48,
-    -1.6
-  );
-
-  // 6 Matte Village Timber Lamp Posts (strictly matte brass lantern housings, zero emissive/PointLight)
-  const lampSpecs: readonly [number, number, number][] = [
-    [-4.6, 7.6, 0.9],
-    [5.9, -1.1, -1.2],
-    [3.5, 7.2, 2.3],
-    [-4.8, -1.8, -2.5],
-    [8.8, -2.5, 0.2],
-    [20.6, -3.25, 1.4],
-  ];
-  for (const [lx, lz, rotY] of lampSpecs) {
-    const gy = computeGroundHeight(lx, lz);
-    const armX = Math.sin(rotY) * 0.34;
-    const armZ = Math.cos(rotY) * 0.34;
-    pushTransformed(
-      propStoneGeos,
-      new THREE.CylinderGeometry(0.18, 0.24, 0.26, 6),
-      lx,
-      gy + 0.13,
-      lz
-    );
-    pushTransformed(
-      propTimberGeos,
-      new THREE.CylinderGeometry(0.075, 0.1, 2.45, 6),
-      lx,
-      gy + 1.38,
-      lz
-    );
-    pushTransformed(
-      propTimberGeos,
-      new THREE.BoxGeometry(0.1, 0.1, 0.56),
-      lx + armX * 0.72,
-      gy + 2.52,
-      lz + armZ * 0.72,
-      rotY
-    );
-    // Hanging matte brass lantern hood & core
-    pushTransformed(
-      propTimberGeos,
-      new THREE.ConeGeometry(0.18, 0.16, 6),
-      lx + armX * 1.15,
-      gy + 2.36,
-      lz + armZ * 1.15
-    );
-    pushTransformed(
-      propBrassGeos,
-      new THREE.CylinderGeometry(0.11, 0.09, 0.24, 6),
-      lx + armX * 1.15,
-      gy + 2.18,
-      lz + armZ * 1.15
-    );
-  }
-
-  // 6 Raised Octagonal Stone Flowerbed Planters with palette-reactive foliage & blossoms
-  const planterSpecs: readonly [number, number][] = [
-    [-2.5, -0.6],
-    [2.5, -0.2],
-    [-2.4, 7.6],
-    [2.2, 7.6],
-    [8.2, -0.3],
-    [-8.8, -3.2],
-  ];
-  for (const [px, pz] of planterSpecs) {
-    const gy = computeGroundHeight(px, pz);
-    pushTransformed(
-      propStoneGeos,
-      new THREE.CylinderGeometry(0.56, 0.64, 0.42, 8),
-      px,
-      gy + 0.21,
-      pz
-    );
-    const shrubGeo = new THREE.DodecahedronGeometry(0.42, 0);
-    shrubGeo.scale(1.18, 0.76, 1.18);
-    pushTransformed(propFoliageGeos, shrubGeo, px, gy + 0.58, pz);
-    for (const [fx, fz] of [
-      [-0.2, 0.12],
-      [0.18, -0.14],
-      [0.04, 0.22],
-    ]) {
-      pushTransformed(
-        propAccentGeos,
-        new THREE.OctahedronGeometry(0.11, 0),
-        px + fx,
-        gy + 0.84,
-        pz + fz
-      );
-    }
-  }
-
-  // Windmill Terrace Split-Rail Wooden Fence & Grain Crates/Sacks
-  const fenceArcAngles = [-2.55, -2.15, -1.75, -1.35, -0.95] as const;
-  for (let i = 0; i < fenceArcAngles.length; i += 1) {
-    const a = fenceArcAngles[i];
-    const fx = -7.5 + Math.cos(a) * 3.55;
-    const fz = -5.4 + Math.sin(a) * 3.15;
-    const gy = computeGroundHeight(fx, fz);
-    pushTransformed(
-      propTimberGeos,
-      new THREE.BoxGeometry(0.12, 0.78, 0.12),
-      fx,
-      gy + 0.39,
-      fz
-    );
-    if (i < fenceArcAngles.length - 1) {
-      const nextA = fenceArcAngles[i + 1];
-      const nx = -7.5 + Math.cos(nextA) * 3.55;
-      const nz = -5.4 + Math.sin(nextA) * 3.15;
-      const mx = (fx + nx) * 0.5;
-      const mz = (fz + nz) * 0.5;
-      const mgy = computeGroundHeight(mx, mz);
-      const span = Math.hypot(nx - fx, nz - fz);
-      const railYaw = Math.atan2(nx - fx, nz - fz);
-      pushTransformed(
-        propTimberGeos,
-        new THREE.BoxGeometry(0.08, 0.09, span),
-        mx,
-        mgy + 0.62,
-        mz,
-        railYaw
-      );
-      pushTransformed(
-        propTimberGeos,
-        new THREE.BoxGeometry(0.08, 0.09, span),
-        mx,
-        mgy + 0.34,
-        mz,
-        railYaw
-      );
-    }
-  }
-  // Grain crates & woven sacks beside Windmill plinth
-  const crateGy = computeGroundHeight(-6.1, -6.7);
-  pushTransformed(
-    propTimberGeos,
-    new THREE.BoxGeometry(0.58, 0.52, 0.58),
-    -6.1,
-    crateGy + 0.26,
-    -6.7,
-    0.3
-  );
-  pushTransformed(
-    propPlaqueGeos,
-    new THREE.DodecahedronGeometry(0.28, 0),
-    -5.55,
-    crateGy + 0.26,
-    -6.35
-  );
-  pushTransformed(
-    propPlaqueGeos,
-    new THREE.DodecahedronGeometry(0.24, 0),
-    -6.05,
-    crateGy + 0.68,
-    -6.68
-  );
-
-  // NE Artisan Workshop Yard (workbench, blueprint scroll, supply barrels beside NE cottage)
-  const wbGy = computeGroundHeight(4.55, -4.35);
-  pushTransformed(
-    propTimberGeos,
-    new THREE.BoxGeometry(1.38, 0.12, 0.68),
-    4.55,
-    wbGy + 0.82,
-    -4.35,
-    -0.95
-  );
-  for (const [lx, lz] of [
-    [-0.56, -0.24],
-    [0.56, -0.24],
-    [-0.56, 0.24],
-    [0.56, 0.24],
+  // Hay shelter inside Campo Ganadero (-14.2, +7.6) + 2 golden hay bales
+  const hayY = computeGroundHeight(-14.2, 7.6);
+  for (const [hx, hz] of [
+    [-15.0, 6.8],
+    [-13.4, 6.8],
+    [-15.0, 8.4],
+    [-13.4, 8.4],
   ]) {
-    const cosW = Math.cos(-0.95);
-    const sinW = Math.sin(-0.95);
-    pushTransformed(
-      propTimberGeos,
-      new THREE.BoxGeometry(0.1, 0.82, 0.1),
-      4.55 + lx * cosW + lz * sinW,
-      wbGy + 0.41,
-      -4.35 - lx * sinW + lz * cosW,
-      -0.95
+    pushGeo(timberGeos, new THREE.BoxGeometry(0.12, 1.45, 0.12), hx, hayY + 0.72, hz);
+  }
+  pushGeo(
+    roofGeos,
+    new THREE.BoxGeometry(2.1, 0.16, 2.0),
+    -14.2,
+    hayY + 1.52,
+    7.6,
+    0,
+    0.12
+  );
+  pushGeo(yellowGeos, new THREE.BoxGeometry(0.68, 0.52, 0.62), -14.55, hayY + 0.26, 7.55);
+  pushGeo(yellowGeos, new THREE.BoxGeometry(0.68, 0.52, 0.62), -13.78, hayY + 0.26, 7.65);
+
+  // Eólicas hillside wooden safety fence
+  addFenceSegment(9.6, -11.4, 18.8, -10.8);
+  // East pasture background fence
+  addFenceSegment(12.2, -3.4, 18.8, -1.8);
+
+  // --- 6e. Campos de Cultivo (+8.2..+14.2, +5.2..+10.4) ---
+  addFenceSegment(8.2, 5.2, 14.2, 5.2);
+  addFenceSegment(14.2, 5.2, 14.2, 10.4);
+  addFenceSegment(8.2, 10.4, 14.2, 10.4);
+  addFenceSegment(8.2, 7.4, 8.2, 10.4);
+
+  const cropBaseY = computeGroundHeight(11.2, 7.8);
+  pushGeo(soilGeos, new THREE.BoxGeometry(5.2, 0.12, 4.4), 11.2, cropBaseY + 0.06, 7.8);
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 5; col += 1) {
+      const cx = 9.2 + col * 1.0;
+      const cz = 6.2 + row * 1.05;
+      const bucket = (row + col) % 3 === 0 ? yellowGeos : cropGeos;
+      pushGeo(bucket, new THREE.IcosahedronGeometry(0.28, 0), cx, cropBaseY + 0.28, cz);
+    }
+  }
+
+  // --- 6f. Walkable Wooden Bridge over Río Brisa (-2.0, +15.4) ---
+  const bridgeX = -2.0;
+  for (let i = 0; i < 9; i += 1) {
+    const bz = 13.4 + i * 0.5;
+    const by = computeGroundHeight(bridgeX, bz);
+    pushGeo(timberGeos, new THREE.BoxGeometry(3.2, 0.14, 0.42), bridgeX, by - 0.04, bz);
+  }
+  for (const sx of [-1.52, 1.52]) {
+    for (const pz of [13.5, 15.4, 17.3]) {
+      const py = computeGroundHeight(bridgeX + sx, pz);
+      pushGeo(
+        timberGeos,
+        new THREE.BoxGeometry(0.16, 1.05, 0.16),
+        bridgeX + sx,
+        py + 0.48,
+        pz
+      );
+    }
+    const midY = computeGroundHeight(bridgeX + sx, 15.4);
+    pushGeo(
+      timberGeos,
+      new THREE.BoxGeometry(0.12, 0.12, 4.1),
+      bridgeX + sx,
+      midY + 0.84,
+      15.4
     );
   }
-  pushTransformed(
-    propPlaqueGeos,
-    new THREE.BoxGeometry(0.62, 0.03, 0.42),
-    4.55,
-    wbGy + 0.9,
-    -4.35,
-    -0.85
-  );
-  pushTransformed(
-    propBrassGeos,
-    new THREE.CylinderGeometry(0.11, 0.13, 0.16, 8),
-    4.32,
-    wbGy + 0.96,
-    -4.08
-  );
-  // Two timber supply barrels beside workshop wall
-  const barrelGy = computeGroundHeight(4.95, -3.1);
-  pushTransformed(
-    propTimberGeos,
-    new THREE.CylinderGeometry(0.26, 0.28, 0.68, 8),
-    4.95,
-    barrelGy + 0.34,
-    -3.1
-  );
-  const barrelHoopGeo = new THREE.TorusGeometry(0.27, 0.025, 5, 10);
-  barrelHoopGeo.rotateX(Math.PI / 2);
-  pushTransformed(propBrassGeos, barrelHoopGeo, 4.95, barrelGy + 0.5, -3.1);
-  pushTransformed(
-    propTimberGeos,
-    new THREE.CylinderGeometry(0.24, 0.26, 0.62, 8),
-    5.45,
-    barrelGy + 0.31,
-    -2.78
+
+  // Carved signpost at the south bridge landing (future Portal a la Plaza de la Ciencia)
+  const signY = computeGroundHeight(-0.2, 19.6);
+  pushGeo(timberGeos, new THREE.BoxGeometry(0.14, 1.55, 0.14), -0.2, signY + 0.78, 19.6);
+  pushGeo(
+    wallGeos,
+    new THREE.BoxGeometry(0.95, 0.42, 0.08),
+    -0.2,
+    signY + 1.32,
+    19.6,
+    0.25
   );
 
-  const commitPropBucket = (
+  // --- 6g. Decorative Pink & Yellow Flower Bushes (Veraneras & Flores de Aldea) ---
+  const flowerSpots: readonly [number, number, boolean][] = [
+    [-3.6, 2.8, true],
+    [3.8, 2.4, true],
+    [2.6, -7.8, true],
+    [6.6, -7.9, true],
+    [-9.2, -3.8, true],
+    [-11.8, 14.2, true],
+    [6.8, 11.4, true],
+    [-6.2, 13.2, false],
+    [7.4, -4.4, false],
+    [-8.6, 1.4, false],
+  ];
+  for (const [fx, fz, isPink] of flowerSpots) {
+    const fy = computeGroundHeight(fx, fz);
+    pushGeo(cropGeos, new THREE.IcosahedronGeometry(0.45, 0), fx, fy + 0.28, fz);
+    pushGeo(
+      isPink ? pinkGeos : yellowGeos,
+      new THREE.IcosahedronGeometry(0.26, 0),
+      fx + 0.15,
+      fy + 0.56,
+      fz + 0.1
+    );
+    pushGeo(
+      isPink ? pinkGeos : yellowGeos,
+      new THREE.IcosahedronGeometry(0.22, 0),
+      fx - 0.18,
+      fy + 0.48,
+      fz - 0.12
+    );
+  }
+
+  const addBatchedMesh = (
     geos: THREE.BufferGeometry[],
-    mat: THREE.MeshStandardMaterial,
+    mat: THREE.Material,
     name: string,
-    castShadow: boolean
+    castShadow = true
   ) => {
     if (geos.length === 0) return;
     const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
     mesh.name = name;
     mesh.castShadow = castShadow;
     mesh.receiveShadow = true;
-    e18PropGroup.add(mesh);
+    villageGroup.add(mesh);
   };
 
-  commitPropBucket(propTimberGeos, propTimberMat, 'E18VillageTimberProps', true);
-  commitPropBucket(propStoneGeos, propStoneMat, 'E18VillageStoneProps', true);
-  commitPropBucket(propFoliageGeos, propFoliageMat, 'E18VillagePlanterFoliage', true);
-  commitPropBucket(propAccentGeos, propAccentMat, 'E18VillagePlanterBlossoms', false);
-  commitPropBucket(propBrassGeos, propBrassMat, 'E18VillageBrassProps', false);
-  commitPropBucket(propPlaqueGeos, propPlaqueMat, 'E18VillageSignPlaques', true);
+  addBatchedMesh(timberGeos, timberMat, 'AldeaBrisaTimberProps');
+  addBatchedMesh(wallGeos, wallMat, 'AldeaBrisaWallProps');
+  addBatchedMesh(roofGeos, roofMat, 'AldeaBrisaRoofProps');
+  addBatchedMesh(stoneGeos, stoneMat, 'AldeaBrisaStoneProps');
+  addBatchedMesh(goldGeos, goldMat, 'AldeaBrisaGoldAccents', false);
+  addBatchedMesh(pinkGeos, pinkFlowerMat, 'AldeaBrisaPinkFlowers', false);
+  addBatchedMesh(yellowGeos, yellowFlowerMat, 'AldeaBrisaYellowFlowers', false);
+  addBatchedMesh(cropGeos, cropGreenMat, 'AldeaBrisaCrops', false);
+  addBatchedMesh(soilGeos, timberMat, 'AldeaBrisaCropSoil', false);
+  addBatchedMesh(lampGeos, stoneMat, 'AldeaBrisaLampPosts');
 
-  // 18 Instanced Park Stepping Stones / Walkway Pavers (1 InstancedMesh draw call)
-  const parkPaverCoords: readonly [number, number, number][] = [
-    [-2.5, 5.4, 0.62],
-    [-1.6, 4.4, 0.58],
-    [-0.9, 3.3, 0.55],
-    [1.8, 3.2, 0.54],
-    [3.5, 0.6, 0.56],
-    [5.2, -0.4, 0.58],
-    [7.2, -1.0, 0.56],
-    [9.2, -1.4, 0.6],
-    [11.2, -1.6, 0.62],
-    [2.1, -3.2, 0.56],
-    [3.1, -4.8, 0.56],
-    [4.4, -6.1, 0.58],
-    [5.4, -7.2, 0.6],
-    [-2.0, -1.4, 0.56],
-    [-2.9, -2.1, 0.58],
-    [0.6, 6.2, 0.55],
-    [1.5, 7.0, 0.54],
-    [20.9, -1.6, 0.6],
-  ];
+  // 18 instanced stepping pavers around the Plaza paths (1 draw call)
+  const paverCount = 18;
   const parkPaverInst = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(1, 1.06, 0.08, 7),
-    propStoneMat,
-    parkPaverCoords.length
+    new THREE.CylinderGeometry(0.38, 0.42, 0.07, 6),
+    stoneMat,
+    paverCount
   );
   parkPaverInst.name = 'E18ParkSteppingPavers';
   parkPaverInst.receiveShadow = true;
   const paverDummy = new THREE.Object3D();
-  parkPaverCoords.forEach(([px, pz, rad], idx) => {
-    const py = computeGroundHeight(px, pz);
-    paverDummy.position.set(px, py + 0.025, pz);
-    paverDummy.rotation.set(0, idx * 0.7, 0);
-    paverDummy.scale.set(rad, 1, rad * 0.88);
+  for (let i = 0; i < paverCount; i += 1) {
+    const a = (i / paverCount) * Math.PI * 2;
+    const px = Math.cos(a) * 4.55;
+    const pz = Math.sin(a) * 4.55;
+    paverDummy.position.set(px, computeGroundHeight(px, pz) + 0.04, pz);
+    paverDummy.rotation.set(0, a, 0);
     paverDummy.updateMatrix();
-    parkPaverInst.setMatrixAt(idx, paverDummy.matrix);
-  });
+    parkPaverInst.setMatrixAt(i, paverDummy.matrix);
+  }
   parkPaverInst.instanceMatrix.needsUpdate = true;
-  parkPaverInst.computeBoundingSphere();
-  e18PropGroup.add(parkPaverInst);
+  villageGroup.add(parkPaverInst);
 
-  assetManager.trackInScope(scopeId, e18PropGroup);
-  root.add(e18PropGroup);
+  assetManager.trackInScope(scopeId, villageGroup);
+  root.add(villageGroup);
 
-  // 6. Instanced pine trees & rocks with strict obstacle/pathway/bridge exclusion zones
-  const isClearForProp = (x: number, z: number, extraPad: number): boolean => {
-    const keepOutCircles: readonly [number, number, number][] = [
-      [0, 0.4, 3.8], // central beacon & stone apron
-      [-7.5, -5.4, 3.9], // windmill & terrace fence
-      [-4.3, -3.2, 2.5], // windmill stepping stairs & inspect overlook
-      [-6.2, 4.5, 3.4], // Mito's cottage
-      [6.4, -4.2, 3.5], // NE workshop cottage & yard
-      [-1.0, 9.6, 3.3], // south terrace cottage
-      [5.4, 4.9, 4.2], // koi pond
-      [-3.6, 6.1, 2.8], // Casa portal
-      [6.4, -8.4, 3.0], // Sendero portal
-      [0, 2.5, 2.2], // beacon inspect pad
-      [22.0, -1.6, 2.4], // islet lookout inspect pad
-      [23.4, -1.6, 1.8], // islet wind cairn
-      [21.2, 0.65, 1.5], // islet bench
-      [20.6, -3.25, 1.2], // islet lamp post
-      [8.2, -0.3, 1.5], // east park planter
-      [3.5, 7.2, 1.4], // south pond lamp post
-    ];
-    for (const [cx, cz, r] of keepOutCircles) {
-      if (Math.hypot(x - cx, z - cz) < r + extraPad) {
-        return false;
-      }
-    }
-    // Keep arched bridge corridor & landing clear
-    if (x > 10.5 && x < 21.5 && z > -4.3 && z < 1.2) {
-      return false;
-    }
-    // Keep central village sandy walkways clear
-    if (Math.abs(x) < 2.2 && z > -4.0 && z < 7.0) {
-      return false;
-    }
-    return true;
-  };
+  // 7. Low Poly Cows (Campo Ganadero Holstein herd + East Pasture brown/white cows)
+  const cowHerd = buildLowPolyCowHerd([
+    // Campo Ganadero (SW) — 3 Holstein black & white cows
+    {
+      x: -11.4,
+      y: computeGroundHeight(-11.4, 9.4),
+      z: 9.4,
+      rotY: 1.15,
+      variant: 'holstein',
+      pose: 'standing',
+      scale: 1.05,
+    },
+    {
+      x: -9.2,
+      y: computeGroundHeight(-9.2, 8.0),
+      z: 8.0,
+      rotY: -0.65,
+      variant: 'holstein',
+      pose: 'standing',
+      scale: 0.96,
+    },
+    {
+      x: -8.6,
+      y: computeGroundHeight(-8.6, 10.6),
+      z: 10.6,
+      rotY: 2.2,
+      variant: 'holstein',
+      pose: 'resting',
+      scale: 0.88,
+    },
+    // East Pasture — 2 Brown & white cows
+    {
+      x: 14.8,
+      y: computeGroundHeight(14.8, -0.4),
+      z: -0.4,
+      rotY: -1.45,
+      variant: 'brown_white',
+      pose: 'standing',
+      scale: 1.0,
+    },
+    {
+      x: 17.0,
+      y: computeGroundHeight(17.0, 1.2),
+      z: 1.2,
+      rotY: 2.35,
+      variant: 'brown_white',
+      pose: 'standing',
+      scale: 0.94,
+    },
+  ]);
+  assetManager.trackInScope(scopeId, cowHerd);
+  root.add(cowHerd);
 
-  const rand = seededRandom(20261206);
-  const maxTrees = QUALITY_PRESETS.high.treeInstances;
-  const maxRocks = QUALITY_PRESETS.high.rockInstances;
+  // 8. Bosque (NW) & Perimeter Instanced Low Poly Trees + Flowering Trees + River Rocks
+  const rand = seededRandom(202607);
+  const treeCoords: [number, number, number, string][] = [
+    // Dense NW Bosque canopy
+    [-18.2, -13.8, 1.35, theme.foliageTints[0]],
+    [-16.4, -16.8, 1.45, theme.foliageTints[1]],
+    [-13.0, -17.6, 1.32, theme.foliageTints[2]],
+    [-19.6, -9.8, 1.28, theme.foliageTints[1]],
+    [-16.8, -10.6, 1.4, theme.foliageTints[0]],
+    [-13.6, -13.2, 1.25, theme.foliageTints[2]],
+    [-10.6, -15.4, 1.3, theme.foliageTints[0]],
+    [-18.8, -5.4, 1.18, theme.foliageTints[1]],
+    // Flowering Corteza Amarilla (yellow) & Roble Sabana (pink) trees from the reference
+    [-7.6, -14.6, 1.22, '#f0c438'],
+    [-2.4, -12.6, 1.15, '#f0c438'],
+    [18.4, -7.8, 1.18, '#f0c438'],
+    [9.4, -14.8, 1.12, '#e8689e'],
+    [-5.8, 7.6, 0.96, '#e8689e'],
+    // Perimeter & village accent trees
+    [-17.2, 1.6, 1.08, theme.foliageTints[0]],
+    [-18.4, 8.2, 1.12, theme.foliageTints[1]],
+    [18.8, 5.4, 1.1, theme.foliageTints[2]],
+    [16.2, 9.6, 1.04, theme.foliageTints[0]],
+    [9.8, 12.8, 0.98, theme.foliageTints[1]],
+  ];
 
-  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 1.15, 6);
   const trunkMat = new THREE.MeshStandardMaterial({
-    color: '#6e492c',
-    roughness: 0.88,
+    color: '#6b472b',
+    roughness: 0.9,
     metalness: 0.02,
     flatShading: true,
   });
-  const canopyGeo = new THREE.ConeGeometry(0.95, 2.35, 6);
   const canopyMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.84,
+    roughness: 0.87,
     metalness: 0.02,
     flatShading: true,
   });
-  const rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: '#889099',
-    roughness: 0.92,
-    metalness: 0.04,
-    flatShading: true,
-  });
 
-  const treeTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, maxTrees);
-  const treeCanopies = new THREE.InstancedMesh(canopyGeo, canopyMat, maxTrees);
-  const rocks = new THREE.InstancedMesh(rockGeo, rockMat, maxRocks);
+  const maxTrees = treeCoords.length;
+  const treeTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.22, 0.34, 1.85, 6),
+    trunkMat,
+    maxTrees
+  );
+  const treeCanopies = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1.38, 0),
+    canopyMat,
+    maxTrees
+  );
   treeTrunks.castShadow = true;
   treeCanopies.castShadow = true;
   treeCanopies.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
-
-  // Reserve 3 scenic trees along the outer rim of the East Satellite Islet
-  const isletTreeAnchors: readonly [number, number, number][] = [
-    [22.4, -5.0, 0.92],
-    [25.2, -3.5, 0.86],
-    [23.8, 1.8, 0.94],
-  ];
-
   for (let i = 0; i < maxTrees; i += 1) {
-    let x = 0;
-    let z = 0;
-    let s = 0.85 + rand() * 0.3;
-
-    if (i < isletTreeAnchors.length) {
-      [x, z, s] = isletTreeAnchors[i];
-    } else {
-      let placed = false;
-      for (let attempt = 0; attempt < 24; attempt += 1) {
-        const angle = (i / maxTrees) * Math.PI * 2 + rand() * 0.85;
-        const radius = 10.6 + rand() * 3.8;
-        const cx = Math.cos(angle) * radius;
-        const cz = Math.sin(angle) * radius;
-        if (isClearForProp(cx, cz, 0.8)) {
-          x = cx;
-          z = cz;
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) {
-        const fallbackAngle = (i / maxTrees) * Math.PI * 2;
-        x = Math.cos(fallbackAngle) * 14.1;
-        z = Math.sin(fallbackAngle) * 13.0;
-      }
-    }
-
-    const y = computeGroundHeight(x, z);
-    dummy.position.set(x, y + 0.55 * s, z);
+    const [tx, tz, s, hex] = treeCoords[i];
+    const gy = computeGroundHeight(tx, tz);
+    dummy.position.set(tx, gy + 0.92 * s, tz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     dummy.scale.set(s, s, s);
     dummy.updateMatrix();
     treeTrunks.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(x, y + 1.85 * s, z);
+    dummy.position.set(tx, gy + 2.38 * s, tz);
+    dummy.scale.set(s * 1.08, s * 0.92, s * 1.08);
     dummy.updateMatrix();
     treeCanopies.setMatrixAt(i, dummy.matrix);
-    tint.set(theme.foliageTints[i % theme.foliageTints.length]);
+    tint.set(hex);
     treeCanopies.setColorAt(i, tint);
   }
   treeTrunks.instanceMatrix.needsUpdate = true;
@@ -842,38 +782,37 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     treeCanopies.instanceColor.needsUpdate = true;
   }
 
+  // Instanced low-poly boulders (Bosque + Río Brisa riverbanks)
+  const rockCoords: [number, number, number][] = [
+    [-15.4, -10.8, 0.95],
+    [-11.8, -11.4, 0.82],
+    [-14.0, -8.4, 0.72],
+    [-9.4, getRioBrisaCenterZ(-9.4) - 1.5, 0.78],
+    [-5.8, getRioBrisaCenterZ(-5.8) + 1.55, 0.85],
+    [2.6, getRioBrisaCenterZ(2.6) - 1.5, 0.88],
+    [6.4, getRioBrisaCenterZ(6.4) + 1.5, 0.76],
+    [11.2, getRioBrisaCenterZ(11.2) - 1.45, 0.82],
+  ];
+  const maxRocks = rockCoords.length;
+  const rocks = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(0.75, 0),
+    stoneMat,
+    maxRocks
+  );
+  rocks.castShadow = true;
+  rocks.receiveShadow = true;
   for (let i = 0; i < maxRocks; i += 1) {
-    let x = 0;
-    let z = 0;
-    let placed = false;
-    for (let attempt = 0; attempt < 24; attempt += 1) {
-      const angle = rand() * Math.PI * 2;
-      const radius = 10.4 + rand() * 4.2;
-      const cx = Math.cos(angle) * radius;
-      const cz = Math.sin(angle) * radius;
-      if (isClearForProp(cx, cz, 0.5)) {
-        x = cx;
-        z = cz;
-        placed = true;
-        break;
-      }
-    }
-    if (!placed) {
-      const a = (i / maxRocks) * Math.PI * 2;
-      x = Math.cos(a) * 14.3;
-      z = Math.sin(a) * 13.2;
-    }
-    const y = computeGroundHeight(x, z);
-    const s = 0.6 + rand() * 0.5;
-    dummy.position.set(x, y + 0.16 * s, z);
-    dummy.rotation.set(rand() * 0.4, rand() * Math.PI * 2, rand() * 0.4);
-    dummy.scale.set(s * 1.2, s * 0.72, s);
+    const [rx, rz, s] = rockCoords[i];
+    const gy = computeGroundHeight(rx, rz);
+    dummy.position.set(rx, gy + 0.25 * s, rz);
+    dummy.rotation.set(rand() * 0.5, rand() * Math.PI * 2, rand() * 0.4);
+    dummy.scale.set(s * 1.25, s * 0.75, s);
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
   }
   rocks.instanceMatrix.needsUpdate = true;
 
-  // 7. High-altitude 3D matte sky clouds (y in [21, 29], far outside terrain)
+  // 9. High-altitude 3D matte sky clouds
   const skyClouds = buildHighAltitudeClouds(theme, 4041);
   assetManager.trackInScope(scopeId, skyClouds.group);
   root.add(skyClouds.group);
@@ -902,54 +841,34 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       if (reducedMotion) {
         return;
       }
-      windmillBuild.rotorHub.rotation.z -= dt * 0.68;
+      // Spin the 3 NE Wind Turbines at slightly staggered speeds
+      for (let i = 0; i < turbines.length; i += 1) {
+        turbines[i].rotorHub.rotation.z -= dt * (0.95 + i * 0.14);
+      }
       beaconObj.rotation.y = elapsed * 0.25;
-      cairnCrystal.rotation.y = elapsed * 0.9;
-      cairnCrystal.position.y = 2.08 + Math.sin(elapsed * 2.1) * 0.08;
 
-      // Chimney smoke puffs rise strictly ABOVE the chimney rim (3.78 -> 5.28) via instanced meshes
       for (let i = 0; i < cottageResults.length; i += 1) {
         cottageResults[i].updateSmoke(elapsed, i);
       }
-
-      // Waterfall mist puffs glide smoothly down the cascade face (1 InstancedMesh)
-      islandHandle.updateWaterfallMist(elapsed);
-
-      // Subtle pond ripple pulse
-      const ripplePhase = (elapsed * 0.35) % 1;
-      islandHandle.rippleRing.scale.setScalar(0.85 + ripplePhase * 1.35);
-
+      terrain.updateWaterfallMist(elapsed);
       skyClouds.update(dt, elapsed, reducedMotion);
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
-      islandHandle.grassPrimaryMat.color.set(nextTheme.grassPrimary);
-      islandHandle.grassSecondaryMat.color.set(nextTheme.grassSecondary);
-      islandHandle.sandPathMat.color.set(nextTheme.sandPath);
-      islandHandle.waterMat.color.set(nextTheme.waterColor);
-      islandHandle.pondGlowMat.color.set(nextTheme.waterGlow);
-      islandHandle.strataMaterials.forEach((mat, idx) => {
+      terrain.grassPrimaryMat.color.set(nextTheme.grassPrimary);
+      terrain.grassSecondaryMat.color.set(nextTheme.grassSecondary);
+      terrain.sandPathMat.color.set(nextTheme.sandPath);
+      terrain.waterMat.color.set(nextTheme.waterColor);
+      terrain.strataMaterials.forEach((mat, idx) => {
         mat.color.set(nextTheme.strataColors[idx % nextTheme.strataColors.length]);
       });
-      cottageResults.forEach((c, idx) => {
-        c.roofMat.color.set(
-          idx % 2 === 0 ? nextTheme.roofPrimary : nextTheme.roofSecondary
-        );
-      });
-      propFoliageMat.color.set(nextTheme.foliageTints[1]);
-      for (let i = 0; i < maxTrees; i += 1) {
-        tint.set(nextTheme.foliageTints[i % nextTheme.foliageTints.length]);
-        treeCanopies.setColorAt(i, tint);
-      }
-      if (treeCanopies.instanceColor) {
-        treeCanopies.instanceColor.needsUpdate = true;
-      }
+      arenalHorizon.applyPalette(nextTheme);
       skyClouds.applyPalette(nextTheme);
     },
     applyQuality(nextQuality: RenderQualityPreset): void {
       applyInstanceCounts(nextQuality);
     },
     getInstanceCount(): number {
-      return treeTrunks.count + treeCanopies.count + rocks.count + parkPaverInst.count;
+      return treeTrunks.count + treeCanopies.count + rocks.count;
     },
     dispose(): void {
       // Scoped resources disposed cleanly by WorldSceneManager

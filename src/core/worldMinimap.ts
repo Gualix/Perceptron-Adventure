@@ -89,7 +89,7 @@ interface ZoneMinimapBounds {
 
 const ZONE_BOUNDS: Readonly<Record<WorldZoneId, ZoneMinimapBounds>> = {
   aldea_brisa_casa: { minX: -5.4, maxX: 5.4, minZ: -4.8, maxZ: 5.4 },
-  aldea_brisa_plaza: { minX: -16.8, maxX: 28.4, minZ: -16.8, maxZ: 16.8 },
+  aldea_brisa_plaza: { minX: -25.0, maxX: 25.0, minZ: -25.0, maxZ: 25.0 },
   sendero_cristales: { minX: -10.5, maxX: 10.5, minZ: -20.5, maxZ: 18.5 },
 };
 
@@ -175,8 +175,12 @@ function createZoneProjector(zoneId: WorldZoneId) {
 }
 
 function classifyObstacleLandmark(obstacleId: string): MinimapLandmarkKind | null {
-  if (obstacleId === 'plaza_windmill_col') return 'windmill';
-  if (obstacleId === 'plaza_pond_se') return 'water';
+  if (obstacleId === 'plaza_windmill_col' || obstacleId.startsWith('plaza_turbine_')) {
+    return 'windmill';
+  }
+  if (obstacleId === 'plaza_pond_se' || obstacleId.startsWith('plaza_river_')) {
+    return 'water';
+  }
   if (obstacleId === 'plaza_beacon_col' || obstacleId === 'plaza_islet_cairn') {
     return 'beacon';
   }
