@@ -1,0 +1,72 @@
+# PERCEPTRON — Production / Staging Stack for Linode
+# Ready for single-node reverse proxy or horizontal scaling behind a Linode NodeBalancer.
+# Usage on Linode:
+#   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod pull
+#   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
+
+services:
+  web:
+    image: ${WEB_IMAGE:-ghcr.io/gualix/perceptron-adventure-web:latest}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '${WEB_BIND_HOST:-127.0.0.1}:${WEB_PORT:-8080}:8080'
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - perceptron_net
+
+  api:
+    image: ${API_IMAGE:-ghcr.io/gualix/perceptron-adventure-api:latest}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_HOST: 0.0.0.0
+      API_PORT: 4000
+      CORS_ORIGIN: ${CORS_ORIGIN:?Set CORS_ORIGIN in .env.prod}
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env.prod}
+      DATABASE_SSL: ${DATABASE_SSL:-require}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      AUTH_ENCRYPTION_KEY: ${AUTH_ENCRYPTION_KEY:?Set AUTH_ENCRYPTION_KEY (min 32 chars) in .env.prod}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      SESSION_COOKIE_NAME: ${SESSION_COOKIE_NAME:-perceptron_session}
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - perceptron_net
+
+  # Optional self-hosted PostgreSQL for staging (enable with: --profile local-db).
+  # In production, prefer Linode Managed PostgreSQL via DATABASE_URL.
+  postgres:
+    image: postgres:16-alpine
+    profiles: ['local-db']
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-perceptron_staging}
+      POSTGRES_USER: ${POSTGRES_USER:-perceptron_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env.prod}
+    volumes:
+      - perceptron_pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-perceptron_app} -d ${POSTGRES_DB:-perceptron_staging}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - perceptron_net
+
+networks:
+  perceptron_net:
+    driver: bridge
+
+volumes:
+  perceptron_pgdata_prod:
