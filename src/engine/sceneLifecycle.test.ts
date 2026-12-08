@@ -785,4 +785,24 @@ test('NPC procedural rigs share articulated hips/torso/neck/head hierarchy and l
   assert.equal(mouth.scale.x, 1);
 
   disposeObject3DTree(npc.root);
+
+  // Verify Dra. Elara Lumen has distinct reference traits & silhouette vs. Alma
+  const elaraDef = ALDEA_BRISA_NARRATIVE_CATALOG.npcs.find((n) => n.id === 'npc_elara');
+  assert.ok(elaraDef, 'npc_elara must exist in narrative catalog');
+  assert.equal(elaraDef.palette.hairStyle, 'short_silver_crop');
+  assert.equal(elaraDef.palette.outfitStyle, 'cardigan_blouse');
+  assert.equal(elaraDef.palette.eyewear, 'half_rim_glasses');
+  assert.equal(elaraDef.palette.earrings, 'gold_hoops');
+  assert.equal(elaraDef.palette.personality, 'wise_scholar');
+
+  const elaraRig = createProceduralNpcRig(elaraDef);
+  const elaraScale = elaraRig.root.getObjectByName('npc_elara:BodyScale');
+  assert.ok(elaraScale, 'Elara rig must include BodyScale group');
+  assert.notEqual(
+    elaraScale.scale.y,
+    npcDef.palette.bodyScale?.height ?? 1,
+    'Elara and Alma must have distinct body proportions'
+  );
+  assertStrictMatteTree(elaraRig.root, 'npc_elara_reference');
+  disposeObject3DTree(elaraRig.root);
 });

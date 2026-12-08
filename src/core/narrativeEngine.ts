@@ -75,14 +75,27 @@ export interface DialogueTreeDef {
   readonly nodes: Readonly<Record<string, DialogueNodeDef>>;
 }
 
+export type NpcHairStyle = 'bun' | 'bob' | 'short_silver_crop' | 'braid' | 'spiky';
+export type NpcOutfitStyle = 'artisan_tunic' | 'cardigan_blouse' | 'coat' | 'vest';
+export type NpcEyewearStyle = 'none' | 'half_rim_glasses' | 'round_glasses';
+export type NpcEarringStyle = 'none' | 'gold_hoops' | 'studs';
+export type NpcPersonalityId =
+  'warm_artisan' | 'wise_scholar' | 'energetic_scout' | 'calm_guardian';
+
 export interface NpcPaletteDef {
   readonly skinHex: string;
   readonly hairHex: string;
+  readonly hairHighlightHex?: string;
   readonly tunicHex: string;
   readonly accentHex: string;
   readonly trimHex: string;
   readonly bootHex: string;
-  readonly hairStyle: 'bun' | 'bob';
+  readonly hairStyle: NpcHairStyle;
+  readonly outfitStyle?: NpcOutfitStyle;
+  readonly eyewear?: NpcEyewearStyle;
+  readonly earrings?: NpcEarringStyle;
+  readonly bodyScale?: { readonly height: number; readonly width: number };
+  readonly personality?: NpcPersonalityId;
   readonly propKind: 'lantern_charm' | 'archivist_tablet' | 'none';
 }
 
