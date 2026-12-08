@@ -873,7 +873,7 @@ interface BuiltHairResult {
  * Builds a snug, faceted beveled skull cap hugging the cranium, temples, and back of head
  * cleanly above the brow & jawline (zero smooth dome, zero poking beneath the chin).
  */
-function buildFacetedHairCapGeometry(): THREE.BufferGeometry {
+export function buildFacetedHairCapGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
   // Crown beveled shell angled gently back so it hugs the cranium cleanly without a flat front bar

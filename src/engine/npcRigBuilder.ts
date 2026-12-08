@@ -18,6 +18,7 @@ import type {
 } from '../core/narrativeEngine';
 import { batchGroupMeshesByMaterial, mergeStaticGeometries } from './dioramaProps';
 import {
+  buildFacetedHairCapGeometry,
   buildFacetedHandGeometry,
   buildFacetedHeadGeometry,
   buildFacetedInnerEarsGeometry,
@@ -156,12 +157,6 @@ function evaluateNpcBlink(elapsed: number, phaseOffset: number): number {
     return 1 - k * k * (3 - 2 * k);
   };
   return Math.max(evalPulse(2.6, 0.17), evalPulse(6.0, 0.16));
-}
-
-function buildSnugNpcHairCap(): THREE.BufferGeometry {
-  const cap = createBeveledBoxGeometry(0.422, 0.25, 0.415, 0.075, 0.88, 0.88, 1.02, 1.0);
-  cap.translate(0, 0.125, -0.024);
-  return cap;
 }
 
 export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
@@ -358,20 +353,19 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   torsoVisuals.add(torsoCore);
 
   if (outfitStyle === 'cardigan_blouse') {
-    // Dra. Elara Lumen: dark V-neck blouse with subtle light front panel + tailored open light-grey cardigan
+    // Dra. Elara Lumen: dark V-neck blouse with subtle collar inset + tailored open light-grey cardigan
     const vNeckSkin = new THREE.Mesh(
-      createBeveledBoxGeometry(0.11, 0.11, 0.024, 0.008),
+      createBeveledBoxGeometry(0.088, 0.068, 0.02, 0.006, 1.0, 1.0, 0.35, 1.0),
       skinMat
     );
-    vNeckSkin.position.set(0, 0.44, 0.152);
-    vNeckSkin.rotation.z = Math.PI / 4;
+    vNeckSkin.position.set(0, 0.456, 0.148);
     torsoVisuals.add(vNeckSkin);
 
     const blousePattern = new THREE.Mesh(
-      createBeveledBoxGeometry(0.16, 0.24, 0.024, 0.008),
+      createBeveledBoxGeometry(0.15, 0.22, 0.02, 0.006),
       patternLightMat
     );
-    blousePattern.position.set(0, 0.23, 0.152);
+    blousePattern.position.set(0, 0.225, 0.151);
     torsoVisuals.add(blousePattern);
 
     // Tailored beveled cardigan back + side lapels hugging the torso cleanly
@@ -544,73 +538,57 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     }
   }
 
-  // Sculpted Low Poly Hairstyles (snug cap + faceted wedges, zero floating boxes)
-  const hairCap = new THREE.Mesh(buildSnugNpcHairCap(), hairMat);
+  // Sculpted Low Poly Hairstyles using Mito's exact skull cap (zero forehead gap, zero upright spikes)
+  const hairCap = new THREE.Mesh(buildFacetedHairCapGeometry(), hairMat);
   hairCap.castShadow = true;
   headStatic.add(hairCap);
 
   if (palette.hairStyle === 'short_silver_crop') {
-    // Dra. Elara Lumen: refined short dark crop with side-swept bangs & silver temple strands
-    const bangsSpecs: readonly [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      boolean,
-    ][] = [
-      [-0.08, 0.165, 0.155, 0.18, -0.32, 0.72, false],
-      [0.01, 0.185, 0.162, 0.22, -0.2, 0.82, true],
-      [0.095, 0.168, 0.148, 0.16, -0.1, 0.65, false],
-      [-0.145, 0.125, 0.115, 0.14, 0.22, 0.42, true],
-      [0.145, 0.125, 0.115, 0.14, -0.22, -0.42, true],
-    ];
-    for (const [x, y, z, rx, ry, rz, isSilver] of bangsSpecs) {
-      const lock = new THREE.Mesh(
-        createFacetedWedgeGeometry(0.092, 0.062, 0.145, isSilver ? 0.025 : -0.015, 0.02),
-        isSilver ? hairHighlightMat : hairMat
-      );
-      lock.position.set(x, y, z);
-      lock.rotation.set(rx, ry, rz);
-      lock.castShadow = true;
-      headStatic.add(lock);
-    }
-
-    // Soft silver temple streaks hugging the sides above the ears
-    for (const side of [-1, 1] as const) {
-      const temple = new THREE.Mesh(
-        createBeveledBoxGeometry(0.036, 0.11, 0.115, 0.01),
-        hairHighlightMat
-      );
-      temple.position.set(side * 0.194, 0.068, 0.024);
-      temple.rotation.z = side * 0.06;
-      headStatic.add(temple);
-    }
-
-    const nape = new THREE.Mesh(
-      createBeveledBoxGeometry(0.32, 0.15, 0.12, 0.024),
+    // Dra. Elara Lumen: smooth side-swept short dark crop with integrated silver fringe & temple strands
+    const frontSweepMain = new THREE.Mesh(
+      createBeveledBoxGeometry(0.36, 0.092, 0.15, 0.026, 0.92, 0.9, 1.0, 1.0),
       hairMat
     );
-    nape.position.set(0, -0.01, -0.155);
-    headStatic.add(nape);
-  } else if (palette.hairStyle === 'bun') {
-    // Alma (mamá de Mito): warm faceted side-part bangs + sculpted artisan bun & golden hairpin
+    frontSweepMain.position.set(0.015, 0.152, 0.118);
+    frontSweepMain.rotation.set(0.16, 0, -0.09);
+    frontSweepMain.castShadow = true;
+    headStatic.add(frontSweepMain);
+
+    const silverSideBang = new THREE.Mesh(
+      createBeveledBoxGeometry(0.165, 0.044, 0.088, 0.014, 0.92, 0.9, 1.0, 1.0),
+      hairHighlightMat
+    );
+    silverSideBang.position.set(-0.075, 0.148, 0.165);
+    silverSideBang.rotation.set(0.2, 0.14, -0.14);
+    headStatic.add(silverSideBang);
+
+    // Subtle silver streaks hugging the temples above the ears
     for (const side of [-1, 1] as const) {
-      const frontLock = new THREE.Mesh(
-        createFacetedWedgeGeometry(0.088, 0.058, 0.15, side * -0.02, 0.02),
+      const temple = new THREE.Mesh(
+        createBeveledBoxGeometry(0.032, 0.115, 0.115, 0.01),
+        hairHighlightMat
+      );
+      temple.position.set(side * 0.194, 0.068, 0.016);
+      temple.rotation.z = side * 0.05;
+      headStatic.add(temple);
+    }
+  } else if (palette.hairStyle === 'bun') {
+    // Alma (mamá de Mito): soft parted forehead bangs hugging the brow + sculpted artisan bun & golden hairpin
+    for (const side of [-1, 1] as const) {
+      const partedBang = new THREE.Mesh(
+        createBeveledBoxGeometry(0.195, 0.088, 0.135, 0.024, 0.92, 0.9, 1.0, 1.0),
         hairMat
       );
-      frontLock.position.set(side * 0.095, 0.165, 0.148);
-      frontLock.rotation.set(0.24, side * -0.18, side * -0.48);
-      frontLock.castShadow = true;
-      headStatic.add(frontLock);
+      partedBang.position.set(side * 0.092, 0.145, 0.125);
+      partedBang.rotation.set(0.18, side * -0.16, side * -0.12);
+      partedBang.castShadow = true;
+      headStatic.add(partedBang);
 
       const cheekFrame = new THREE.Mesh(
-        createBeveledBoxGeometry(0.052, 0.16, 0.09, 0.014),
+        createBeveledBoxGeometry(0.048, 0.155, 0.088, 0.014),
         hairMat
       );
-      cheekFrame.position.set(side * 0.188, 0.015, 0.035);
+      cheekFrame.position.set(side * 0.188, 0.018, 0.032);
       cheekFrame.rotation.z = side * 0.06;
       headStatic.add(cheekFrame);
     }
