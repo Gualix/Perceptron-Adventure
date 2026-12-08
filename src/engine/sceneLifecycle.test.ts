@@ -695,10 +695,48 @@ test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes w
     `Inspect emote should engage pelvis (rotX=${mito.hipsGroup.rotation.x.toFixed(3)}, rotY=${mito.hipsGroup.rotation.y.toFixed(3)})`
   );
 
-  // reducedMotion resets active animations immediately
-  mito.animate(4.1, true, 0, 0.016, false, 0);
+  // Verify two-segment neck hierarchy (torsoGroup -> neckGroup -> headGroup)
+  assert.equal(
+    mito.neckGroup.parent,
+    mito.torsoGroup,
+    'neckGroup must be child of torsoGroup'
+  );
+  assert.equal(
+    mito.headGroup.parent,
+    mito.neckGroup,
+    'headGroup must be child of neckGroup'
+  );
+
+  // Verify turn anticipation engages neck, head and eye gaze
+  const eyeGaze = mito.headGroup.getObjectByName('MitoEyeGaze');
+  const eyebrows = mito.headGroup.getObjectByName('Slot_MitoEyebrows');
+  const lowerLip = mito.headGroup.getObjectByName('MitoLowerLip');
+  assert.ok(eyeGaze && eyebrows && lowerLip, 'Facial expression nodes must exist');
+  for (let step = 0; step < 12; step += 1) {
+    mito.animate(4.1 + step * 0.02, false, 0.6, 0.02, false, 2.2);
+  }
+  assert.ok(
+    mito.neckGroup.rotation.y > 0.03 && eyeGaze.position.x > 0.002,
+    `Turn anticipation should steer neck and eye gaze (neckY=${mito.neckGroup.rotation.y.toFixed(3)}, gazeX=${eyeGaze.position.x.toFixed(4)})`
+  );
+
+  // Trigger celebrate emote and verify expressive brows & open mouth
+  mito.triggerEmote('celebrate');
+  for (let step = 0; step < 12; step += 1) {
+    mito.animate(4.5 + step * 0.02, false, 0, 0.02, false, 0);
+  }
+  assert.ok(
+    eyebrows.position.y > 0.004 && lowerLip.position.y < -0.103,
+    `Celebrate emote should lift eyebrows and open mouth (browY=${eyebrows.position.y.toFixed(4)}, lipY=${lowerLip.position.y.toFixed(4)})`
+  );
+
+  // reducedMotion resets active animations & facial expressions immediately
+  mito.animate(4.8, true, 0, 0.016, false, 0);
   assert.equal(mito.hipsGroup.rotation.x, 0);
   assert.equal(mito.torsoGroup.rotation.z, 0);
+  assert.equal(mito.neckGroup.rotation.y, 0);
+  assert.equal(eyeGaze.position.x, 0);
+  assert.equal(eyebrows.position.y, 0);
 
   mito.dispose();
 });

@@ -23,6 +23,7 @@ export interface BuiltMitoRig {
   readonly bodyRoot: THREE.Group;
   readonly hipsGroup: THREE.Group;
   readonly torsoGroup: THREE.Group;
+  readonly neckGroup: THREE.Group;
   readonly headGroup: THREE.Group;
   readonly leftArm: THREE.Group;
   readonly rightArm: THREE.Group;
@@ -2403,19 +2404,27 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   torsoGroup.rotation.order = 'YXZ';
   hipsGroup.add(torsoGroup);
 
+  // Articulated Neck Group (base of neck at torso y = 0.465, YXZ order for natural cervical bend & twist)
+  const neckGroup = new THREE.Group();
+  neckGroup.name = 'MitoNeckGroup';
+  neckGroup.position.set(0, 0.465, -0.004);
+  neckGroup.rotation.order = 'YXZ';
+  torsoGroup.add(neckGroup);
+
   // Sturdy beveled neck deeply anchored into both torso and head base
   const neck = new THREE.Mesh(buildFacetedNeckGeometry(), skinMat);
   neck.name = 'MitoNeck';
-  neck.position.set(0, 0.465, -0.004);
+  neck.position.set(0, 0, 0);
   neck.castShadow = true;
   neck.receiveShadow = true;
-  torsoGroup.add(neck);
+  neckGroup.add(neck);
 
-  // Articulated Head Group (torso y = 0.71 -> world Y = 1.22 center)
+  // Articulated Head Group (child of neckGroup: 0.465 + 0.245 = 0.71 -> world Y = 1.22 center)
   const headGroup = new THREE.Group();
   headGroup.name = 'MitoHead';
-  headGroup.position.set(0, HEAD_BASE_Y, 0);
-  torsoGroup.add(headGroup);
+  headGroup.position.set(0, HEAD_BASE_Y - 0.465, 0.004);
+  headGroup.rotation.order = 'YXZ';
+  neckGroup.add(headGroup);
 
   // 1) Planar chamfered faceted head + chunky beveled outer ears (1 draw call)
   const headMesh = new THREE.Mesh(buildFacetedHeadGeometry(), skinMat);
@@ -2512,18 +2521,23 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     catchlightMat
   );
   catchlightMesh.name = 'MitoEyeCatchlights';
-  headGroup.add(scleraMesh, irisMesh, pupilMesh, catchlightMesh);
+  const eyeGazeGroup = new THREE.Group();
+  eyeGazeGroup.name = 'MitoEyeGaze';
+  eyeGazeGroup.add(irisMesh, pupilMesh, catchlightMesh);
+  headGroup.add(scleraMesh, eyeGazeGroup);
 
   // 5) Crisp understated faceted mouth planes cleanly embedded into lower face (zero z-fighting)
+  const UPPER_LIP_BASE_Y = -0.088;
+  const LOWER_LIP_BASE_Y = -0.099;
   const upperLipGeo = createBeveledBoxGeometry(0.066, 0.012, 0.018, 0.003);
   const upperLipMesh = new THREE.Mesh(upperLipGeo, lipUpperMat);
   upperLipMesh.name = 'MitoUpperLip';
-  upperLipMesh.position.set(0, -0.088, 0.175);
+  upperLipMesh.position.set(0, UPPER_LIP_BASE_Y, 0.175);
 
   const lowerLipGeo = createBeveledBoxGeometry(0.052, 0.012, 0.016, 0.003);
   const lowerLipMesh = new THREE.Mesh(lowerLipGeo, lipLowerMat);
   lowerLipMesh.name = 'MitoLowerLip';
-  lowerLipMesh.position.set(0, -0.099, 0.174);
+  lowerLipMesh.position.set(0, LOWER_LIP_BASE_Y, 0.174);
 
   headGroup.add(upperLipMesh, lowerLipMesh);
 
@@ -2725,6 +2739,17 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   let wasSprintingHard = false;
   let idleStillTimer = 0;
 
+  // Smoothed neck & facial expression channels (zero GC per frame)
+  let smoothTurnLook = 0;
+  let smoothGazeX = 0;
+  let smoothGazeY = 0;
+  let smoothBrowY = 0;
+  let smoothBrowRotX = 0;
+  let smoothBrowRotZ = 0;
+  let smoothMouthOpen = 0;
+  let smoothMouthWidth = 1;
+  let smoothSquint = 0;
+
   // Reusable color helpers (zero GC inside appearance updates)
   const _rosyNoseTint = new THREE.Color('#d9664c');
   const _lipTint = new THREE.Color('#a85d54');
@@ -2867,7 +2892,15 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     torsoGroup.position.set(0, TORSO_BASE_Y, 0);
     torsoGroup.rotation.set(0, 0, 0);
     torsoGroup.scale.set(1, 1, 1);
+    neckGroup.rotation.set(0, 0, 0);
     headGroup.rotation.set(0, 0, 0);
+    eyeGazeGroup.position.set(0, 0, 0);
+    eyebrowSlot.position.set(0, 0, 0);
+    eyebrowSlot.rotation.set(0, 0, 0);
+    upperLipMesh.position.set(0, UPPER_LIP_BASE_Y, 0.175);
+    upperLipMesh.scale.set(1, 1, 1);
+    lowerLipMesh.position.set(0, LOWER_LIP_BASE_Y, 0.174);
+    lowerLipMesh.scale.set(1, 1, 1);
     leftArmRig.arm.position.set(-SHOULDER_X, SHOULDER_Y, 0);
     rightArmRig.arm.position.set(SHOULDER_X, SHOULDER_Y, 0);
     // Outward relaxed shoulder hang clear of belt & jacket flaps
@@ -2893,6 +2926,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     bodyRoot,
     hipsGroup,
     torsoGroup,
+    neckGroup,
     headGroup,
     leftArm: leftArmRig.arm,
     rightArm: rightArmRig.arm,
@@ -2951,6 +2985,15 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         interactTimer = 0;
         sprintStopTimer = 0;
         idleStillTimer = 0;
+        smoothTurnLook = 0;
+        smoothGazeX = 0;
+        smoothGazeY = 0;
+        smoothBrowY = 0;
+        smoothBrowRotX = 0;
+        smoothBrowRotZ = 0;
+        smoothMouthOpen = 0;
+        smoothMouthWidth = 1;
+        smoothSquint = 0;
         resetPose();
         return;
       }
@@ -3317,16 +3360,125 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         }
       }
 
-      headGroup.rotation.x =
+      // --- Two-Segment Articulated Neck + Head (vestibulo-ocular stabilization, turn anticipation & follow-through) ---
+      const turnLookTarget = Math.max(-0.32, Math.min(0.32, turnRate * 0.11));
+      const neckDamp = 1 - Math.exp(-10 * stepDt);
+      smoothTurnLook += (turnLookTarget - smoothTurnLook) * neckDamp;
+
+      const combinedSpineYaw = hipsGroup.rotation.y + torsoGroup.rotation.y;
+      const combinedSpineRoll = hipsGroup.rotation.z + torsoGroup.rotation.z;
+      const combinedSpinePitch = hipsGroup.rotation.x + torsoGroup.rotation.x;
+      const strideHeadBob =
+        Math.cos(stridePhase * 2 - 0.9) * (0.032 + blendSprint * 0.025) * strideIntensity;
+
+      const targetHeadPitch =
         headPitchOverride !== null
           ? headPitchOverride
-          : idleHeadPitch - torsoGroup.rotation.x * 0.45;
-      headGroup.rotation.y =
-        idleHeadYaw + sinP * 0.045 * blendMove - torsoGroup.rotation.y * 0.25;
-      headGroup.rotation.z = idleHeadTilt - torsoGroup.rotation.z * 0.5;
+          : idleHeadPitch - combinedSpinePitch * 0.58 + strideHeadBob;
+      const targetHeadYaw =
+        idleHeadYaw - combinedSpineYaw * 0.82 * strideIntensity + smoothTurnLook;
+      const targetHeadRoll =
+        idleHeadTilt - combinedSpineRoll * 0.72 + smoothTurnLook * 0.18;
 
-      // Crisp faceted upper-eyelid blink sweep
-      const blinkFactor = evaluateSereneBlink(elapsedSeconds);
+      // Split total cervical rotation cleanly: 40% lower neck (neckGroup) + 60% upper head (headGroup)
+      neckGroup.rotation.x = targetHeadPitch * 0.4;
+      neckGroup.rotation.y = targetHeadYaw * 0.42;
+      neckGroup.rotation.z = targetHeadRoll * 0.4;
+
+      headGroup.rotation.x = targetHeadPitch * 0.6;
+      headGroup.rotation.y = targetHeadYaw * 0.58;
+      headGroup.rotation.z = targetHeadRoll * 0.6;
+
+      // --- Expressive Facial Kinematics (eye gaze, eyebrows, squint + blink, mouth; +0 DC) ---
+      const emoteProgress =
+        emoteTimer > 0 && activeEmote
+          ? 1 - emoteTimer / Math.max(0.01, emoteDuration)
+          : 0;
+      const emoteEnv =
+        emoteTimer > 0 && activeEmote ? Math.sin(emoteProgress * Math.PI) : 0;
+      const jumpEnv = jumpTimer > 0 ? Math.sin((1 - jumpTimer / 0.62) * Math.PI) : 0;
+
+      // 1) Eye gaze: leads turns, subtle idle micro-saccades, focuses during actions
+      const idleMicroGazeX =
+        (Math.sin(elapsedSeconds * 0.9) * 0.0022 +
+          Math.sin(elapsedSeconds * 2.1) * 0.0012) *
+        idleWeight;
+      const lookAroundGazeX = Math.max(-0.007, Math.min(0.007, lookAroundYaw * 0.032));
+      let targetGazeX = Math.max(
+        -0.0085,
+        Math.min(0.0085, smoothTurnLook * 0.024 + idleMicroGazeX + lookAroundGazeX)
+      );
+      let targetGazeY = Math.sin(elapsedSeconds * 0.68) * 0.0014 * idleWeight;
+
+      // 2) Eyebrows, squint & mouth targets driven by active action/locomotion
+      let targetBrowY = Math.abs(lookAroundYaw) * 0.018;
+      let targetBrowRotX = 0;
+      let targetBrowRotZ = 0;
+      let targetSquint = 0;
+      let targetMouthOpen = breathWave * 0.0008 * idleWeight;
+      let targetMouthWidth = 1.0;
+
+      if (blendSprint > 0.15) {
+        targetBrowY -= 0.005 * blendSprint;
+        targetBrowRotX += 0.12 * blendSprint;
+        targetSquint = Math.max(targetSquint, 0.14 * blendSprint);
+        targetMouthOpen += 0.0045 * blendSprint;
+        targetMouthWidth = 1.0 + 0.04 * blendSprint;
+      }
+      if (jumpEnv > 0.02) {
+        targetBrowY += 0.006 * jumpEnv;
+        targetGazeY += 0.003 * jumpEnv;
+        targetMouthOpen += 0.005 * jumpEnv;
+      }
+      if (activeEmote === 'wave' && emoteEnv > 0.01) {
+        targetBrowY += 0.01 * emoteEnv;
+        targetBrowRotZ += 0.04 * emoteEnv;
+        targetSquint = Math.max(targetSquint, 0.16 * emoteEnv);
+        targetMouthOpen += 0.004 * emoteEnv;
+        targetMouthWidth = 1.0 + 0.14 * emoteEnv;
+        targetGazeX *= 1 - 0.6 * emoteEnv;
+        targetGazeY += 0.002 * emoteEnv;
+      } else if (activeEmote === 'celebrate' && emoteEnv > 0.01) {
+        targetBrowY += 0.013 * emoteEnv;
+        targetSquint = Math.max(targetSquint, 0.18 * emoteEnv);
+        targetMouthOpen += 0.011 * emoteEnv;
+        targetMouthWidth = 1.0 + 0.18 * emoteEnv;
+        targetGazeY += 0.004 * emoteEnv;
+      } else if (activeEmote === 'inspect' && emoteEnv > 0.01) {
+        targetBrowY -= 0.003 * emoteEnv;
+        targetBrowRotX += 0.1 * emoteEnv;
+        targetBrowRotZ -= 0.05 * emoteEnv;
+        targetSquint = Math.max(targetSquint, 0.12 * emoteEnv);
+        targetMouthWidth = 1.0 - 0.08 * emoteEnv;
+        targetGazeY -= 0.0045 * emoteEnv;
+      }
+
+      const faceDamp = 1 - Math.exp(-14 * stepDt);
+      smoothGazeX += (targetGazeX - smoothGazeX) * faceDamp;
+      smoothGazeY += (targetGazeY - smoothGazeY) * faceDamp;
+      smoothBrowY += (targetBrowY - smoothBrowY) * faceDamp;
+      smoothBrowRotX += (targetBrowRotX - smoothBrowRotX) * faceDamp;
+      smoothBrowRotZ += (targetBrowRotZ - smoothBrowRotZ) * faceDamp;
+      smoothSquint += (targetSquint - smoothSquint) * faceDamp;
+      smoothMouthOpen += (targetMouthOpen - smoothMouthOpen) * faceDamp;
+      smoothMouthWidth += (targetMouthWidth - smoothMouthWidth) * faceDamp;
+
+      eyeGazeGroup.position.set(
+        Math.max(-0.0085, Math.min(0.0085, smoothGazeX)),
+        Math.max(-0.0055, Math.min(0.0055, smoothGazeY)),
+        0
+      );
+      eyebrowSlot.position.y = smoothBrowY;
+      eyebrowSlot.rotation.x = smoothBrowRotX;
+      eyebrowSlot.rotation.z = smoothBrowRotZ;
+
+      upperLipMesh.position.y = UPPER_LIP_BASE_Y + smoothMouthOpen * 0.25;
+      upperLipMesh.scale.set(smoothMouthWidth, 1, 1);
+      lowerLipMesh.position.y = LOWER_LIP_BASE_Y - smoothMouthOpen;
+      lowerLipMesh.scale.set(smoothMouthWidth, 1, 1);
+
+      // Crisp faceted upper-eyelid blink sweep combined with expressive squint
+      const blinkFactor = Math.max(evaluateSereneBlink(elapsedSeconds), smoothSquint);
       const lidRotX = THREE.MathUtils.lerp(
         EYELID_OPEN_ROT_X,
         EYELID_CLOSED_ROT_X,
