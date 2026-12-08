@@ -562,6 +562,11 @@ export const ptBrCatalog = {
     benchmarkDoneStats:
       '{{fps}} FPS méd · mediana {{median}} ms · p95 {{p95}} ms ({{samples}} amostras)',
     cameraHint: 'Arraste para orbitar · Roda para aproximar · Esc para voltar ao menu',
+    solarCycleLabel: 'Iluminação solar',
+    solarAuto: 'Auto',
+    solarNoon: 'Meio-dia',
+    solarGoldenSunset: 'Pôr do sol dourado',
+    solarSliderAria: 'Fase solar entre meio-dia ensolarado e pôr do sol dourado',
   },
   adminReal: {
     breadcrumb: 'Painel administrativo real · RBAC e auditoria',

@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LOCALE_CATALOGS } from '../content/locales';
+import {
+  ALDEA_KIOSK_LAYOUT,
+  computeAldeaBrisaGroundHeight,
+  getAldeaIslandRimRadius,
+  getAldeaPerimeterWallInnerRadius,
+  getAldeaPerimeterWallRadius,
+  getRioBrisaCenterZ,
+  getRioBrisaProfile,
+  RIO_BRISA_PIER,
+  RIO_BRISA_WATER_Y,
+  sampleAldeaBrisaBedHeight,
+} from './aldeaTerrainMath';
 import { SUPPORTED_LOCALES, translateKey } from './i18n';
 import {
   CHARACTER_COLLIDER_RADIUS,
@@ -70,10 +82,14 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
     `Mito must stay outside desk bounds (got z=${state.z.toFixed(2)})`
   );
 
-  // Plaza Aldea Brisa: trying to walk through the central Root Network beacon
+  // Plaza Aldea Brisa: trying to walk through the central Root Network crystal pedestal inside the walkable kiosk
   const beaconHit = resolveZoneCollision('aldea_brisa_plaza', 0, 0.4);
   assert.equal(beaconHit.collidedObstacle, true);
-  assert.ok(Math.hypot(beaconHit.x, beaconHit.z - 0.4) >= 1.85);
+  assert.ok(
+    Math.hypot(beaconHit.x, beaconHit.z) >=
+      ALDEA_KIOSK_LAYOUT.crystalPedestalRadius + CHARACTER_COLLIDER_RADIUS - 0.02,
+    `Central crystal pedestal must push Mito outside pedestal clearance (got r=${Math.hypot(beaconHit.x, beaconHit.z).toFixed(2)})`
+  );
 
   // Plaza Aldea Brisa: trying to walk off the south island rim clamps cleanly inside expanded radius
   const rimClamp = resolveZoneCollision('aldea_brisa_plaza', 0, 26);
@@ -378,9 +394,9 @@ test('E18 Aldea Brisa walkthrough validates Eólicas overlook, park benches/sign
 
   // 2. Plaza benches, lamp posts, and structures block penetration cleanly
   const plazaSolidProbes: readonly [string, number, number][] = [
-    ['west plaza bench', -1.75, 3.45],
-    ['east plaza bench', 1.75, 3.45],
-    ['west lamp post', -3.35, 0.4],
+    ['west plaza bench', -2.65, 4.45],
+    ['east plaza bench', 2.65, 4.45],
+    ['west colonial lamp post', -4.45, 0.35],
     ['Capilla', 4.6, -10.4],
     ['Casa de Mito', -12.2, -2.0],
   ];
@@ -399,4 +415,201 @@ test('E18 Aldea Brisa walkthrough validates Eólicas overlook, park benches/sign
   const trailheadSpawn = resolveZoneCollision('sendero_cristales', 0.0, 11.4);
   assert.equal(trailheadSpawn.collidedObstacle, false);
   assert.equal(trailheadSpawn.clampedToBounds, false);
+});
+
+test('Río Brisa sinuous channel blocks water continuously while keeping arched bridge and Remanso wooden pier walkable', () => {
+  // 1. Sinuous curve & Remanso widening must sculpt a deep basin below water level
+  const remansoProfile = getRioBrisaProfile(5.5);
+  const bridgeProfile = getRioBrisaProfile(-2.0);
+  assert.ok(
+    remansoProfile.waterHalfWidth > bridgeProfile.waterHalfWidth + 1.0,
+    `Remanso lagoon must widen significantly vs bridge channel (${remansoProfile.waterHalfWidth.toFixed(2)} vs ${bridgeProfile.waterHalfWidth.toFixed(2)})`
+  );
+  assert.ok(
+    sampleAldeaBrisaBedHeight(5.5, remansoProfile.centerZ) < RIO_BRISA_WATER_Y - 0.55,
+    'Remanso lagoon bed must be deeply carved beneath water surface'
+  );
+  assert.ok(
+    computeAldeaBrisaGroundHeight(RIO_BRISA_PIER.centerX, 13.8) >
+      RIO_BRISA_WATER_Y + 0.18,
+    'Walkable wooden pier deck must sit cleanly above Remanso water level'
+  );
+  assert.ok(
+    sampleAldeaBrisaBedHeight(RIO_BRISA_PIER.centerX, 13.8) < RIO_BRISA_WATER_Y - 0.25,
+    'Lagoon bed beneath wooden pier must stay submerged so pilings anchor in water'
+  );
+
+  // 2. Continuous water collision along the entire sinuous channel (outside bridge & pier)
+  for (let x = -15.5; x <= 19.0; x += 0.85) {
+    if (x >= -4.2 && x <= 0.2) continue; // Arched bridge span
+    const cz = getRioBrisaCenterZ(x);
+    const probeZ = x >= 4.0 && x <= 6.8 ? cz + 0.85 : cz; // South of pier tip in pier column
+    const hit = resolveZoneCollision('aldea_brisa_plaza', x, probeZ);
+    assert.equal(
+      hit.collidedObstacle,
+      true,
+      `Río Brisa water at (${x.toFixed(2)}, ${probeZ.toFixed(2)}) must block Mito without gaps`
+    );
+  }
+
+  // 3. Mito can walk smoothly from the north shore onto the wooden pier over the Remanso and stops before falling off the tip
+  let pierState: CharacterMotionState = {
+    x: RIO_BRISA_PIER.centerX,
+    z: 11.4,
+    yaw: 0,
+    speed: 0,
+    isMoving: false,
+    isSprinting: false,
+  };
+  for (let i = 0; i < 45; i += 1) {
+    const res = stepCharacterMovement('aldea_brisa_plaza', pierState, {
+      moveX: 0,
+      moveZ: 1,
+      cameraYaw: 0,
+      sprint: false,
+      dt: 0.035,
+    });
+    pierState = res.state;
+  }
+  assert.ok(
+    pierState.z >= 13.6 && pierState.z <= RIO_BRISA_PIER.maxZ + 0.05,
+    `Mito must walk out onto the wooden pier and stop cleanly at its tip (got z=${pierState.z.toFixed(2)})`
+  );
+});
+
+test('E29 walkable Plaza Kiosk dual stairs, central crystal ring, bridge corner piers, and island stone perimeter wall collision', () => {
+  // 1. Mito walks smoothly from South plaza up the South grand staircase into the kiosk interior
+  const basePlazaY = sampleAldeaBrisaBedHeight(0, 4.0);
+  const midStairY = computeAldeaBrisaGroundHeight(0, 2.75);
+  const deckY = computeAldeaBrisaGroundHeight(1.35, 0);
+  assert.ok(
+    midStairY > basePlazaY + 0.08 && midStairY < deckY - 0.05,
+    `South kiosk staircase must rise smoothly between plaza (${basePlazaY.toFixed(2)}) and kiosk deck (${deckY.toFixed(2)}), got ${midStairY.toFixed(2)}`
+  );
+  assert.ok(
+    Math.abs(deckY - (basePlazaY + ALDEA_KIOSK_LAYOUT.deckHeightOffset)) < 0.03,
+    `Kiosk deck height must elevate cleanly by ${ALDEA_KIOSK_LAYOUT.deckHeightOffset} m`
+  );
+
+  let state: CharacterMotionState = {
+    x: 0,
+    z: 4.2,
+    yaw: Math.PI,
+    speed: 0,
+    isMoving: false,
+    isSprinting: false,
+  };
+  for (let i = 0; i < 34; i += 1) {
+    const res = stepCharacterMovement('aldea_brisa_plaza', state, {
+      moveX: 0,
+      moveZ: -1,
+      cameraYaw: 0,
+      sprint: false,
+      dt: 0.035,
+    });
+    state = res.state;
+  }
+  // Stops cleanly at the South face of the central crystal pedestal inside the kiosk (z ≈ 1.00)
+  assert.ok(
+    state.z < 1.35 && state.z >= 0.95,
+    `Mito must enter the kiosk via South stairs and reach the central crystal ring (got z=${state.z.toFixed(2)})`
+  );
+
+  // 2. Generous interior ring around the central crystal is collision-free on East, West, North, and South
+  for (const [rx, rz] of [
+    [1.35, 0],
+    [-1.35, 0],
+    [0, 1.35],
+    [0, -1.35],
+    [1.05, 0.95],
+    [-1.05, -0.95],
+  ] as const) {
+    const probe = resolveZoneCollision('aldea_brisa_plaza', rx, rz);
+    assert.equal(
+      probe.collidedObstacle,
+      false,
+      `Kiosk interior ring at (${rx}, ${rz}) must remain freely walkable around the crystal`
+    );
+  }
+
+  // 3. Mito can exit straight out the North grand staircase back to the north plaza
+  let exitState: CharacterMotionState = {
+    x: 0,
+    z: -1.35,
+    yaw: Math.PI,
+    speed: 0,
+    isMoving: false,
+    isSprinting: false,
+  };
+  for (let i = 0; i < 32; i += 1) {
+    const res = stepCharacterMovement('aldea_brisa_plaza', exitState, {
+      moveX: 0,
+      moveZ: -1,
+      cameraYaw: 0,
+      sprint: false,
+      dt: 0.035,
+    });
+    exitState = res.state;
+  }
+  assert.ok(
+    exitState.z < -3.6,
+    `Mito must walk straight out of the kiosk via the North staircase (got z=${exitState.z.toFixed(2)})`
+  );
+
+  // 4. Closed diagonal balustrades block sideways clipping out of the kiosk
+  const eastRailHit = resolveZoneCollision('aldea_brisa_plaza', 2.25, 0.15);
+  assert.equal(
+    eastRailHit.collidedObstacle,
+    true,
+    'East diagonal kiosk balustrade must block sideways clipping'
+  );
+  const westRailHit = resolveZoneCollision('aldea_brisa_plaza', -2.25, -0.15);
+  assert.equal(
+    westRailHit.collidedObstacle,
+    true,
+    'West diagonal kiosk balustrade must block sideways clipping'
+  );
+
+  // 5. All 4 dressed-stone bridge corner piers act as solid colliders while bridge center stays clear
+  for (const [px, pz] of [
+    [-3.72, 13.18],
+    [-0.28, 13.18],
+    [-3.72, 17.62],
+    [-0.28, 17.62],
+  ] as const) {
+    const pierHit = resolveZoneCollision('aldea_brisa_plaza', px, pz);
+    assert.equal(
+      pierHit.collidedObstacle,
+      true,
+      `Bridge corner stone pier at (${px}, ${pz}) must block Mito cleanly`
+    );
+  }
+  const bridgeCenterClear = resolveZoneCollision('aldea_brisa_plaza', -2.0, 15.4);
+  assert.equal(bridgeCenterClear.collidedObstacle, false);
+  assert.equal(bridgeCenterClear.clampedToBounds, false);
+
+  // 6. 360-degree island perimeter wall math & collision match the inner masonry stone face cleanly
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2 - Math.PI;
+    const rimR = getAldeaIslandRimRadius(angle);
+    const wallR = getAldeaPerimeterWallRadius(angle);
+    const innerR = getAldeaPerimeterWallInnerRadius(angle);
+    assert.ok(
+      wallR < rimR - 0.85,
+      `Stone perimeter wall (r=${wallR.toFixed(2)}) must sit solidly inside cliff rim (r=${rimR.toFixed(2)}) at angle ${angle.toFixed(2)}`
+    );
+    const probeDist = 28.0;
+    const clamped = resolveZoneCollision(
+      'aldea_brisa_plaza',
+      Math.cos(angle) * probeDist,
+      Math.sin(angle) * probeDist
+    );
+    assert.equal(clamped.clampedToBounds, true);
+    const clampedR = Math.hypot(clamped.x, clamped.z);
+    const maxExpectedR = innerR - CHARACTER_COLLIDER_RADIUS + 0.08;
+    assert.ok(
+      clampedR <= maxExpectedR,
+      `Mito at angle ${angle.toFixed(2)} must clamp cleanly inside stone wall inner face (${clampedR.toFixed(2)} <= ${maxExpectedR.toFixed(2)})`
+    );
+  }
 });

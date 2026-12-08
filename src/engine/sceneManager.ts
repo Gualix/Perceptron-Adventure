@@ -6,6 +6,10 @@ import {
 } from '../content/avatarCatalog';
 import { getNpcsForZone } from '../content/narrativeCatalog';
 import {
+  classifyAldeaFootstepSurface,
+  type AldeaFootstepSurface,
+} from '../core/aldeaTerrainMath';
+import {
   computeFrameTimeStats,
   QUALITY_PRESETS,
   type FrameTimeStats,
@@ -14,6 +18,15 @@ import {
 } from '../core/engineBenchmark';
 import type { NpcIndicatorState } from '../core/narrativeEngine';
 import type { DioramaPalette } from '../core/settings';
+import {
+  createInitialSolarCycleState,
+  evaluateSolarLighting,
+  setSolarCycleManualPhase,
+  setSolarCycleMode,
+  stepSolarCycleState,
+  type SolarCycleMode,
+  type SolarCycleState,
+} from '../core/solarCycle';
 import {
   findNearestActiveTrigger,
   getZoneNavigationLayout,
@@ -40,6 +53,7 @@ import {
   DIORAMA_PALETTE_THEMES,
   mergeStaticGeometries,
 } from './dioramaProps';
+import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
 import { createProceduralNpcRig, type ProceduralNpcRig } from './npcRigBuilder';
 import {
@@ -66,6 +80,8 @@ export interface SceneManagerTelemetry extends SceneTelemetrySnapshot {
   readonly playerMoving: boolean;
   readonly activeTrigger: ZoneTrigger | null;
   readonly lastInteractionId: string | null;
+  readonly solarCycleMode: SolarCycleMode;
+  readonly solarPhase: number;
 }
 
 export interface WorldSceneManagerOptions {
@@ -89,6 +105,8 @@ export interface WorldSceneManagerController {
   loadZone(zoneId: WorldZoneId, spawnPointId?: string): Promise<void>;
   setQuality(quality: RenderQualityPreset): void;
   setPalette(palette: DioramaPalette): void;
+  setSolarCycleMode(mode: SolarCycleMode): void;
+  setSolarPhase(phase: number): void;
   setReducedMotion(reducedMotion: boolean): void;
   setCameraMode(mode: CameraControlMode): void;
   setAppearance(appearance: AvatarAppearance): void;
@@ -150,6 +168,33 @@ const _targetCamPos = new THREE.Vector3();
 const _targetLookAt = new THREE.Vector3();
 const _camLookScratch = { x: 0, y: 0, z: 0 };
 const _camDesiredScratch = { x: 0, y: 0, z: 0 };
+const _solarDir = new THREE.Vector3();
+const _solarSunCol = new THREE.Color();
+const _solarHemiSky = new THREE.Color();
+const _solarHemiGround = new THREE.Color();
+const _solarRimCol = new THREE.Color();
+const _solarSkyTop = new THREE.Color();
+const _solarSkyMid = new THREE.Color();
+const _solarSkyBottom = new THREE.Color();
+const _solarFogCol = new THREE.Color();
+const _solarGlowCol = new THREE.Color();
+const _goldenSunTarget = new THREE.Color('#ffaf60');
+const _frostSunsetSun = new THREE.Color('#f4c8a6');
+const _noonSunTint = new THREE.Color('#fff9ec');
+const _goldenSkyTop = new THREE.Color('#354a73');
+const _goldenSkyMid = new THREE.Color('#b6786a');
+const _goldenSkyBottom = new THREE.Color('#f0a86b');
+const _frostSunsetTop = new THREE.Color('#3e5578');
+const _frostSunsetMid = new THREE.Color('#97859a');
+const _frostSunsetBottom = new THREE.Color('#dfbaa3');
+const _goldenFog = new THREE.Color('#d29976');
+const _frostSunsetFog = new THREE.Color('#c2a9a8');
+const _goldenHemiSky = new THREE.Color('#e8b287');
+const _goldenHemiGround = new THREE.Color('#4d3834');
+const _goldenRimCol = new THREE.Color('#869ec9');
+const _noonSkyTopBoost = new THREE.Color('#4f82b8');
+const _noonSkyMidBoost = new THREE.Color('#9bc2e0');
+const _noonSkyBotBoost = new THREE.Color('#dfeaf5');
 
 function getJsHeapUsedMb(): number | null {
   const perf = performance as Performance & {
@@ -454,6 +499,136 @@ export function createWorldSceneManager(
   mitoRig.root.add(contactShadow);
   scene.add(mitoRig.root);
 
+  // Persistent pooled Low Poly footstep dust & grass-blade particle system (+2 DC, 0 zone leak)
+  const footstepParticles = createFootstepParticleSystem(activeTheme, currentQuality);
+  scene.add(footstepParticles.group);
+  let pendingJumpLandingTimer = -1;
+
+  // Dynamic solar cycle state (smooth sunny noon <-> golden sunset with manual panel override)
+  let solarCycleState: SolarCycleState = createInitialSolarCycleState('auto', 0.14);
+
+  const resolveFootstepSurface = (
+    zoneId: WorldZoneId,
+    x: number,
+    z: number
+  ): AldeaFootstepSurface | null => {
+    if (zoneId === 'aldea_brisa_plaza') {
+      return classifyAldeaFootstepSurface(x, z);
+    }
+    if (zoneId === 'sendero_cristales') {
+      return 'path';
+    }
+    return null;
+  };
+
+  const applyDynamicSolarLighting = () => {
+    const isOutdoor = activeZoneId !== 'aldea_brisa_casa';
+    if (!isOutdoor) {
+      sunLight.position.set(14, 24, 14);
+      sunLight.color.set(activeTheme.sunColor);
+      sunLight.intensity = activeTheme.sunIntensity;
+      hemiLight.color.set(activeTheme.hemiSky);
+      hemiLight.groundColor.set(activeTheme.hemiGround);
+      hemiLight.intensity = activeTheme.hemiIntensity;
+      rimLight.position.set(-18, 12, -16);
+      rimLight.color.set(activeTheme.rimColor);
+      rimLight.intensity = 0.26;
+      if (scene.fog instanceof THREE.FogExp2) {
+        scene.fog.color.set(activeTheme.fogColor);
+      }
+      skyDome.updatePalette(activeTheme);
+      return;
+    }
+
+    const sample = evaluateSolarLighting(solarCycleState.phase);
+    const isFrost = currentPalette === 'frost';
+    const isDusk = currentPalette === 'dusk';
+
+    // Blend smoothly between crisp sunny noon and raking golden sunset while honoring active palette
+    const warmMix = isDusk
+      ? Math.min(1, 0.35 + sample.sunWarmth * 0.65)
+      : sample.sunWarmth;
+    const noonLift = (1 - sample.goldenFactor) * (isDusk ? 0.22 : isFrost ? 0.16 : 0.32);
+
+    _solarSunCol.set(activeTheme.sunColor);
+    if (noonLift > 0.001) {
+      _solarSunCol.lerp(_noonSunTint, noonLift);
+    }
+    _solarSunCol.lerp(
+      isFrost ? _frostSunsetSun : _goldenSunTarget,
+      warmMix * (isFrost ? 0.62 : 0.86)
+    );
+
+    _solarHemiSky
+      .set(activeTheme.hemiSky)
+      .lerp(_goldenHemiSky, warmMix * (isFrost ? 0.32 : 0.56));
+    _solarHemiGround
+      .set(activeTheme.hemiGround)
+      .lerp(_goldenHemiGround, warmMix * (isFrost ? 0.25 : 0.5));
+    _solarRimCol.set(activeTheme.rimColor).lerp(_goldenRimCol, warmMix * 0.6);
+
+    _solarSkyTop.set(activeTheme.skyTop);
+    _solarSkyMid.set(activeTheme.skyMid);
+    _solarSkyBottom.set(activeTheme.skyBottom);
+    if (noonLift > 0.001 && !isFrost) {
+      _solarSkyTop.lerp(_noonSkyTopBoost, noonLift * 0.7);
+      _solarSkyMid.lerp(_noonSkyMidBoost, noonLift * 0.7);
+      _solarSkyBottom.lerp(_noonSkyBotBoost, noonLift * 0.7);
+    }
+    const skyMix = sample.skyWarmth * (isFrost ? 0.58 : isDusk ? 0.62 : 0.88);
+    _solarSkyTop.lerp(isFrost ? _frostSunsetTop : _goldenSkyTop, skyMix);
+    _solarSkyMid.lerp(isFrost ? _frostSunsetMid : _goldenSkyMid, skyMix);
+    _solarSkyBottom.lerp(isFrost ? _frostSunsetBottom : _goldenSkyBottom, skyMix);
+
+    _solarFogCol
+      .set(activeTheme.fogColor)
+      .lerp(isFrost ? _frostSunsetFog : _goldenFog, skyMix * 0.85);
+    _solarGlowCol.copy(_solarSunCol).lerp(_goldenSunTarget, 0.35);
+
+    _solarDir.set(sample.sunDirection[0], sample.sunDirection[1], sample.sunDirection[2]);
+
+    sunLight.position.set(
+      sample.sunPosition[0],
+      sample.sunPosition[1],
+      sample.sunPosition[2]
+    );
+    sunLight.color.copy(_solarSunCol);
+    sunLight.intensity = activeTheme.sunIntensity * sample.sunIntensityFactor;
+
+    hemiLight.color.copy(_solarHemiSky);
+    hemiLight.groundColor.copy(_solarHemiGround);
+    hemiLight.intensity = activeTheme.hemiIntensity * sample.hemiIntensityFactor;
+
+    rimLight.position.set(
+      sample.rimPosition[0],
+      sample.rimPosition[1],
+      sample.rimPosition[2]
+    );
+    rimLight.color.copy(_solarRimCol);
+    rimLight.intensity = sample.rimIntensity;
+
+    if (scene.fog instanceof THREE.FogExp2) {
+      scene.fog.color.copy(_solarFogCol);
+    }
+
+    skyDome.updateSolarAtmosphere(
+      _solarSkyTop,
+      _solarSkyMid,
+      _solarSkyBottom,
+      _solarDir,
+      _solarGlowCol,
+      sample.goldenFactor
+    );
+
+    activeZone?.updateSolarLighting?.(
+      _solarDir,
+      _solarSunCol,
+      _solarSkyBottom,
+      _solarFogCol,
+      sample.goldenFactor
+    );
+  };
+
   // Benchmark & frame pacing telemetry state
   let benchmarkState: 'idle' | 'running' | 'completed' = 'idle';
   let benchmarkReturnCameraMode: CameraControlMode = cameraMode;
@@ -629,6 +804,8 @@ export function createWorldSceneManager(
       playerMoving: playerState.isMoving,
       activeTrigger,
       lastInteractionId,
+      solarCycleMode: solarCycleState.mode,
+      solarPhase: Number(solarCycleState.phase.toFixed(3)),
       quality: currentQuality,
       rendererLabel,
       isSoftwareWebGL,
@@ -727,6 +904,9 @@ export function createWorldSceneManager(
       activeTrigger = findNearestActiveTrigger(zoneId, playerState.x, playerState.z);
 
       scene.add(nextZone.root);
+      footstepParticles.reset();
+      pendingJumpLandingTimer = -1;
+      applyDynamicSolarLighting();
       transitionCount += 1;
       lastZoneLoadMs = Number((performance.now() - started).toFixed(2));
       transitionState = 'active';
@@ -794,23 +974,16 @@ export function createWorldSceneManager(
       sunLight.shadow.map?.dispose();
       sunLight.shadow.map = null;
     }
+    footstepParticles.applyQuality(nextQuality);
     activeZone?.applyQuality(nextQuality);
   };
 
   const applyPaletteTheme = (nextPalette: DioramaPalette) => {
     currentPalette = nextPalette;
     activeTheme = DIORAMA_PALETTE_THEMES[nextPalette];
-    if (scene.fog instanceof THREE.FogExp2) {
-      scene.fog.color.set(activeTheme.fogColor);
-    }
-    skyDome.updatePalette(activeTheme);
-    sunLight.color.set(activeTheme.sunColor);
-    sunLight.intensity = activeTheme.sunIntensity;
-    hemiLight.color.set(activeTheme.hemiSky);
-    hemiLight.groundColor.set(activeTheme.hemiGround);
-    hemiLight.intensity = activeTheme.hemiIntensity;
-    rimLight.color.set(activeTheme.rimColor);
+    footstepParticles.applyPalette(activeTheme);
     activeZone?.applyPalette(activeTheme);
+    applyDynamicSolarLighting();
   };
 
   const runLeakStressTest = async (): Promise<LeakStressTestReport> => {
@@ -907,6 +1080,9 @@ export function createWorldSceneManager(
       cameraMode === 'follow'
     ) {
       mitoRig.triggerJump();
+      if (!currentReducedMotion && activeZoneId !== 'aldea_brisa_casa') {
+        pendingJumpLandingTimer = 0.42;
+      }
     } else if (code === 'Digit1' && !event.repeat && cameraMode === 'follow') {
       mitoRig.triggerEmote('wave');
     } else if (code === 'Digit2' && !event.repeat && cameraMode === 'follow') {
@@ -1051,6 +1227,46 @@ export function createWorldSceneManager(
     } else {
       mitoRig.animate(elapsedSeconds, currentReducedMotion, 0, dt, false, 0);
     }
+
+    // Dynamic solar arc update (smooth noon <-> golden sunset in exterior zones)
+    if (activeZoneId !== 'aldea_brisa_casa') {
+      const prevSolarPhase = solarCycleState.phase;
+      solarCycleState = stepSolarCycleState(solarCycleState, dt, currentReducedMotion);
+      if (Math.abs(solarCycleState.phase - prevSolarPhase) > 1e-6) {
+        applyDynamicSolarLighting();
+      }
+    }
+
+    // Surface-aware Low Poly footstep dust & grass blade particles
+    const footstepSurface = resolveFootstepSurface(
+      activeZoneId,
+      playerState.x,
+      playerState.z
+    );
+    if (pendingJumpLandingTimer > 0) {
+      pendingJumpLandingTimer -= dt;
+      if (pendingJumpLandingTimer <= 0 && footstepSurface) {
+        footstepParticles.emitLandingBurst(
+          playerState.x,
+          playerGroundY,
+          playerState.z,
+          footstepSurface
+        );
+      }
+    }
+    footstepParticles.update({
+      dt,
+      x: playerState.x,
+      y: playerGroundY,
+      z: playerState.z,
+      yaw: playerState.yaw,
+      speed: transitionState === 'active' && !inputPaused ? playerState.speed : 0,
+      isSprinting: playerState.isSprinting,
+      surface: footstepSurface,
+      enabled:
+        activeZone !== null && transitionState === 'active' && footstepSurface !== null,
+      reducedMotion: currentReducedMotion,
+    });
 
     // E17 Animate active zone procedural NPCs (idle breathing, subtle turn toward Mito, quest indicators)
     for (let i = 0; i < activeNpcRigs.length; i += 1) {
@@ -1230,6 +1446,16 @@ export function createWorldSceneManager(
       applyPaletteTheme(palette);
       options.onTelemetry(buildTelemetry());
     },
+    setSolarCycleMode(mode) {
+      solarCycleState = setSolarCycleMode(solarCycleState, mode);
+      applyDynamicSolarLighting();
+      options.onTelemetry(buildTelemetry());
+    },
+    setSolarPhase(phase) {
+      solarCycleState = setSolarCycleManualPhase(solarCycleState, phase);
+      applyDynamicSolarLighting();
+      options.onTelemetry(buildTelemetry());
+    },
     setReducedMotion(reducedMotion) {
       currentReducedMotion = reducedMotion;
     },
@@ -1314,6 +1540,8 @@ export function createWorldSceneManager(
       canvas.removeEventListener('wheel', handleCanvasWheel);
       controls.removeEventListener('start', handleControlsStart);
       unloadActiveZone();
+      scene.remove(footstepParticles.group);
+      footstepParticles.dispose();
       scene.remove(mitoRig.root);
       mitoRig.dispose();
       scene.remove(skyDome.mesh);

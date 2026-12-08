@@ -6,9 +6,36 @@ import {
   ALDEA_BRISA_NARRATIVE_CATALOG,
   getNpcsForZone,
 } from '../content/narrativeCatalog';
+import {
+  ALDEA_PATH_CURVES,
+  classifyAldeaFootstepSurface,
+  computeAldeaMeadowMicroRelief,
+  computeAldeaMeadowReliefMask,
+  isOnAldeaPath,
+  isValidAldeaGrassPatchSpot,
+  sampleAldeaBrisaBedHeight,
+} from '../core/aldeaTerrainMath';
+import {
+  createInitialSolarCycleState,
+  evaluateSolarLighting,
+  setSolarCycleManualPhase,
+  setSolarCycleMode,
+  stepSolarCycleState,
+} from '../core/solarCycle';
 import { ALPHA_ZONE_IDS, type WorldZoneId } from '../core/worldManifest';
+import { buildAnimatedLowPolyCowHerd } from './aldeaCowHerd';
+import { buildAldeaTreeVariety } from './aldeaTreeVariety';
 import { ProceduralAssetManager } from './assetManager';
 import { buildHighAltitudeClouds, DIORAMA_PALETTE_THEMES } from './dioramaProps';
+import {
+  createFacetedGrassPatchArchetype,
+  generateAldeaFacetedGrassPatches,
+} from './facetedGrassPatchGenerator';
+import {
+  createFlagstoneSegmentArchetype,
+  generateProceduralFlagstonePaths,
+} from './flagstonePathGenerator';
+import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
 import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
@@ -421,8 +448,8 @@ test('E18 Aldea Brisa zones include batched park/workshop/signpost props and ins
   assert.ok(plazaProps, 'Plaza must mount AldeaBrisaE18VillageProps');
   const parkPavers = plaza.root.getObjectByName('E18ParkSteppingPavers');
   assert.ok(
-    parkPavers instanceof THREE.InstancedMesh && parkPavers.count === 18,
-    'Plaza must include 18 instanced park stepping pavers'
+    parkPavers instanceof THREE.InstancedMesh && parkPavers.count >= 18,
+    'Plaza must include at least 18 instanced park/trail stepping pavers'
   );
   for (const npcDef of getNpcsForZone('aldea_brisa_plaza')) {
     const rig = createProceduralNpcRig(npcDef);
@@ -806,3 +833,1437 @@ test('NPC procedural rigs share articulated hips/torso/neck/head hierarchy and l
   assertStrictMatteTree(elaraRig.root, 'npc_elara_reference');
   disposeObject3DTree(elaraRig.root);
 });
+
+test('Aldea Brisa organic paths, stepping flagstones, translucent Río Brisa shader, shoreline boulders, and reeds build and animate cleanly', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:aldea-river-paths';
+  const zone = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+
+  const pathsMesh = zone.root.getObjectByName('AldeaBrisaOrganicPaths') as
+    THREE.Mesh | undefined;
+  assert.ok(pathsMesh?.isMesh, 'Contoured organic dirt paths mesh must exist');
+
+  const paversGroup = zone.root.getObjectByName('AldeaBrisaFlagstonePathSegments');
+  assert.ok(paversGroup, 'Modular AldeaBrisaFlagstonePathSegments group must exist');
+  const paversMesh = zone.root.getObjectByName('E18ParkSteppingPavers') as
+    THREE.InstancedMesh | undefined;
+  assert.ok(
+    paversMesh instanceof THREE.InstancedMesh && paversMesh.count >= 16,
+    `Expected primary flagstone variant E18ParkSteppingPavers with >= 16 segments (got ${paversMesh?.count ?? 0})`
+  );
+  let totalFlagstoneSegments = 0;
+  paversGroup.traverse((obj) => {
+    if (obj instanceof THREE.InstancedMesh) {
+      totalFlagstoneSegments += obj.count;
+    }
+  });
+  assert.ok(
+    totalFlagstoneSegments >= 50,
+    `Expected >= 50 total instanced artisanal flagstone segments across Plaza & trails (got ${totalFlagstoneSegments})`
+  );
+
+  const bouldersMesh = zone.root.getObjectByName('AldeaBrisaShoreBoulders') as
+    THREE.InstancedMesh | undefined;
+  assert.ok(
+    bouldersMesh instanceof THREE.InstancedMesh && bouldersMesh.count >= 25,
+    `Expected >= 25 instanced shoreline/submerged boulders (got ${bouldersMesh?.count ?? 0})`
+  );
+
+  const reedsMesh = zone.root.getObjectByName('AldeaBrisaRiverReeds') as
+    THREE.InstancedMesh | undefined;
+  assert.ok(
+    reedsMesh instanceof THREE.InstancedMesh && reedsMesh.count >= 25,
+    `Expected >= 25 instanced riverside reed clusters (got ${reedsMesh?.count ?? 0})`
+  );
+
+  const waterMesh = zone.root.getObjectByName('RioBrisaWaterRibbon') as
+    THREE.Mesh | undefined;
+  assert.ok(waterMesh?.isMesh, 'RioBrisaWaterRibbon mesh must exist');
+  assert.ok(
+    waterMesh.material instanceof THREE.ShaderMaterial,
+    'Río Brisa must use custom translucent GLSL ShaderMaterial'
+  );
+  const waterMat = waterMesh.material as THREE.ShaderMaterial;
+  assert.equal(waterMat.transparent, true, 'Water material must be translucent');
+  const depthAttr = waterMesh.geometry.getAttribute('aWaterDepth');
+  assert.ok(
+    depthAttr && depthAttr.count > 200,
+    'Water geometry must store local water depth'
+  );
+  let maxDepth = 0;
+  for (let i = 0; i < depthAttr.count; i += 1) {
+    maxDepth = Math.max(maxDepth, depthAttr.getX(i));
+  }
+  assert.ok(
+    maxDepth > 0.65,
+    `Remanso lagoon water depth attribute must reflect carved basin (got maxDepth=${maxDepth.toFixed(3)})`
+  );
+
+  // Water time uniform advances when animated and pauses when reducedMotion=true
+  assert.equal(waterMat.uniforms.uTime.value, 0);
+  zone.update(0.016, 2.5, false);
+  assert.equal(waterMat.uniforms.uTime.value, 2.5);
+  zone.update(0.016, 5.0, true);
+  assert.equal(waterMat.uniforms.uTime.value, 2.5);
+
+  // Palette switching updates shallow/deep water uniforms cleanly
+  const adventureShallowHex = (
+    waterMat.uniforms.uShallowColor.value as THREE.Color
+  ).getHex();
+  zone.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+  const duskShallowHex = (waterMat.uniforms.uShallowColor.value as THREE.Color).getHex();
+  assert.notEqual(
+    duskShallowHex,
+    adventureShallowHex,
+    'Water shader palette must update when switching DioramaPaletteTheme'
+  );
+
+  zone.dispose();
+  disposeObject3DTree(zone.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('Procedural flagstone path segment generator & faceted Low Poly grass meet geometry, slope, palette, and matte invariants', () => {
+  // 1. Standalone archetype checks for both village_artisanal and reusable mountain_trail presets
+  for (const preset of ['village_artisanal', 'mountain_trail'] as const) {
+    for (let v = 0; v < 3; v += 1) {
+      const arch = createFlagstoneSegmentArchetype(v, preset);
+      assert.ok(
+        arch.stoneCount >= 7,
+        `${preset} variant ${v} must bundle >= 7 beveled slabs & pebbles (got ${arch.stoneCount})`
+      );
+      assert.ok(
+        arch.geometry.getAttribute('position') && arch.geometry.getAttribute('color'),
+        `${preset} variant ${v} must expose position and per-stone vertex color attributes`
+      );
+      arch.geometry.dispose();
+    }
+  }
+
+  // 2. Curve instantiation on an inclined mountain trail (reusability for Sendero de los Cristales)
+  const slopedHandle = generateProceduralFlagstonePaths({
+    curves: [
+      {
+        id: 'sendero_probe',
+        halfWidth: 1.1,
+        controlPoints: [
+          [0, 6],
+          [0, 10],
+          [2, 14],
+          [5, 18],
+        ],
+        steppingStones: true,
+        stoneSpacing: 1.45,
+      },
+    ],
+    heightAt: (x, z) => 0.34 + (z - 6) * 0.22 + x * 0.08,
+    shouldSkip: (_x, z) => z > 11.2 && z < 12.6,
+    stylePreset: 'mountain_trail',
+    seed: 9091,
+    quality: 'high',
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    plazaExcludeRadius: 0,
+  });
+  assert.ok(
+    slopedHandle.variantMeshes.length >= 2 && slopedHandle.variantMeshes.length <= 3,
+    'Generator must batch variants into at most 3 InstancedMeshes'
+  );
+  assert.ok(
+    slopedHandle.totalSegmentsPlaced >= 6,
+    `Sloped curve should place >= 6 segments (got ${slopedHandle.totalSegmentsPlaced})`
+  );
+  assertStrictMatteTree(slopedHandle.group, 'flagstone_mountain_trail');
+
+  // Verify slope alignment tilts the segment's local up vector away from vertical (0, 1, 0)
+  const firstMesh = slopedHandle.variantMeshes[0];
+  const mat4 = new THREE.Matrix4();
+  firstMesh.getMatrixAt(0, mat4);
+  const segUp = new THREE.Vector3(0, 1, 0).applyMatrix4(
+    new THREE.Matrix4().extractRotation(mat4)
+  );
+  assert.ok(
+    segUp.y < 0.995 && segUp.y > 0.8,
+    `Flagstone segment must tilt smoothly with terrain slope (got up.y=${segUp.y.toFixed(4)})`
+  );
+
+  // Quality scaling trims active instances cleanly
+  const highCount = slopedHandle.variantMeshes.reduce((s, m) => s + m.count, 0);
+  slopedHandle.applyQuality('low');
+  const lowCount = slopedHandle.variantMeshes.reduce((s, m) => s + m.count, 0);
+  assert.ok(
+    lowCount <= highCount && lowCount >= 1,
+    'Low quality must reduce or preserve valid counts'
+  );
+
+  // Verify exclusion gap was respected (no segment placed in z in [11.25, 12.55])
+  const posVec = new THREE.Vector3();
+  for (const mesh of slopedHandle.variantMeshes) {
+    for (let i = 0; i < mesh.count; i += 1) {
+      mesh.getMatrixAt(i, mat4);
+      posVec.setFromMatrixPosition(mat4);
+      assert.ok(
+        !(posVec.z > 11.25 && posVec.z < 12.55),
+        `Excluded gap must not contain flagstone segments (found z=${posVec.z.toFixed(2)})`
+      );
+    }
+  }
+  disposeObject3DTree(slopedHandle.group);
+
+  // 3. Faceted Low Poly grass + micro-relief invariants in Aldea Brisa
+  // Protected footprints (houses, plaza, organic paths) stay strictly flat (relief === 0)
+  assert.equal(computeAldeaMeadowReliefMask(0, 0), 0, 'Central Plaza must stay flat');
+  assert.equal(
+    computeAldeaMeadowReliefMask(-12.2, -2.0),
+    0,
+    'Casa de Mito footprint must stay flat'
+  );
+  assert.equal(
+    computeAldeaMeadowReliefMask(-1.0, 6.9),
+    0,
+    'Organic bridge path must stay flat'
+  );
+  assert.equal(
+    computeAldeaMeadowMicroRelief(2.8, 9.6),
+    0,
+    'SE Cottage must have 0 micro-relief'
+  );
+
+  // Open meadow areas across the island exhibit gentle non-zero Low Poly micro-relief
+  let openSamplesWithRelief = 0;
+  let maxAbsRelief = 0;
+  for (let mx = -18; mx <= 18; mx += 2) {
+    for (let mz = -18; mz <= 18; mz += 2) {
+      if (Math.hypot(mx, mz) > 21.5) continue;
+      const mask = computeAldeaMeadowReliefMask(mx, mz);
+      const relief = Math.abs(computeAldeaMeadowMicroRelief(mx, mz));
+      maxAbsRelief = Math.max(maxAbsRelief, relief);
+      if (mask > 0.5 && relief > 0.012) {
+        openSamplesWithRelief += 1;
+      }
+    }
+  }
+  assert.ok(
+    openSamplesWithRelief >= 45,
+    `Open meadow grid must exhibit broad Low Poly micro-relief (got ${openSamplesWithRelief} cells)`
+  );
+  assert.ok(
+    maxAbsRelief > 0.04 && maxAbsRelief < 0.16,
+    `Micro-relief amplitude must stay subtle yet perceptible (got max=${maxAbsRelief.toFixed(4)}m)`
+  );
+
+  // Inspect actual AldeaBrisaTriangulatedGround mesh for non-indexed per-face flat colors + palette updates
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:faceted-grass';
+  const plaza = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+  const groundMesh = plaza.root.getObjectByName('AldeaBrisaTriangulatedGround') as
+    THREE.Mesh | undefined;
+  assert.ok(groundMesh?.isMesh, 'AldeaBrisaTriangulatedGround must exist');
+  assert.equal(
+    groundMesh.geometry.index,
+    null,
+    'Faceted Low Poly grass must be non-indexed so every triangle holds a crisp flat face color'
+  );
+  const colAttr = groundMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+  assert.ok(
+    colAttr && colAttr.count >= 6000,
+    'Terrain must contain triangulated per-face colors'
+  );
+
+  // Verify uniform flat color across the 3 vertices of each sampled triangle, AND tonal diversity across triangles
+  const uniqueGreens = new Set<string>();
+  const sampleTriCount = Math.min(300, Math.floor(colAttr.count / 3));
+  for (let t = 0; t < sampleTriCount; t += 1) {
+    const v0 = t * 3;
+    const v1 = v0 + 1;
+    const v2 = v0 + 2;
+    assert.equal(
+      colAttr.getX(v0),
+      colAttr.getX(v1),
+      'Triangle vertices must share flat R color'
+    );
+    assert.equal(
+      colAttr.getY(v0),
+      colAttr.getY(v2),
+      'Triangle vertices must share flat G color'
+    );
+    uniqueGreens.add(
+      `${Math.round(colAttr.getX(v0) * 100)}_${Math.round(colAttr.getY(v0) * 100)}`
+    );
+  }
+  assert.ok(
+    uniqueGreens.size >= 15,
+    `Faceted grass must exhibit rich per-triangle tonal diversity (got ${uniqueGreens.size} tones)`
+  );
+
+  // Palette switching updates terrain triangle colors dynamically (adventure -> frost)
+  const advG = colAttr.getY(300);
+  const advB = colAttr.getZ(300);
+  plaza.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+  const frostG = colAttr.getY(300);
+  const frostB = colAttr.getZ(300);
+  assert.ok(
+    Math.abs(frostG - advG) > 0.01 || Math.abs(frostB - advB) > 0.01,
+    'Switching palette to frost must recolor faceted meadow triangles'
+  );
+
+  // Confirm ALDEA_PATH_CURVES remain intact & strictly matte
+  assert.ok(
+    ALDEA_PATH_CURVES.length >= 10,
+    'Aldea Brisa must keep all organic path curves'
+  );
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_faceted_grass_and_flagstones');
+
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mitered rim rocks, and lower valley cloud-sea horizon blending uphold matte PBR and < 150 DC', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'e30-watertight-rim-waterfall-cloudsea';
+  const plaza = buildZone('aldea_brisa_plaza', assetManager, scopeId);
+
+  // 1. Watertight 76-segment cliff stitched 1:1 to grass skirt
+  const cliffMesh = plaza.root.getObjectByName('AldeaBrisaWatertightCliff') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(cliffMesh?.isMesh, 'Aldea Brisa must mount AldeaBrisaWatertightCliff');
+  assert.equal(cliffMesh.userData.stitchedSegments, 76);
+  assert.equal(cliffMesh.userData.watertightRim, true);
+  const cliffPos = cliffMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const cliffCol = cliffMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+  assert.ok(cliffPos && cliffPos.count > 1500, 'Stitched cliff must carry multi-strata geometry');
+  assert.ok(
+    cliffCol && cliffCol.count === cliffPos.count,
+    'Stitched cliff must supply per-triangle vertex colors'
+  );
+
+  // 2. Soft translucent waterfall foam veil (no floating opaque icosahedron rocks) & deep waterfall plunge
+  const mistObj = plaza.root.getObjectByName('RioBrisaWaterfallMist') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(mistObj?.isMesh, 'Aldea Brisa must mount RioBrisaWaterfallMist');
+  assert.equal(
+    mistObj instanceof THREE.InstancedMesh,
+    false,
+    'Waterfall mist must use soft translucent spray veil rather than rigid opaque InstancedMesh rocks'
+  );
+  assert.ok(
+    mistObj.material instanceof THREE.ShaderMaterial && mistObj.material.transparent,
+    'Waterfall mist must use a transparent ShaderMaterial foam veil'
+  );
+
+  const riverMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(riverMesh?.isMesh);
+  riverMesh.geometry.computeBoundingBox();
+  assert.ok(
+    (riverMesh.geometry.boundingBox?.min.y ?? 0) <= -9.5,
+    'SW waterfall curtain must plunge deeply into the lower valley cloud sea'
+  );
+
+  // 3. Lower valley cloud sea + atmospheric mist veil + extended distant mountain bases
+  const mistSea = plaza.root.getObjectByName('ScenicValleyMistSea') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(
+    mistSea?.isMesh && mistSea.material instanceof THREE.ShaderMaterial,
+    'Horizon must mount ScenicValleyMistSea translucent atmospheric cloud-sea veil'
+  );
+  const lowerClouds = plaza.root.getObjectByName('ScenicLowerCloudSea') as
+    | THREE.InstancedMesh
+    | undefined;
+  assert.ok(
+    lowerClouds instanceof THREE.InstancedMesh && lowerClouds.count >= 40,
+    'Horizon must mount >= 40 lower Low Poly cloud-sea banks'
+  );
+  const foothills = plaza.root.getObjectByName('ScenicArenalFoothills') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(foothills?.isMesh);
+  foothills.geometry.computeBoundingBox();
+  assert.ok(
+    (foothills.geometry.boundingBox?.min.y ?? 0) <= -14.0,
+    'Foothills must extend deeply into the lower valley cloud sea so no flat cutoff is visible'
+  );
+
+  // Exercise solar sunset update & animation step on cloud sea + waterfall mist
+  plaza.update(0.032, 2.4, false);
+  plaza.updateSolarLighting?.(
+    new THREE.Vector3(-0.78, 0.22, 0.58).normalize(),
+    new THREE.Color(0xffb45a),
+    new THREE.Color(0xf4b986),
+    new THREE.Color(0xd29976),
+    0.92
+  );
+  assert.ok(
+    Math.abs(((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor.value as number) - 0.92) < 1e-6,
+    'Valley cloud-sea veil must react cleanly to golden sunset solar lighting'
+  );
+
+  // 4. Outer-rim basalt rocks & SW waterfall gorge framing recorded in perimeterWallSummary
+  const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
+  const wallSummary = villageGroup?.userData.perimeterWallSummary as
+    | { wallSegmentCount: number; pillarCount: number; openingCount: number; rimRockCount: number }
+    | undefined;
+  assert.ok(
+    (wallSummary?.rimRockCount ?? 0) >= 30,
+    `Outer rim + waterfall gorge must include >= 30 sculpted basalt rocks (got ${wallSummary?.rimRockCount ?? 0})`
+  );
+
+  // 5. Strict matte PBR & draw-call budget (< 150 DC)
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_e30_sealed_rim_cloud_sea');
+
+  let totalDrawCalls = 2; // persistent footstep particle pools
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+    });
+  }
+  assert.ok(
+    totalDrawCalls < 150,
+    `Aldea Brisa with sealed cliff, cloud sea & mist veil must stay < 150 DC (got ${totalDrawCalls} DC)`
+  );
+
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+
+test('3D faceted grass patches and scenic Arenal horizon hills enforce per-triangle color diversity, exclusion safety, slope alignment, and palette reactivity', () => {
+  // 1. Validate all 3 sculpted 3D grass patch archetypes
+  for (let v = 0; v < 3; v += 1) {
+    const arch = createFacetedGrassPatchArchetype(v, DIORAMA_PALETTE_THEMES.adventure);
+    assert.equal(
+      arch.geometry.index,
+      null,
+      `Grass patch archetype ${v} must be non-indexed for crisp per-triangle flat colors`
+    );
+    const pos = arch.geometry.getAttribute('position') as THREE.BufferAttribute;
+    const col = arch.geometry.getAttribute('color') as THREE.BufferAttribute;
+    assert.ok(
+      pos && col && arch.triCount >= 24,
+      `Archetype ${v} must expose >=24 triangles`
+    );
+
+    // Verify grounded skirt sinks below y = 0 and crown rises gently above y = 0
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i += 1) {
+      minY = Math.min(minY, pos.getY(i));
+      maxY = Math.max(maxY, pos.getY(i));
+    }
+    assert.ok(
+      minY <= -0.1,
+      `Archetype ${v} must have a grounded skirt (minY=${minY.toFixed(3)})`
+    );
+    assert.ok(
+      maxY >= 0.08 && maxY <= 0.2,
+      `Archetype ${v} height must remain subtle & walkable (maxY=${maxY.toFixed(3)})`
+    );
+
+    // Verify each triangle shares one flat color across its 3 vertices & multiple tones exist
+    const tones = new Set<string>();
+    for (let t = 0; t < arch.triCount; t += 1) {
+      const i0 = t * 3;
+      assert.equal(col.getX(i0), col.getX(i0 + 1));
+      assert.equal(col.getY(i0), col.getY(i0 + 2));
+      tones.add(`${Math.round(col.getX(i0) * 100)}_${Math.round(col.getY(i0) * 100)}`);
+    }
+    assert.ok(
+      tones.size >= 8,
+      `Archetype ${v} must exhibit medium-contrast per-triangle diversity (got ${tones.size})`
+    );
+
+    // Palette reactivity on archetype vertex colors
+    const advG = col.getY(0);
+    arch.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+    const frostG = col.getY(0);
+    const frostB = col.getZ(0);
+    arch.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+    const duskB = col.getZ(0);
+    assert.ok(
+      Math.abs(frostG - advG) > 0.01 || Math.abs(duskB - frostB) > 0.01,
+      `Archetype ${v} must recolor triangles dynamically across palettes`
+    );
+    arch.geometry.dispose();
+  }
+
+  // 2. Placement safety validator rejects plaza, buildings, paths, crop plot, bridge, pier, and river
+  assert.equal(isValidAldeaGrassPatchSpot(0, 0, 1.2), false, 'Must reject Central Plaza');
+  assert.equal(
+    isValidAldeaGrassPatchSpot(-12.2, -2.0, 1.0),
+    false,
+    'Must reject Casa de Mito'
+  );
+  assert.equal(
+    isValidAldeaGrassPatchSpot(-1.0, 6.9, 1.0),
+    false,
+    'Must reject bridge dirt path'
+  );
+  assert.equal(
+    isValidAldeaGrassPatchSpot(5.4, 13.0, 1.0),
+    false,
+    'Must reject wooden pier'
+  );
+  assert.equal(
+    isValidAldeaGrassPatchSpot(11.2, 7.8, 1.0),
+    false,
+    'Must reject crop plot'
+  );
+  assert.equal(
+    isValidAldeaGrassPatchSpot(5.0, 15.2, 1.0),
+    false,
+    'Must reject Río Brisa'
+  );
+
+  // 3. Standalone generator checks: 3 InstancedMeshes, exclusion compliance, quality scaling
+  const generated = generateAldeaFacetedGrassPatches({
+    heightAt: (x, z) =>
+      sampleAldeaBrisaBedHeight(x, z) + computeAldeaMeadowMicroRelief(x, z),
+    seed: 77321,
+    quality: 'high',
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+  });
+  assert.equal(
+    generated.variantMeshes.length,
+    3,
+    '3D grass patches must batch into exactly 3 InstancedMeshes'
+  );
+  assert.ok(
+    generated.totalPatchesPlaced >= 45,
+    `Expected >= 45 sculpted 3D grass patches across Aldea Brisa (got ${generated.totalPatchesPlaced})`
+  );
+  for (const p of generated.placements) {
+    assert.equal(
+      isValidAldeaGrassPatchSpot(p.x, p.z, p.effectiveRadius),
+      true,
+      `Placed grass patch at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) must satisfy exclusion mask`
+    );
+    assert.equal(
+      isOnAldeaPath(p.x, p.z, 0.35),
+      false,
+      `Placed grass patch at (${p.x.toFixed(2)}, ${p.z.toFixed(2)}) must never overlap paths`
+    );
+  }
+  const highCount = generated.variantMeshes.reduce((s, m) => s + m.count, 0);
+  generated.applyQuality('low');
+  const lowCount = generated.variantMeshes.reduce((s, m) => s + m.count, 0);
+  assert.ok(
+    lowCount < highCount && lowCount >= 12,
+    'Low quality must thin patches evenly'
+  );
+  assertStrictMatteTree(generated.group, 'faceted_grass_patches');
+  disposeObject3DTree(generated.group);
+
+  // 4. Mounted Aldea Brisa zone check: grass patches + faceted horizon hills/mountains/volcano
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:meadow-and-horizon-facets';
+  const plaza = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+
+  const patchGroup = plaza.root.getObjectByName('AldeaBrisaFacetedGrassPatches');
+  assert.ok(patchGroup, 'Aldea Brisa must mount AldeaBrisaFacetedGrassPatches');
+
+  for (const horizonName of [
+    'ScenicArenalFoothills',
+    'ScenicArenalMountains',
+    'ScenicArenalVolcano',
+  ] as const) {
+    const mesh = plaza.root.getObjectByName(horizonName) as THREE.Mesh | undefined;
+    assert.ok(mesh?.isMesh, `Horizon must expose faceted mesh ${horizonName}`);
+    assert.equal(
+      mesh.geometry.index,
+      null,
+      `${horizonName} must be non-indexed for crisp per-triangle flat colors`
+    );
+    const col = mesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+    assert.ok(
+      col && col.count >= 300,
+      `${horizonName} must have subdivided per-triangle colors`
+    );
+
+    const paletteSet = new Set<string>();
+    const tris = Math.min(200, Math.floor(col.count / 3));
+    for (let t = 0; t < tris; t += 1) {
+      const i0 = t * 3;
+      assert.equal(col.getX(i0), col.getX(i0 + 1));
+      assert.equal(col.getZ(i0), col.getZ(i0 + 2));
+      paletteSet.add(
+        `${Math.round(col.getX(i0) * 100)}_${Math.round(col.getY(i0) * 100)}_${Math.round(col.getZ(i0) * 100)}`
+      );
+    }
+    assert.ok(
+      paletteSet.size >= 12,
+      `${horizonName} must not be flat monochrome (got ${paletteSet.size} facet tones)`
+    );
+  }
+
+  // Palette switching recolors horizon foothills & 3D patches dynamically
+  const foothillsMesh = plaza.root.getObjectByName('ScenicArenalFoothills') as THREE.Mesh;
+  const fhCol = foothillsMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+  const fhAdvR = fhCol.getX(30);
+  const fhAdvB = fhCol.getZ(30);
+  plaza.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+  const fhDuskR = fhCol.getX(30);
+  const fhDuskB = fhCol.getZ(30);
+  assert.ok(
+    Math.abs(fhDuskR - fhAdvR) > 0.01 || Math.abs(fhDuskB - fhAdvB) > 0.01,
+    'Switching palette to dusk must recolor faceted horizon foothills'
+  );
+  plaza.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_meadow_and_horizon_frost');
+
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E26 footstep particle system & dynamic noon-to-golden-sunset solar cycle preserve <150 DC and surface fidelity', () => {
+  // 1. Pure Aldea Brisa ground surface classifier
+  assert.equal(
+    classifyAldeaFootstepSurface(0, 0),
+    'plaza',
+    'Plaza center must classify as plaza'
+  );
+  assert.equal(
+    classifyAldeaFootstepSurface(-2.0, 14.2),
+    'wood',
+    'Río Brisa timber bridge must classify as wood'
+  );
+  assert.equal(
+    classifyAldeaFootstepSurface(-7.2, -5.8),
+    'grass',
+    'Open NW meadow lawn must classify as grass'
+  );
+  const firstPathMid = ALDEA_PATH_CURVES[0].controlPoints[2];
+  assert.equal(
+    classifyAldeaFootstepSurface(firstPathMid[0], firstPathMid[1]),
+    'path',
+    'Organic flagstone path centerline must classify as path'
+  );
+
+  // 2. Pure solar cycle state machine & noon <-> golden sunset lighting curve
+  const initSolar = createInitialSolarCycleState('auto', 0.14);
+  assert.equal(initSolar.mode, 'auto');
+  assert.ok(Math.abs(initSolar.phase - 0.14) < 1e-6);
+
+  const pausedReduced = stepSolarCycleState(initSolar, 0.1, true);
+  assert.equal(
+    pausedReduced.phase,
+    initSolar.phase,
+    'reducedMotion must pause automatic solar progression'
+  );
+
+  let stepped = initSolar;
+  for (let i = 0; i < 40; i += 1) {
+    stepped = stepSolarCycleState(stepped, 0.1, false);
+  }
+  assert.ok(
+    stepped.phase > initSolar.phase + 0.05,
+    `Auto solar cycle must advance smoothly (from ${initSolar.phase} to ${stepped.phase})`
+  );
+
+  const manualSunset = setSolarCycleManualPhase(stepped, 1.0);
+  assert.equal(manualSunset.mode, 'manual');
+  assert.equal(manualSunset.phase, 1.0);
+  assert.equal(
+    stepSolarCycleState(manualSunset, 0.2, false).phase,
+    1.0,
+    'Manual mode must hold selected phase'
+  );
+
+  const resumedAuto = setSolarCycleMode(manualSunset, 'auto');
+  assert.equal(resumedAuto.mode, 'auto');
+  assert.equal(
+    resumedAuto.phase,
+    1.0,
+    'Switching back to auto must preserve current phase without snapping'
+  );
+
+  const noon = evaluateSolarLighting(0);
+  const sunset = evaluateSolarLighting(1);
+  assert.ok(
+    noon.sunElevationDeg >= 60 && sunset.sunElevationDeg <= 20,
+    `Sun elevation must sweep from noon (${noon.sunElevationDeg}°) to raking sunset (${sunset.sunElevationDeg}°)`
+  );
+  assert.ok(
+    sunset.sunWarmth > 0.9 && noon.sunWarmth < 0.05,
+    'Golden sunset warmth must exceed sunny noon'
+  );
+  assert.ok(
+    sunset.rimIntensity > noon.rimIntensity + 0.15,
+    'Golden sunset must boost counter-rim light to sculpt Low Poly silhouettes'
+  );
+  const noonLen = Math.hypot(...noon.sunDirection);
+  const sunsetLen = Math.hypot(...sunset.sunDirection);
+  assert.ok(Math.abs(noonLen - 1) < 1e-5 && Math.abs(sunsetLen - 1) < 1e-5);
+
+  // 3. Footstep particle pool: strict matte PBR, 2 InstancedMeshes, walk vs sprint & grass vs path
+  const particles = createFootstepParticleSystem(
+    DIORAMA_PALETTE_THEMES.adventure,
+    'high'
+  );
+  assertStrictMatteTree(particles.group, 'footstep_particles_adventure');
+
+  let particleMeshes = 0;
+  particles.group.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      particleMeshes += 1;
+    }
+  });
+  assert.equal(
+    particleMeshes,
+    2,
+    'Footstep particles must use exactly 2 pooled InstancedMeshes'
+  );
+
+  // Subtle emission while walking on grass
+  let px = -7.2;
+  for (let i = 0; i < 40; i += 1) {
+    px += 0.08;
+    particles.update({
+      dt: 0.03,
+      x: px,
+      y: 0.2,
+      z: -5.8,
+      yaw: 0,
+      speed: 2.6,
+      isSprinting: false,
+      surface: 'grass',
+      enabled: true,
+      reducedMotion: false,
+    });
+  }
+  const walkGrassStats = particles.getStats();
+  assert.ok(
+    walkGrassStats.totalEmittedDust >= 2 && walkGrassStats.totalEmittedBlades >= 2,
+    `Walking on grass must emit subtle dust & blades (got dust=${walkGrassStats.totalEmittedDust}, blades=${walkGrassStats.totalEmittedBlades})`
+  );
+
+  // Expressive emission while sprinting on grass
+  particles.reset();
+  px = -7.2;
+  for (let i = 0; i < 40; i += 1) {
+    px += 0.14;
+    particles.update({
+      dt: 0.03,
+      x: px,
+      y: 0.2,
+      z: -5.8,
+      yaw: 0,
+      speed: 4.9,
+      isSprinting: true,
+      surface: 'grass',
+      enabled: true,
+      reducedMotion: false,
+    });
+  }
+  const sprintGrassStats = particles.getStats();
+  assert.ok(
+    sprintGrassStats.totalEmittedBlades > walkGrassStats.totalEmittedBlades &&
+      sprintGrassStats.totalEmittedDust > walkGrassStats.totalEmittedDust,
+    `Sprinting on grass must be more expressive than walking (sprint blades=${sprintGrassStats.totalEmittedBlades} vs walk=${walkGrassStats.totalEmittedBlades})`
+  );
+
+  // Path & plaza: warm dusty puffs, strictly 0 grass blades
+  particles.reset();
+  px = 0;
+  for (let i = 0; i < 40; i += 1) {
+    px += 0.14;
+    particles.update({
+      dt: 0.03,
+      x: px,
+      y: 0.2,
+      z: 0,
+      yaw: 0,
+      speed: 4.9,
+      isSprinting: true,
+      surface: 'path',
+      enabled: true,
+      reducedMotion: false,
+    });
+  }
+  const sprintPathStats = particles.getStats();
+  assert.ok(
+    sprintPathStats.totalEmittedDust >= 4,
+    `Sprinting on flagstone path must emit warm dust puffs (got ${sprintPathStats.totalEmittedDust})`
+  );
+  assert.equal(
+    sprintPathStats.totalEmittedBlades,
+    0,
+    'Sprinting on flagstone paths must NOT emit grass blades'
+  );
+
+  // Landing burst differentiates grass vs path
+  particles.reset();
+  particles.emitLandingBurst(-7.0, 0.2, -5.5, 'grass');
+  const grassLand = particles.getStats();
+  assert.ok(grassLand.activeDust > 0 && grassLand.activeBlades > 0);
+  particles.reset();
+  particles.emitLandingBurst(0, 0.2, 0, 'plaza');
+  const plazaLand = particles.getStats();
+  assert.ok(plazaLand.activeDust > 0 && plazaLand.activeBlades === 0);
+
+  // Reduced motion suppresses emissions
+  particles.reset();
+  particles.update({
+    dt: 0.05,
+    x: -7,
+    y: 0.2,
+    z: -5.5,
+    yaw: 0,
+    speed: 5.0,
+    isSprinting: true,
+    surface: 'grass',
+    enabled: true,
+    reducedMotion: true,
+  });
+  assert.equal(particles.getStats().totalEmittedDust, 0);
+  assert.equal(particles.getStats().totalEmittedBlades, 0);
+
+  particles.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+  particles.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+  particles.applyQuality('low');
+  particles.applyQuality('high');
+  assertStrictMatteTree(particles.group, 'footstep_particles_frost');
+
+  // 4. Aldea Brisa dynamic water solar hook & <150 DC total budget with particles
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:solar-and-particles-budget';
+  const plaza = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+
+  assert.equal(
+    typeof plaza.updateSolarLighting,
+    'function',
+    'Aldea Brisa zone must expose updateSolarLighting hook for Río Brisa water reflections'
+  );
+  const sunsetDir = new THREE.Vector3(...sunset.sunDirection);
+  plaza.updateSolarLighting?.(
+    sunsetDir,
+    new THREE.Color(0xffb86a),
+    new THREE.Color(0xffcfa0),
+    new THREE.Color(0xf6c391),
+    sunset.goldenFactor
+  );
+  const waterMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
+    THREE.Mesh | undefined;
+  assert.ok(waterMesh?.isMesh, 'Aldea Brisa must mount RioBrisaWaterRibbon');
+  const waterMat = waterMesh.material as THREE.ShaderMaterial;
+  const uSunDir = waterMat.uniforms?.uSunDir?.value as THREE.Vector3 | undefined;
+  assert.ok(
+    uSunDir && uSunDir.distanceTo(sunsetDir) < 1e-4,
+    'Water shader uSunDir must track dynamic sun'
+  );
+
+  // Total scene mesh count check (< 150 DC with Plaza + NPCs + Mito + Footstep Particles)
+  let totalMeshes = particleMeshes;
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalMeshes += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalMeshes += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalMeshes += 1;
+    });
+  }
+  assert.ok(
+    totalMeshes < 150,
+    `Aldea Brisa total draw calls with footstep particles must stay < 150 DC (got ${totalMeshes})`
+  );
+
+  particles.dispose();
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E27 detailed Costa Rican village architecture, stained-glass rosette, four-species mountain trees, and animated sculpted cows uphold matte & <150 DC invariants', () => {
+  // 1. Standalone tree variety: 3 instanced species (oaks, cypresses, blossoms) with distinct silhouettes, palette & quality scaling
+  const trees = buildAldeaTreeVariety(() => 0, DIORAMA_PALETTE_THEMES.adventure, 'high');
+  assertStrictMatteTree(trees.group, 'aldea_tree_variety_adventure');
+  assert.ok(
+    trees.oakCanopies.geometry.getAttribute('position').count !==
+      trees.cypressCanopies.geometry.getAttribute('position').count &&
+      trees.cypressCanopies.geometry.getAttribute('position').count !==
+        trees.blossomCanopies.geometry.getAttribute('position').count,
+    'Oak, cypress, and flowering tabebuia species must have distinct Low Poly canopy silhouettes'
+  );
+  const highTreeInstances = trees.getTotalInstanceCount();
+  trees.applyQuality('low');
+  const lowTreeInstances = trees.getTotalInstanceCount();
+  assert.ok(
+    lowTreeInstances < highTreeInstances && lowTreeInstances >= 24,
+    `Low quality must scale tree variety cleanly (${lowTreeInstances} < ${highTreeInstances})`
+  );
+  const cypressMatBefore = new THREE.Color();
+  trees.cypressCanopies.getColorAt(0, cypressMatBefore);
+  trees.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+  const cypressMatFrost = new THREE.Color();
+  trees.cypressCanopies.getColorAt(0, cypressMatFrost);
+  assert.ok(
+    cypressMatFrost.b > cypressMatBefore.b + 0.05,
+    'Frost palette must shift cypress tints cooler'
+  );
+  disposeObject3DTree(trees.group);
+
+  // 2. Standalone sculpted animated cow herd: 5 DC total, grazing/tail motion, and reducedMotion freeze
+  const herd = buildAnimatedLowPolyCowHerd([
+    { x: -11, y: 0, z: 9, rotY: 1.0, variant: 'holstein', pose: 'standing', scale: 1.0 },
+    { x: -9, y: 0, z: 10, rotY: 2.1, variant: 'holstein', pose: 'resting', scale: 0.9 },
+    {
+      x: 15,
+      y: 0,
+      z: 0,
+      rotY: -1.4,
+      variant: 'brown_white',
+      pose: 'standing',
+      scale: 1.0,
+    },
+  ]);
+  assertStrictMatteTree(herd.group, 'aldea_cow_herd');
+  assert.equal(
+    herd.headMeshes.length,
+    2,
+    'Herd must separate Holstein and Brown-White animated heads'
+  );
+  assert.equal(
+    herd.tailMeshes.length,
+    2,
+    'Herd must separate Holstein and Brown-White animated tails'
+  );
+
+  const matA = new THREE.Matrix4();
+  const matB = new THREE.Matrix4();
+  const tailA = new THREE.Matrix4();
+  const tailB = new THREE.Matrix4();
+  herd.update(0.016, 0.4, false);
+  herd.headMeshes[0].getMatrixAt(0, matA);
+  herd.tailMeshes[0].getMatrixAt(0, tailA);
+  herd.update(0.016, 4.1, false);
+  herd.headMeshes[0].getMatrixAt(0, matB);
+  herd.tailMeshes[0].getMatrixAt(0, tailB);
+
+  const headDelta = matA.elements.reduce(
+    (acc, v, i) => acc + Math.abs(v - matB.elements[i]),
+    0
+  );
+  const tailDelta = tailA.elements.reduce(
+    (acc, v, i) => acc + Math.abs(v - tailB.elements[i]),
+    0
+  );
+  assert.ok(
+    headDelta > 0.05,
+    `Cow head must animate grazing/looking over time (delta=${headDelta})`
+  );
+  assert.ok(
+    tailDelta > 0.02,
+    `Cow tail must swish organically over time (delta=${tailDelta})`
+  );
+
+  // reducedMotion settles cleanly and freezes subsequent frames
+  herd.update(0.016, 6.0, true);
+  herd.headMeshes[0].getMatrixAt(0, matA);
+  herd.update(0.016, 12.0, true);
+  herd.headMeshes[0].getMatrixAt(0, matB);
+  const reducedDelta = matA.elements.reduce(
+    (acc, v, i) => acc + Math.abs(v - matB.elements[i]),
+    0
+  );
+  assert.ok(
+    reducedDelta < 1e-6,
+    'reducedMotion must freeze cow head animation in serene neutral pose'
+  );
+  disposeObject3DTree(herd.group);
+
+  // 3. Mounted Aldea Brisa Plaza integration: stained-glass rosette, tree variety, animated herd & <150 DC
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:aldea-e27-village-details';
+  const plaza = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+
+  const rosette = plaza.root.getObjectByName('CapillaStainedGlassRosette') as
+    THREE.Mesh | undefined;
+  assert.ok(
+    rosette?.isMesh,
+    'Aldea Brisa must mount CapillaStainedGlassRosette on the chapel facade'
+  );
+  const rosetteColors = rosette.geometry.getAttribute('color') as THREE.BufferAttribute;
+  assert.ok(
+    rosetteColors && rosetteColors.count >= 60,
+    'Rosette must carry multi-petal vertex colors'
+  );
+  const jewelSet = new Set<string>();
+  for (let i = 0; i < rosetteColors.count; i += 3) {
+    jewelSet.add(
+      `${Math.round(rosetteColors.getX(i) * 10)}_${Math.round(rosetteColors.getY(i) * 10)}_${Math.round(rosetteColors.getZ(i) * 10)}`
+    );
+  }
+  assert.ok(
+    jewelSet.size >= 4,
+    `Chapel stained-glass rosette must show >= 4 distinct jewel tones (got ${jewelSet.size})`
+  );
+
+  for (const expectedName of [
+    'AldeaBrisaTreeVariety',
+    'AldeaOakCanopies',
+    'AldeaCypressCanopies',
+    'AldeaBlossomCanopies',
+    'AldeaBrisaCowBodies',
+    'AldeaBrisaCowHeadsHolstein',
+    'AldeaBrisaCowHeadsBrown',
+  ]) {
+    assert.ok(
+      plaza.root.getObjectByName(expectedName),
+      `Aldea Brisa must mount ${expectedName}`
+    );
+  }
+
+  plaza.update(0.016, 2.5, false);
+  plaza.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+  plaza.applyPalette(DIORAMA_PALETTE_THEMES.frost);
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_e27_frost');
+
+  // Verify strict < 150 DC total with Plaza + Mito + NPCs + Footstep Particles
+  let totalDrawCalls = 2; // +2 DC for persistent footstep particle pools
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+    });
+  }
+  assert.ok(
+    totalDrawCalls < 150,
+    `Upgraded Aldea Brisa must remain strictly < 150 DC (got ${totalDrawCalls} DC)`
+  );
+
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E28 Río Brisa golden sunset glints/refractions and five completely distinct Aldea Brisa houses uphold matte PBR and <150 DC budget', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:aldea-e28-water-and-houses';
+  const plaza = buildAldeaBrisaPlazaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'high',
+    isSoftwareWebGL: true,
+  });
+
+  // 1. Río Brisa water shader golden sunset glint & crisp caustic refraction uniforms
+  const waterMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
+    THREE.Mesh | undefined;
+  assert.ok(waterMesh?.isMesh, 'Aldea Brisa must mount RioBrisaWaterRibbon');
+  const waterMat = waterMesh.material as THREE.ShaderMaterial;
+  assert.ok(
+    waterMat.uniforms?.uGoldenFactor !== undefined,
+    'Water shader must declare uGoldenFactor uniform for golden sunset glints'
+  );
+  assert.ok(
+    waterMat.fragmentShader.includes('causticPattern') &&
+      waterMat.fragmentShader.includes('softWaveSparkle') &&
+      waterMat.fragmentShader.includes('uGoldenFactor'),
+    'Water fragment shader must implement crisp caustics and soft golden solar glints'
+  );
+
+  // Noon -> Sunset transition updates uGoldenFactor cleanly
+  const noonDir = new THREE.Vector3(0.32, 0.89, 0.32).normalize();
+  plaza.updateSolarLighting?.(
+    noonDir,
+    new THREE.Color(0xfff6e5),
+    new THREE.Color(0xd7f0f8),
+    new THREE.Color(0xd7eef6),
+    0.0
+  );
+  assert.equal(
+    waterMat.uniforms.uGoldenFactor.value,
+    0,
+    'Solar noon must set water uGoldenFactor to 0'
+  );
+
+  const sunsetDir = new THREE.Vector3(-0.78, 0.24, 0.58).normalize();
+  plaza.updateSolarLighting?.(
+    sunsetDir,
+    new THREE.Color(0xffb45a),
+    new THREE.Color(0xffcfa0),
+    new THREE.Color(0xf6c391),
+    0.95
+  );
+  assert.ok(
+    Math.abs((waterMat.uniforms.uGoldenFactor.value as number) - 0.95) < 1e-6,
+    'Golden sunset must propagate goldenFactor to water uGoldenFactor'
+  );
+
+  // 2. Five completely distinct village house archetypes & palettes
+  const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
+  assert.ok(villageGroup, 'Aldea Brisa must mount AldeaBrisaE18VillageProps');
+  const archetypes = villageGroup.userData.houseArchetypes as string[] | undefined;
+  const wallPalettes = villageGroup.userData.houseWallPalettes as string[] | undefined;
+  const roofPalettes = villageGroup.userData.houseRoofPalettes as string[] | undefined;
+  assert.ok(
+    Array.isArray(archetypes) && archetypes.length === 5,
+    'Aldea Brisa must place exactly 5 village houses'
+  );
+  assert.equal(
+    new Set(archetypes).size,
+    5,
+    `All 5 houses must use distinct architectural archetypes (got ${archetypes.join(', ')})`
+  );
+  assert.ok(
+    archetypes.includes('mito_cottage') &&
+      archetypes.includes('two_story_mirador') &&
+      archetypes.includes('artisan_workshop') &&
+      archetypes.includes('garden_pergola') &&
+      archetypes.includes('l_shaped_courtyard'),
+    'Village must preserve Casa de Mito and include all 4 unique neighbor house styles'
+  );
+  assert.equal(
+    new Set(wallPalettes).size,
+    5,
+    'All 5 houses must have distinct wall color palettes'
+  );
+  assert.equal(
+    new Set(roofPalettes).size,
+    5,
+    'All 5 houses must have distinct roof color palettes'
+  );
+
+  // Vertex-colored distinct house facades mesh carries multi-house colors with matte PBR
+  const distinctFacades = plaza.root.getObjectByName('AldeaBrisaDistinctHouseFacades') as
+    THREE.Mesh | undefined;
+  assert.ok(
+    distinctFacades?.isMesh,
+    'Aldea Brisa must batch custom neighbor house facades into AldeaBrisaDistinctHouseFacades'
+  );
+  const posAttr = distinctFacades.geometry.getAttribute(
+    'position'
+  ) as THREE.BufferAttribute;
+  const colAttr = distinctFacades.geometry.getAttribute('color') as THREE.BufferAttribute;
+  assert.ok(
+    posAttr && posAttr.count > 1200,
+    'Distinct house facades must contain rich geometry'
+  );
+  assert.ok(
+    colAttr && colAttr.count === posAttr.count,
+    'Distinct house facades must supply per-vertex colors for every vertex'
+  );
+  const distinctColorBuckets = new Set<string>();
+  for (let i = 0; i < posAttr.count; i += 3) {
+    assert.ok(
+      Number.isFinite(posAttr.getX(i)) &&
+        Number.isFinite(posAttr.getY(i)) &&
+        Number.isFinite(posAttr.getZ(i)),
+      'Distinct house facade vertices must be finite (zero NaNs)'
+    );
+    distinctColorBuckets.add(
+      `${Math.round(colAttr.getX(i) * 8)}_${Math.round(colAttr.getY(i) * 8)}_${Math.round(colAttr.getZ(i) * 8)}`
+    );
+  }
+  assert.ok(
+    distinctColorBuckets.size >= 10,
+    `Distinct house facades must render >= 10 distinct vertex color tones across walls/roofs/shutters/awning (got ${distinctColorBuckets.size})`
+  );
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_e28_distinct_houses');
+
+  // 3. Draw-call budget strictly < 150 DC with Plaza + Mito + NPCs + Footstep Particles
+  let totalDrawCalls = 2; // persistent footstep particle pools
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+    });
+  }
+  assert.ok(
+    totalDrawCalls < 150,
+    `Aldea Brisa with distinct houses & upgraded water shader must stay < 150 DC (got ${totalDrawCalls} DC)`
+  );
+
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E29 Aldea Brisa walkable kiosk, colonial farolas, arched bridge, and island perimeter stone wall preserve matte PBR and < 150 DC budget', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'e29-perimeter-kiosk-bridge';
+  const plaza = buildZone('aldea_brisa_plaza', assetManager, scopeId);
+
+  const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
+  assert.ok(villageGroup, 'Aldea Brisa must mount AldeaBrisaE18VillageProps');
+
+  const wallSummary = villageGroup.userData.perimeterWallSummary as
+    { wallSegmentCount: number; pillarCount: number; openingCount: number } | undefined;
+  assert.ok(wallSummary, 'Aldea Brisa must record perimeterWallSummary metadata');
+  assert.ok(
+    wallSummary.wallSegmentCount >= 45,
+    `Island perimeter stone wall must build >= 45 masonry bays (got ${wallSummary.wallSegmentCount})`
+  );
+  assert.ok(
+    wallSummary.pillarCount >= 24,
+    `Island perimeter stone wall must include >= 24 rhythmic/gateway stone pillars (got ${wallSummary.pillarCount})`
+  );
+  assert.equal(
+    wallSummary.openingCount,
+    2,
+    `Island perimeter stone wall must leave exactly 2 natural openings (SW waterfall & NW Sendero), got ${wallSummary.openingCount}`
+  );
+
+  // Kiosk deck elevates cleanly above plaza floor and beacon seats atop the elevated deck
+  const basePlazaY = sampleAldeaBrisaBedHeight(0, 4.0);
+  const kioskCenterY = plaza.groundHeightAt(0, 0);
+  assert.ok(
+    kioskCenterY > basePlazaY + 0.3,
+    `Kiosk deck groundHeightAt(0,0) must sit cleanly above plaza (${kioskCenterY.toFixed(2)} vs ${basePlazaY.toFixed(2)})`
+  );
+
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_e29_architectural_craft');
+
+  let totalDrawCalls = 2; // persistent footstep particle pools
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+    });
+  }
+  assert.ok(
+    totalDrawCalls < 150,
+    `Aldea Brisa with perimeter stone wall, colonial farolas, upgraded bridge & walkable kiosk must stay < 150 DC (got ${totalDrawCalls} DC)`
+  );
+
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+
+test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mitered rim rocks, and lower valley cloud-sea horizon blending uphold matte PBR and < 150 DC', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'e30-watertight-rim-waterfall-cloudsea';
+  const plaza = buildZone('aldea_brisa_plaza', assetManager, scopeId);
+
+  // 1. Watertight 76-segment cliff stitched 1:1 to grass skirt
+  const cliffMesh = plaza.root.getObjectByName('AldeaBrisaWatertightCliff') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(cliffMesh?.isMesh, 'Aldea Brisa must mount AldeaBrisaWatertightCliff');
+  assert.equal(cliffMesh.userData.stitchedSegments, 76);
+  assert.equal(cliffMesh.userData.watertightRim, true);
+  const cliffPos = cliffMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
+  const cliffCol = cliffMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
+  assert.ok(cliffPos && cliffPos.count > 1500, 'Stitched cliff must carry multi-strata geometry');
+  assert.ok(
+    cliffCol && cliffCol.count === cliffPos.count,
+    'Stitched cliff must supply per-triangle vertex colors'
+  );
+
+  // 2. Soft translucent waterfall foam veil (no floating opaque icosahedron rocks) & deep waterfall plunge
+  const mistObj = plaza.root.getObjectByName('RioBrisaWaterfallMist') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(mistObj?.isMesh, 'Aldea Brisa must mount RioBrisaWaterfallMist');
+  assert.equal(
+    mistObj instanceof THREE.InstancedMesh,
+    false,
+    'Waterfall mist must use soft translucent spray veil rather than rigid opaque InstancedMesh rocks'
+  );
+  assert.ok(
+    mistObj.material instanceof THREE.ShaderMaterial && mistObj.material.transparent,
+    'Waterfall mist must use a transparent ShaderMaterial foam veil'
+  );
+
+  const riverMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(riverMesh?.isMesh);
+  riverMesh.geometry.computeBoundingBox();
+  assert.ok(
+    (riverMesh.geometry.boundingBox?.min.y ?? 0) <= -9.5,
+    'SW waterfall curtain must plunge deeply into the lower valley cloud sea'
+  );
+
+  // 3. Lower valley cloud sea + atmospheric mist veil + extended distant mountain bases
+  const mistSea = plaza.root.getObjectByName('ScenicValleyMistSea') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(
+    mistSea?.isMesh && mistSea.material instanceof THREE.ShaderMaterial,
+    'Horizon must mount ScenicValleyMistSea translucent atmospheric cloud-sea veil'
+  );
+  const lowerClouds = plaza.root.getObjectByName('ScenicLowerCloudSea') as
+    | THREE.InstancedMesh
+    | undefined;
+  assert.ok(
+    lowerClouds instanceof THREE.InstancedMesh && lowerClouds.count >= 40,
+    'Horizon must mount >= 40 lower Low Poly cloud-sea banks'
+  );
+  const foothills = plaza.root.getObjectByName('ScenicArenalFoothills') as
+    | THREE.Mesh
+    | undefined;
+  assert.ok(foothills?.isMesh);
+  foothills.geometry.computeBoundingBox();
+  assert.ok(
+    (foothills.geometry.boundingBox?.min.y ?? 0) <= -14.0,
+    'Foothills must extend deeply into the lower valley cloud sea so no flat cutoff is visible'
+  );
+
+  // Exercise solar sunset update & animation step on cloud sea + waterfall mist
+  plaza.update(0.032, 2.4, false);
+  plaza.updateSolarLighting?.(
+    new THREE.Vector3(-0.78, 0.22, 0.58).normalize(),
+    new THREE.Color(0xffb45a),
+    new THREE.Color(0xf4b986),
+    new THREE.Color(0xd29976),
+    0.92
+  );
+  assert.ok(
+    Math.abs(((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor.value as number) - 0.92) < 1e-6,
+    'Valley cloud-sea veil must react cleanly to golden sunset solar lighting'
+  );
+
+  // 4. Outer-rim basalt rocks & SW waterfall gorge framing recorded in perimeterWallSummary
+  const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
+  const wallSummary = villageGroup?.userData.perimeterWallSummary as
+    | { wallSegmentCount: number; pillarCount: number; openingCount: number; rimRockCount: number }
+    | undefined;
+  assert.ok(
+    (wallSummary?.rimRockCount ?? 0) >= 30,
+    `Outer rim + waterfall gorge must include >= 30 sculpted basalt rocks (got ${wallSummary?.rimRockCount ?? 0})`
+  );
+
+  // 5. Strict matte PBR & draw-call budget (< 150 DC)
+  assertStrictMatteTree(plaza.root, 'aldea_brisa_e30_sealed_rim_cloud_sea');
+
+  let totalDrawCalls = 2; // persistent footstep particle pools
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  mito.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+  });
+  const npcs = getNpcsForZone('aldea_brisa_plaza').map((npc) =>
+    createProceduralNpcRig(npc)
+  );
+  for (const npc of npcs) {
+    npc.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) totalDrawCalls += 1;
+    });
+  }
+  assert.ok(
+    totalDrawCalls < 150,
+    `Aldea Brisa with sealed cliff, cloud sea & mist veil must stay < 150 DC (got ${totalDrawCalls} DC)`
+  );
+
+  disposeObject3DTree(mito.root);
+  for (const npc of npcs) {
+    disposeObject3DTree(npc.root);
+  }
+  plaza.dispose();
+  disposeObject3DTree(plaza.root);
+  assetManager.disposeScope(scopeId);
+  assetManager.disposeAll();
+});
+

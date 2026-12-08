@@ -565,6 +565,11 @@ export const esCatalog = {
     benchmarkDoneStats:
       '{{fps}} FPS prom · mediana {{median}} ms · p95 {{p95}} ms ({{samples}} muestras)',
     cameraHint: 'Arrastra para orbitar · Rueda para acercar · Esc para volver al menú',
+    solarCycleLabel: 'Iluminación solar',
+    solarAuto: 'Auto',
+    solarNoon: 'Mediodía',
+    solarGoldenSunset: 'Atardecer dorado',
+    solarSliderAria: 'Fase solar entre mediodía soleado y atardecer dorado',
   },
   adminReal: {
     breadcrumb: 'Panel administrativo real · RBAC y auditoría',

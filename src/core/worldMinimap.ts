@@ -7,6 +7,7 @@
  * plus cardinal compass bearings and distances in meters.
  */
 
+import { getAldeaPerimeterWallInnerRadius } from './aldeaTerrainMath';
 import type { EvaluatedQuest, QuestObjectiveDef } from './narrativeEngine';
 import { getZoneNavigationLayout, type ZoneTrigger } from './worldCollision';
 import { WORLD_ZONE_MANIFEST, type WorldZoneId } from './worldManifest';
@@ -344,6 +345,15 @@ export function buildWorldMinimapSnapshot(
     if (region.kind === 'circle') {
       const [cx, cy] = projectPoint(region.cx, region.cz);
       return { kind: 'circle', cx, cy, r: projectSize(region.radius) };
+    }
+    if (region.kind === 'island_perimeter') {
+      const [cx, cy] = projectPoint(region.cx, region.cz);
+      return {
+        kind: 'circle',
+        cx,
+        cy,
+        r: projectSize(getAldeaPerimeterWallInnerRadius(0)),
+      };
     }
     const [x1, y1] = projectPoint(region.minX, region.minZ);
     const [x2, y2] = projectPoint(region.maxX, region.maxZ);

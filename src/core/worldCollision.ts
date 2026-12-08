@@ -8,6 +8,11 @@
  */
 
 import { getNpcsForZone } from '../content/narrativeCatalog';
+import {
+  ALDEA_KIOSK_LAYOUT,
+  buildRioBrisaCollisionBlockers,
+  getAldeaPerimeterWallInnerRadius,
+} from './aldeaTerrainMath';
 import type { WorldZoneId } from './worldManifest';
 
 export interface WalkableBoxRegion {
@@ -25,7 +30,14 @@ export interface WalkableCircleRegion {
   readonly radius: number;
 }
 
-export type WalkableRegion = WalkableBoxRegion | WalkableCircleRegion;
+export interface WalkableIslandPerimeterRegion {
+  readonly kind: 'island_perimeter';
+  readonly cx: number;
+  readonly cz: number;
+}
+
+export type WalkableRegion =
+  WalkableBoxRegion | WalkableCircleRegion | WalkableIslandPerimeterRegion;
 
 export interface CircleObstacle {
   readonly id: string;
@@ -129,6 +141,56 @@ export interface CameraContainmentResult {
 export const CHARACTER_COLLIDER_RADIUS = 0.42;
 export const WALK_SPEED_MPS = 4.6;
 export const SPRINT_SPEED_MPS = 7.4;
+
+/**
+ * Generates precise solid colliders for the walkable hexagonal Plaza Central Kiosk:
+ * - Compact central crystal pedestal (leaves generous ~1.9 m walking ring around the crystal)
+ * - 6 slender hexagonal corner columns
+ * - Thin balustrade edge blockers on the 4 closed diagonal sides (leaving the wide North & South staircases completely open!)
+ */
+function buildWalkableKioskColliders(): readonly CircleObstacle[] {
+  const obs: CircleObstacle[] = [
+    {
+      id: 'plaza_beacon_col',
+      kind: 'circle',
+      cx: ALDEA_KIOSK_LAYOUT.centerX,
+      cz: ALDEA_KIOSK_LAYOUT.centerZ,
+      radius: ALDEA_KIOSK_LAYOUT.crystalPedestalRadius,
+    },
+  ];
+  const r = ALDEA_KIOSK_LAYOUT.columnRadius;
+  const openSet = new Set<number>(ALDEA_KIOSK_LAYOUT.openEdgeIndices);
+
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i * Math.PI * 2) / 6;
+    const na = ((i + 1) * Math.PI * 2) / 6;
+    const px = Math.cos(a) * r;
+    const pz = Math.sin(a) * r;
+    obs.push({
+      id: `plaza_kiosk_col_${i}`,
+      kind: 'circle',
+      cx: Number(px.toFixed(3)),
+      cz: Number(pz.toFixed(3)),
+      radius: 0.22,
+    });
+
+    if (!openSet.has(i)) {
+      const nx = Math.cos(na) * r;
+      const nz = Math.sin(na) * r;
+      for (let s = 1; s <= 4; s += 1) {
+        const t = s / 5;
+        obs.push({
+          id: `plaza_kiosk_rail_${i}_${s}`,
+          kind: 'circle',
+          cx: Number((px + (nx - px) * t).toFixed(3)),
+          cz: Number((pz + (nz - pz) * t).toFixed(3)),
+          radius: 0.16,
+        });
+      }
+    }
+  }
+  return obs;
+}
 
 const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationLayout>> =
   {
@@ -277,22 +339,21 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
       zoneId: 'aldea_brisa_plaza',
       boundaryPadding: 0,
       walkableRegions: [
-        // Main expanded Aldea Brisa meadow & hills (radius 23.2 m for generous movement)
+        // Main expanded Aldea Brisa meadow synced directly to the inner face of the stone perimeter wall
         {
-          kind: 'circle',
+          kind: 'island_perimeter',
           cx: 0.0,
           cz: 0.0,
-          radius: 23.2,
         },
-        // Walkable wooden bridge corridor over Río Brisa (x in [-3.4, -0.6], z in [13.0, 18.2])
+        // Generous walkable arched timber bridge corridor over Río Brisa (x in [-3.52, -0.48], z in [12.9, 18.2])
         {
           kind: 'box',
-          minX: -3.4,
-          maxX: -0.6,
-          minZ: 13.0,
+          minX: -3.52,
+          maxX: -0.48,
+          minZ: 12.9,
           maxZ: 18.2,
         },
-        // South landing beyond the bridge (future Portal a la Plaza de la Ciencia)
+        // South landing beyond the bridge (framed cleanly by the stone perimeter wall behind it)
         {
           kind: 'circle',
           cx: -2.0,
@@ -301,56 +362,82 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
         },
       ],
       obstacles: [
-        // Central Plaza hexagonal kiosk & Red Raíz crystal (0, 0)
-        { id: 'plaza_beacon_col', kind: 'circle', cx: 0.0, cz: 0.0, radius: 2.35 },
+        // Walkable Central Plaza hexagonal kiosk (compact crystal plinth + 6 columns + 4 balustraded sides; North & South stairs open!)
+        ...buildWalkableKioskColliders(),
         // Casa de Mito (-12.2, -2.0)
-        { id: 'plaza_cottage_mito', kind: 'circle', cx: -12.2, cz: -2.0, radius: 2.45 },
+        { id: 'plaza_cottage_mito', kind: 'circle', cx: -12.2, cz: -2.0, radius: 2.35 },
         // Capilla blanca (+4.6, -10.4)
-        { id: 'plaza_cottage_capilla', kind: 'circle', cx: 4.6, cz: -10.4, radius: 2.65 },
-        // Village cottages (NW, E, NE, SE)
-        { id: 'plaza_cottage_nw', kind: 'circle', cx: -5.8, cz: -8.8, radius: 2.15 },
-        { id: 'plaza_cottage_e', kind: 'circle', cx: 8.4, cz: -1.6, radius: 2.2 },
-        { id: 'plaza_cottage_ne', kind: 'circle', cx: 13.8, cz: -7.4, radius: 2.05 },
-        { id: 'plaza_cottage_se', kind: 'circle', cx: 2.8, cz: 9.6, radius: 2.15 },
+        { id: 'plaza_cottage_capilla', kind: 'circle', cx: 4.6, cz: -10.4, radius: 2.55 },
+        // Distinct village houses tuned snugly to their real footprints
+        { id: 'plaza_cottage_nw', kind: 'circle', cx: -5.8, cz: -8.8, radius: 1.98 },
+        { id: 'plaza_cottage_e', kind: 'circle', cx: 8.4, cz: -1.6, radius: 2.08 },
+        { id: 'plaza_cottage_ne', kind: 'circle', cx: 13.8, cz: -7.4, radius: 1.96 },
+        { id: 'plaza_cottage_se', kind: 'circle', cx: 2.8, cz: 9.6, radius: 2.05 },
         // 3 Modern Wind Turbines (Eólicas) on the NE hill
-        { id: 'plaza_turbine_1', kind: 'circle', cx: 12.0, cz: -13.6, radius: 0.95 },
-        { id: 'plaza_turbine_2', kind: 'circle', cx: 15.4, cz: -15.6, radius: 1.05 },
-        { id: 'plaza_turbine_3', kind: 'circle', cx: 18.2, cz: -12.8, radius: 0.9 },
+        { id: 'plaza_turbine_1', kind: 'circle', cx: 12.0, cz: -13.6, radius: 0.9 },
+        { id: 'plaza_turbine_2', kind: 'circle', cx: 15.4, cz: -15.6, radius: 0.98 },
+        { id: 'plaza_turbine_3', kind: 'circle', cx: 18.2, cz: -12.8, radius: 0.85 },
         // Campo Ganadero hay shelter & cows (-11.2, +8.8)
         {
           id: 'plaza_hay_shelter',
           kind: 'box',
-          minX: -15.3,
-          maxX: -13.1,
-          minZ: 6.5,
-          maxZ: 8.7,
+          minX: -15.25,
+          maxX: -13.15,
+          minZ: 6.55,
+          maxZ: 8.65,
         },
-        { id: 'plaza_cow_1', kind: 'circle', cx: -11.4, cz: 9.4, radius: 0.85 },
-        { id: 'plaza_cow_2', kind: 'circle', cx: -9.2, cz: 8.0, radius: 0.8 },
-        { id: 'plaza_cow_3', kind: 'circle', cx: -8.6, cz: 10.6, radius: 0.78 },
+        { id: 'plaza_cow_1', kind: 'circle', cx: -11.4, cz: 9.4, radius: 0.8 },
+        { id: 'plaza_cow_2', kind: 'circle', cx: -9.2, cz: 8.0, radius: 0.76 },
+        { id: 'plaza_cow_3', kind: 'circle', cx: -8.6, cz: 10.6, radius: 0.74 },
         // East pasture cows
-        { id: 'plaza_cow_e1', kind: 'circle', cx: 14.8, cz: -0.4, radius: 0.82 },
-        { id: 'plaza_cow_e2', kind: 'circle', cx: 17.0, cz: 1.2, radius: 0.78 },
-        // Campos de cultivo fenced plot (+8.2..+14.2, +5.2..+10.4)
+        { id: 'plaza_cow_e1', kind: 'circle', cx: 14.8, cz: -0.4, radius: 0.78 },
+        { id: 'plaza_cow_e2', kind: 'circle', cx: 17.0, cz: 1.2, radius: 0.75 },
+        // Campos de cultivo fenced plot (+8.4..+14.2, +5.2..+10.4)
         {
           id: 'plaza_campos_plot',
           kind: 'box',
-          minX: 8.4,
-          maxX: 14.2,
-          minZ: 5.2,
-          maxZ: 10.4,
+          minX: 8.45,
+          maxX: 14.15,
+          minZ: 5.25,
+          maxZ: 10.35,
         },
-        // Plaza benches & lamp posts
-        { id: 'plaza_bench_w', kind: 'circle', cx: -1.75, cz: 3.45, radius: 0.65 },
-        { id: 'plaza_bench_e', kind: 'circle', cx: 1.75, cz: 3.45, radius: 0.65 },
-        { id: 'plaza_lamp_w', kind: 'circle', cx: -3.35, cz: 0.4, radius: 0.35 },
-        { id: 'plaza_lamp_e', kind: 'circle', cx: 3.35, cz: 0.4, radius: 0.35 },
-        // Río Brisa water channel blockers (left & right of the walkable bridge at x = -2.0)
-        { id: 'plaza_river_w1', kind: 'circle', cx: -11.5, cz: 17.5, radius: 1.8 },
-        { id: 'plaza_river_w2', kind: 'circle', cx: -7.5, cz: 16.6, radius: 1.8 },
-        { id: 'plaza_river_e1', kind: 'circle', cx: 3.2, cz: 14.0, radius: 1.8 },
-        { id: 'plaza_river_e2', kind: 'circle', cx: 8.2, cz: 12.8, radius: 1.8 },
-        { id: 'plaza_river_e3', kind: 'circle', cx: 13.2, cz: 11.6, radius: 1.8 },
+        // Spaciously set Plaza benches & stylized colonial lamp posts opening a wide promenade ring
+        { id: 'plaza_bench_w', kind: 'circle', cx: -2.65, cz: 4.45, radius: 0.58 },
+        { id: 'plaza_bench_e', kind: 'circle', cx: 2.65, cz: 4.45, radius: 0.58 },
+        { id: 'plaza_lamp_w', kind: 'circle', cx: -4.45, cz: 0.35, radius: 0.28 },
+        { id: 'plaza_lamp_e', kind: 'circle', cx: 4.45, cz: 0.35, radius: 0.28 },
+        // 4 dressed-stone bridge corner piers flanking the north & south bridge ramps
+        {
+          id: 'plaza_bridge_pier_nw',
+          kind: 'circle',
+          cx: -3.72,
+          cz: 13.18,
+          radius: 0.32,
+        },
+        {
+          id: 'plaza_bridge_pier_ne',
+          kind: 'circle',
+          cx: -0.28,
+          cz: 13.18,
+          radius: 0.32,
+        },
+        {
+          id: 'plaza_bridge_pier_sw',
+          kind: 'circle',
+          cx: -3.72,
+          cz: 17.62,
+          radius: 0.32,
+        },
+        {
+          id: 'plaza_bridge_pier_se',
+          kind: 'circle',
+          cx: -0.28,
+          cz: 17.62,
+          radius: 0.32,
+        },
+        // Continuous curve-derived Río Brisa & Remanso lagoon water blockers
+        // (bridge corridor at x=-2.0 and wooden pier at x=5.4, z<=14.65 stay cleanly walkable)
+        ...buildRioBrisaCollisionBlockers(),
       ],
       triggers: [
         {
@@ -382,8 +469,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           zoneId: 'aldea_brisa_plaza',
           kind: 'inspect',
           x: 0.0,
-          z: 3.0,
-          radius: 2.0,
+          z: 1.55,
+          radius: 2.35,
           labelKey: 'interaction.triggers.plazaBeacon.label',
           actionKey: 'interaction.triggers.plazaBeacon.action',
           inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
@@ -534,7 +621,11 @@ function isInsideRegion(
   }
   const dx = x - region.cx;
   const dz = z - region.cz;
-  const maxR = Math.max(0.1, region.radius - margin);
+  const baseRadius =
+    region.kind === 'island_perimeter'
+      ? getAldeaPerimeterWallInnerRadius(Math.atan2(dz, dx))
+      : region.radius;
+  const maxR = Math.max(0.1, baseRadius - margin);
   return dx * dx + dz * dz <= maxR * maxR;
 }
 
@@ -558,7 +649,11 @@ function projectOntoRegion(
   const dx = x - region.cx;
   const dz = z - region.cz;
   const dist = Math.hypot(dx, dz);
-  const maxR = Math.max(0.1, region.radius - margin);
+  const baseRadius =
+    region.kind === 'island_perimeter'
+      ? getAldeaPerimeterWallInnerRadius(Math.atan2(dz, dx))
+      : region.radius;
+  const maxR = Math.max(0.1, baseRadius - margin);
   if (dist <= maxR) {
     return { x, z, distSq: 0 };
   }

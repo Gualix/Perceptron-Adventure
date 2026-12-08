@@ -561,6 +561,11 @@ export const enCatalog = {
     benchmarkDoneStats:
       '{{fps}} avg FPS · median {{median}} ms · p95 {{p95}} ms ({{samples}} samples)',
     cameraHint: 'Drag to orbit · Scroll to zoom · Esc to return to menu',
+    solarCycleLabel: 'Solar lighting',
+    solarAuto: 'Auto',
+    solarNoon: 'Sunny noon',
+    solarGoldenSunset: 'Golden sunset',
+    solarSliderAria: 'Solar lighting phase between sunny noon and golden sunset',
   },
   adminReal: {
     breadcrumb: 'Live admin console · RBAC & audit',

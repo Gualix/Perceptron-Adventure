@@ -13,6 +13,8 @@ import {
   Save,
   ShieldCheck,
   Signpost,
+  Sun,
+  Sunset,
   Video,
   X,
 } from 'lucide-react';
@@ -437,6 +439,8 @@ export function BabylonTechTestScreen({
   const activeTrigger = telemetry?.activeTrigger ?? null;
   const playerPos = telemetry?.playerPosition ?? [0, 0, 0];
   const playerYaw = telemetry?.playerYaw ?? 0;
+  const solarCycleMode = telemetry?.solarCycleMode ?? 'auto';
+  const solarPhase = telemetry?.solarPhase ?? 0.14;
   const isTransitioning =
     telemetry?.transitionState === 'loading' ||
     telemetry?.transitionState === 'disposing';
@@ -992,6 +996,81 @@ export function BabylonTechTestScreen({
                           );
                         })}
                       </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-gold)]">
+                          <Sun className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{t('techDemo3d.solarCycleLabel')}</span>
+                        </span>
+                        <span className="text-[10px] font-bold tabular-nums text-[var(--ink-muted)]">
+                          {solarPhase < 0.35
+                            ? t('techDemo3d.solarNoon')
+                            : t('techDemo3d.solarGoldenSunset')}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-[0.72fr_0.95fr_1.33fr] gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="solar-auto-btn"
+                          aria-pressed={solarCycleMode === 'auto'}
+                          onClick={() => controllerRef.current?.setSolarCycleMode('auto')}
+                          className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                            solarCycleMode === 'auto'
+                              ? 'pill-option pill-option-active'
+                              : 'pill-option'
+                          }`}
+                        >
+                          {t('techDemo3d.solarAuto')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="solar-noon-btn"
+                          aria-pressed={solarCycleMode === 'manual' && solarPhase <= 0.12}
+                          onClick={() => controllerRef.current?.setSolarPhase(0)}
+                          className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                            solarCycleMode === 'manual' && solarPhase <= 0.12
+                              ? 'pill-option pill-option-active'
+                              : 'pill-option'
+                          }`}
+                        >
+                          <Sun className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">{t('techDemo3d.solarNoon')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="solar-sunset-btn"
+                          aria-pressed={solarCycleMode === 'manual' && solarPhase >= 0.88}
+                          onClick={() => controllerRef.current?.setSolarPhase(1)}
+                          className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                            solarCycleMode === 'manual' && solarPhase >= 0.88
+                              ? 'pill-option pill-option-active'
+                              : 'pill-option'
+                          }`}
+                        >
+                          <Sunset className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="truncate">
+                            {t('techDemo3d.solarGoldenSunset')}
+                          </span>
+                        </button>
+                      </div>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={Math.round(solarPhase * 100)}
+                        data-testid="solar-phase-slider"
+                        aria-label={t('techDemo3d.solarSliderAria')}
+                        onChange={(event) => {
+                          const pct = Number(event.target.value);
+                          if (Number.isFinite(pct)) {
+                            controllerRef.current?.setSolarPhase(pct / 100);
+                          }
+                        }}
+                        className="w-full accent-[var(--accent-gold)] cursor-pointer"
+                      />
                     </div>
                   </div>
                 </div>

@@ -17,6 +17,13 @@ export interface WorldZoneInstance {
   readonly root: THREE.Group;
   groundHeightAt(x: number, z: number): number;
   update(dt: number, elapsed: number, reducedMotion: boolean): void;
+  updateSolarLighting?(
+    sunDirection: THREE.Vector3,
+    sunColor: THREE.Color,
+    skyBottomColor: THREE.Color,
+    fogColor: THREE.Color,
+    goldenFactor: number
+  ): void;
   applyPalette(theme: DioramaPaletteTheme): void;
   applyQuality(quality: RenderQualityPreset): void;
   getInstanceCount(): number;

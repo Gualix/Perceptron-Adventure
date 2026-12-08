@@ -555,6 +555,11 @@ export const jaCatalog = {
     benchmarkDoneStats:
       '平均 {{fps}} FPS · 中央値 {{median}} ms · p95 {{p95}} ms（{{samples}} サンプル）',
     cameraHint: 'ドラッグで回転 · ホイールでズーム · Esc でメニューへ戻る',
+    solarCycleLabel: '太陽光サイクル',
+    solarAuto: '自動',
+    solarNoon: '晴天の正午',
+    solarGoldenSunset: '黄金の夕暮れ',
+    solarSliderAria: '晴天の正午から黄金の夕暮れまでの太陽位相',
   },
   adminReal: {
     breadcrumb: '本番管理コンソール · RBAC と監査ログ',

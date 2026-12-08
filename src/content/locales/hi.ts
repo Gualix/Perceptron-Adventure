@@ -545,6 +545,11 @@ export const hiCatalog = {
     benchmarkDoneStats:
       'औसत {{fps}} FPS · माध्यिका {{median}} ms · p95 {{p95}} ms ({{samples}} नमूने)',
     cameraHint: 'घुमाने के लिए खींचें · ज़ूम के लिए स्क्रॉल · मेनू पर लौटने के लिए Esc',
+    solarCycleLabel: 'सूर्य प्रकाश चक्र',
+    solarAuto: 'स्वतः',
+    solarNoon: 'धूप भरी दोपहर',
+    solarGoldenSunset: 'सुनहरा सूर्यास्त',
+    solarSliderAria: 'धूप भरी दोपहर और सुनहरे सूर्यास्त के बीच सूर्य का चरण',
   },
   adminReal: {
     breadcrumb: 'वास्तविक प्रशासन पैनल · RBAC और ऑडिट',
