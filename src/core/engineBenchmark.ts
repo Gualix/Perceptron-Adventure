@@ -55,7 +55,7 @@ export const QUALITY_PRESETS: Readonly<Record<RenderQualityPreset, QualityPreset
       lodMediumDistance: 35,
       lodLowDistance: 54,
       enableShadows: true,
-      shadowMapSize: 1024,
+      shadowMapSize: 2048,
       waterAnimated: true,
     },
     high: {

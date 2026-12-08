@@ -458,15 +458,17 @@ export function createWorldSceneManager(
   );
   sunLight.position.set(18, 28, 16);
   sunLight.castShadow = !isSoftwareWebGL && QUALITY_PRESETS[currentQuality].enableShadows;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  const initialShadowSize = QUALITY_PRESETS[currentQuality].shadowMapSize || 2048;
+  sunLight.shadow.mapSize.set(initialShadowSize, initialShadowSize);
   sunLight.shadow.camera.left = -24;
   sunLight.shadow.camera.right = 24;
   sunLight.shadow.camera.top = 24;
   sunLight.shadow.camera.bottom = -24;
-  sunLight.shadow.camera.near = 2;
-  sunLight.shadow.camera.far = 75;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.02;
+  sunLight.shadow.camera.near = 6;
+  sunLight.shadow.camera.far = 68;
+  sunLight.shadow.bias = -0.00025;
+  sunLight.shadow.normalBias = 0.048;
+  sunLight.shadow.radius = 2.5;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(
@@ -504,8 +506,8 @@ export function createWorldSceneManager(
   scene.add(footstepParticles.group);
   let pendingJumpLandingTimer = -1;
 
-  // Dynamic solar cycle state (smooth sunny noon <-> golden sunset with manual panel override)
-  let solarCycleState: SolarCycleState = createInitialSolarCycleState('auto', 0.14);
+  // Stable default daylight angle (prevents per-frame shadow-map texel swimming; user can enable 'auto' anytime)
+  let solarCycleState: SolarCycleState = createInitialSolarCycleState('manual', 0.18);
 
   const resolveFootstepSurface = (
     zoneId: WorldZoneId,
