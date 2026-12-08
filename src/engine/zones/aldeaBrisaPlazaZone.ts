@@ -1422,6 +1422,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     z: 21.0,
     rotY: Math.PI,
     scale: 0.96,
+    groundHeightAt: computeGroundHeight,
   });
   const forestCrystalPortal = buildThemedPortal({
     id: 'forest_to_sendero',
@@ -1431,6 +1432,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     z: -13.8,
     rotY: 0.62,
     scale: 1.0,
+    groundHeightAt: computeGroundHeight,
   });
   assetManager.trackInScope(scopeId, bridgeAbandonedPortal.group);
   assetManager.trackInScope(scopeId, forestCrystalPortal.group);

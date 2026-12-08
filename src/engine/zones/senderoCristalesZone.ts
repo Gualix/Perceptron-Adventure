@@ -502,10 +502,11 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     id: 'sendero_to_aldea',
     theme: 'village_breeze',
     x: 0.0,
-    y: 0.62,
+    y: 0.64,
     z: 14.0,
     rotY: Math.PI,
     scale: 0.96,
+    groundHeightAt: () => 0.64,
   });
   assetManager.trackInScope(scopeId, villageReturnPortal.group);
   root.add(villageReturnPortal.group);
