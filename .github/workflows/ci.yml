@@ -89,7 +89,7 @@ jobs:
 
       - name: Verify Vite preview serves clean HTML and hashed assets
         run: |
-          pnpm run preview -- --port 4173 --host 127.0.0.1 &
+          pnpm exec vite preview --port 4173 --host 127.0.0.1 &
           PREVIEW_PID=$!
           trap "kill $PREVIEW_PID 2>/dev/null || true" EXIT
           for i in $(seq 1 20); do
