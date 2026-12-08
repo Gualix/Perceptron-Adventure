@@ -901,6 +901,16 @@ export function createWorldSceneManager(
 
     if ((code === 'KeyE' || code === 'Space') && !event.repeat && activeTrigger) {
       void interact();
+    } else if (
+      (code === 'Space' || code === 'KeyF') &&
+      !event.repeat &&
+      cameraMode === 'follow'
+    ) {
+      mitoRig.triggerJump();
+    } else if (code === 'Digit1' && !event.repeat && cameraMode === 'follow') {
+      mitoRig.triggerEmote('wave');
+    } else if (code === 'Digit2' && !event.repeat && cameraMode === 'follow') {
+      mitoRig.triggerEmote('celebrate');
     }
   };
 

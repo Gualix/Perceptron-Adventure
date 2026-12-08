@@ -16,6 +16,8 @@ import {
 import { batchGroupMeshesByMaterial, mergeStaticGeometries } from './dioramaProps';
 import { disposeObject3DTree } from './webglRuntime';
 
+export type MitoEmoteId = 'wave' | 'celebrate' | 'inspect';
+
 export interface BuiltMitoRig {
   readonly root: THREE.Group;
   readonly bodyRoot: THREE.Group;
@@ -47,6 +49,8 @@ export interface BuiltMitoRig {
     turnRate?: number
   ): void;
   triggerInteract(): void;
+  triggerJump(): void;
+  triggerEmote(emote: MitoEmoteId): void;
   dispose(): void;
 }
 
@@ -2374,12 +2378,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   const bracerMat = makeMat('#694024', 0.84, 0.05, true);
   const pantsMat = makeMat('#3b4652', 0.88, 0.04, true);
 
-  // Pelvis core anchored deeply inside waist belt and upper thighs
+  // Pelvis core anchored deeply inside waist belt and upper thighs (sealed for sprint stride)
   const pelvis = new THREE.Mesh(
-    createBeveledBoxGeometry(0.46, 0.16, 0.315, 0.028),
+    createBeveledBoxGeometry(0.46, 0.165, 0.33, 0.03),
     pantsMat
   );
-  pelvis.position.set(0, -0.005, 0);
+  pelvis.position.set(0, -0.006, 0);
   pelvis.castShadow = true;
   hipsGroup.add(pelvis);
 
@@ -2647,18 +2651,20 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     leg.name = side === -1 ? 'MitoLeftLeg' : 'MitoRightLeg';
     leg.position.set(side * 0.122, -0.02, 0);
 
-    // Sturdy beveled thigh embedded deeply into pelvis & overlapping knee pivot (1 DC)
-    const thighGeo = createBeveledBoxGeometry(
-      0.172,
+    // Sturdy beveled thigh + merged hip-socket dome embedded inside pelvis (0 extra DC, zero sprint clipping)
+    const hipDomeGeo = createBeveledBoxGeometry(0.168, 0.115, 0.172, 0.04);
+    const thighShaftGeo = createBeveledBoxGeometry(
+      0.17,
       0.215,
-      0.178,
-      0.026,
-      1.04,
-      1.04,
+      0.174,
+      0.028,
+      1.0,
+      0.94,
       0.94,
       0.96
     );
-    thighGeo.translate(0, -0.092, 0);
+    thighShaftGeo.translate(0, -0.094, 0);
+    const thighGeo = mergeStaticGeometries([hipDomeGeo, thighShaftGeo]);
     const thigh = new THREE.Mesh(thighGeo, pantsMat);
     thigh.castShadow = true;
     leg.add(thigh);
@@ -2701,6 +2707,13 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   let blendSprint = 0;
   let lastElapsed = -1;
   let interactTimer = 0;
+  let jumpTimer = 0;
+  let emoteTimer = 0;
+  let emoteDuration = 0.55;
+  let activeEmote: MitoEmoteId | null = null;
+  let sprintStopTimer = 0;
+  let wasSprintingHard = false;
+  let idleStillTimer = 0;
 
   // Reusable color helpers (zero GC inside appearance updates)
   const _rosyNoseTint = new THREE.Color('#d9664c');
@@ -2889,7 +2902,25 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     },
 
     triggerInteract() {
-      interactTimer = 0.46;
+      interactTimer = 0.55;
+      activeEmote = 'inspect';
+      emoteDuration = 0.55;
+      emoteTimer = 0.55;
+    },
+
+    triggerJump() {
+      if (jumpTimer <= 0.05) {
+        jumpTimer = 0.62;
+      }
+    },
+
+    triggerEmote(emote: MitoEmoteId) {
+      activeEmote = emote;
+      emoteDuration = emote === 'wave' ? 1.15 : emote === 'celebrate' ? 1.05 : 0.55;
+      emoteTimer = emoteDuration;
+      if (emote === 'inspect') {
+        interactTimer = emoteDuration;
+      }
     },
 
     animate(
@@ -2901,6 +2932,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       turnRate = 0
     ) {
       if (reducedMotion) {
+        jumpTimer = 0;
+        emoteTimer = 0;
+        activeEmote = null;
+        interactTimer = 0;
+        sprintStopTimer = 0;
+        idleStillTimer = 0;
         resetPose();
         return;
       }
@@ -2928,6 +2965,24 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       blendMove += (clampedTarget - blendMove) * damp;
       blendSprint += (sprintTarget - blendSprint) * damp;
 
+      // Detect sudden stop from sprint to trigger subtle forward deceleration inertia
+      if (blendSprint > 0.55 && clampedTarget > 0.3) {
+        wasSprintingHard = true;
+      } else if (wasSprintingHard && clampedTarget < 0.08) {
+        sprintStopTimer = 0.28;
+        wasSprintingHard = false;
+      }
+      if (sprintStopTimer > 0) {
+        sprintStopTimer = Math.max(0, sprintStopTimer - stepDt);
+      }
+
+      // Track quiet idle time for subtle periodic lookAround secondary idle
+      if (blendMove < 0.03 && jumpTimer <= 0 && emoteTimer <= 0) {
+        idleStillTimer += stepDt;
+      } else {
+        idleStillTimer = 0;
+      }
+
       if (blendMove > 0.02) {
         const cadence = 8.4 + blendSprint * 3.4;
         stridePhase += stepDt * cadence * (0.45 + 0.55 * blendMove);
@@ -2935,6 +2990,8 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
       const sinP = Math.sin(stridePhase);
       const cosP = Math.cos(stridePhase);
+      const sinLag = Math.sin(stridePhase - 0.24);
+      const doubleBounce = Math.cos(stridePhase * 2 - 0.3);
 
       // --- Serene, Grounded Idle Kinematics (asymmetric breath, calm sway, crisp blink) ---
       const idleWeight = 1 - blendMove;
@@ -2945,15 +3002,29 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       const swayWave = Math.sin(elapsedSeconds * 0.72);
       const swayLag = Math.sin(elapsedSeconds * 0.72 - 0.35);
 
+      // Subtle periodic lookAround when standing still > 6s (every 8s cycle, 2.4s window)
+      let lookAroundYaw = 0;
+      let lookAroundTorsoYaw = 0;
+      if (idleStillTimer > 6) {
+        const cycle = (idleStillTimer - 6) % 8;
+        if (cycle < 2.4) {
+          const env = Math.sin((cycle / 2.4) * Math.PI);
+          const dir = Math.floor((idleStillTimer - 6) / 8) % 2 === 0 ? 1 : -1;
+          lookAroundYaw = dir * 0.24 * env * idleWeight;
+          lookAroundTorsoYaw = dir * 0.07 * env * idleWeight;
+        }
+      }
+
       const idleBob = breathWave * 0.0045 * idleWeight;
-      const idleHeadYaw = Math.sin(elapsedSeconds * 0.52) * 0.045 * idleWeight;
+      const idleHeadYaw =
+        (Math.sin(elapsedSeconds * 0.52) * 0.045 + lookAroundYaw) * idleWeight;
       const idleHeadTilt = Math.sin(elapsedSeconds * 0.38 + 1.1) * 0.022 * idleWeight;
       const idleHeadPitch =
         (-breathWave * 0.015 + Math.sin(elapsedSeconds * 0.64) * 0.01) * idleWeight;
 
       // Leg & Knee articulation (scaled cleanly for compact sturdy legs)
-      const hipSwingAmp = (0.52 + blendSprint * 0.32) * blendMove;
-      const kneeBendAmp = (0.62 + blendSprint * 0.38) * blendMove;
+      const hipSwingAmp = (0.5 + blendSprint * 0.3) * blendMove;
+      const kneeBendAmp = (0.62 + blendSprint * 0.36) * blendMove;
 
       const leftHipRot = -sinP * hipSwingAmp;
       const rightHipRot = sinP * hipSwingAmp;
@@ -2973,19 +3044,36 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       leftLegRig.shin.rotation.x = leftKneeRot;
       rightLegRig.shin.rotation.x = rightKneeRot;
 
-      // Pelvis vertical stride bounce, grounded lateral sway & counter-twist
+      // Pelvis vertical stride bounce, lateral weight shift, anterior tilt & yaw
       const strideBob = Math.abs(sinP) * (0.04 + blendSprint * 0.024) * blendMove;
       const strideDrop = -(0.016 + blendSprint * 0.016) * blendMove;
-      hipsGroup.position.x = swayWave * 0.008 * idleWeight;
-      hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
-      hipsGroup.rotation.y = sinP * 0.1 * blendMove + swayLag * 0.012 * idleWeight;
-      hipsGroup.rotation.z = sinP * 0.036 * blendMove + swayWave * 0.014 * idleWeight;
+      const lateralWeightShift = cosP * (0.016 + blendSprint * 0.01) * blendMove;
+      const stopInertia =
+        sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.14 : 0;
 
-      // Torso forward lean, subtle ribcage expansion, shoulder-level counter-balance
+      hipsGroup.position.x = swayWave * 0.008 * idleWeight + lateralWeightShift;
+      hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
+      hipsGroup.rotation.x =
+        (0.05 + blendSprint * 0.08) * blendMove +
+        doubleBounce * 0.022 * blendMove +
+        stopInertia * 0.35;
+      hipsGroup.rotation.y =
+        sinP * (0.11 + blendSprint * 0.04) * blendMove + swayLag * 0.012 * idleWeight;
+      hipsGroup.rotation.z =
+        sinP * (0.042 + blendSprint * 0.016) * blendMove + swayWave * 0.014 * idleWeight;
+
+      // Torso forward lean, double-frequency spine bounce, counter-tilt & lagged counter-twist
       torsoGroup.rotation.x =
-        (0.08 + blendSprint * 0.13) * blendMove - breathWave * 0.014 * idleWeight;
-      torsoGroup.rotation.y = -sinP * 0.13 * blendMove - swayLag * 0.014 * idleWeight;
-      torsoGroup.rotation.z = -swayLag * 0.018 * idleWeight;
+        (0.07 + blendSprint * 0.12) * blendMove +
+        doubleBounce * (0.018 + blendSprint * 0.022) * blendMove +
+        stopInertia -
+        breathWave * 0.014 * idleWeight;
+      torsoGroup.rotation.y =
+        -sinLag * (0.14 + blendSprint * 0.06) * blendMove -
+        swayLag * 0.014 * idleWeight +
+        lookAroundTorsoYaw;
+      torsoGroup.rotation.z =
+        -hipsGroup.rotation.z * 0.72 * blendMove - swayLag * 0.018 * idleWeight;
       const chestExpand = breathWave * idleWeight;
       torsoGroup.scale.set(
         1 + chestExpand * 0.008,
@@ -3007,9 +3095,9 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       const armSwingAmp = (0.54 + blendSprint * 0.34) * blendMove;
       const elbowBase = -(0.2 + blendMove * (0.24 + blendSprint * 0.44));
       leftArmRig.arm.rotation.x =
-        sinP * armSwingAmp + (0.05 + breathLag * 0.022) * idleWeight;
+        sinP * armSwingAmp + (0.05 + breathLag * 0.022) * idleWeight + stopInertia * 0.6;
       rightArmRig.arm.rotation.x =
-        -sinP * armSwingAmp + (0.05 - breathLag * 0.018) * idleWeight;
+        -sinP * armSwingAmp + (0.05 - breathLag * 0.018) * idleWeight + stopInertia * 0.6;
 
       leftArmRig.forearm.rotation.x =
         elbowBase -
@@ -3022,27 +3110,187 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       leftArmRig.hand.rotation.set(0.04 + wristIdle, 0.22 * idleWeight, 0.06);
       rightArmRig.hand.rotation.set(0.04 + wristIdle, -0.22 * idleWeight, -0.06);
 
-      // Interact reach gesture
-      if (interactTimer > 0) {
-        interactTimer = Math.max(0, interactTimer - stepDt);
-        const t = Math.sin((interactTimer / 0.46) * Math.PI);
-        rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
-          rightArmRig.arm.rotation.x,
-          -1.05,
-          t * 0.85
-        );
-        rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
-          rightArmRig.forearm.rotation.x,
-          -0.45,
-          t * 0.85
-        );
-        rightArmRig.hand.rotation.y = -0.35 * t;
-        headGroup.rotation.x = idleHeadPitch + 0.12 * t;
-      } else {
-        headGroup.rotation.x = idleHeadPitch - torsoGroup.rotation.x * 0.45;
+      // --- Parabolic Jump & Soft Landing Overlay ---
+      if (jumpTimer > 0) {
+        jumpTimer = Math.max(0, jumpTimer - stepDt);
+        const p = 1 - jumpTimer / 0.62;
+        if (p < 0.14) {
+          // Anticipation crouch
+          const c = Math.sin((p / 0.14) * Math.PI);
+          hipsGroup.position.y -= 0.055 * c;
+          torsoGroup.rotation.x += 0.14 * c;
+          leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.leg.rotation.x,
+            -0.38,
+            c
+          );
+          rightLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.leg.rotation.x,
+            -0.38,
+            c
+          );
+          leftLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.shin.rotation.x,
+            0.72,
+            c
+          );
+          rightLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.shin.rotation.x,
+            0.72,
+            c
+          );
+        } else if (p < 0.78) {
+          // Airborne arc
+          const airT = (p - 0.14) / 0.64;
+          const arc = Math.sin(airT * Math.PI);
+          hipsGroup.position.y += 0.34 * arc;
+          torsoGroup.rotation.x += 0.12 * arc;
+          leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.leg.rotation.x,
+            -0.46,
+            arc
+          );
+          rightLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.leg.rotation.x,
+            0.22,
+            arc
+          );
+          leftLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.shin.rotation.x,
+            0.82,
+            arc
+          );
+          rightLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.shin.rotation.x,
+            0.34,
+            arc
+          );
+          leftArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            leftArmRig.arm.rotation.x,
+            -0.85,
+            arc * 0.85
+          );
+          rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.x,
+            -0.85,
+            arc * 0.85
+          );
+          leftArmRig.arm.rotation.z -= 0.22 * arc;
+          rightArmRig.arm.rotation.z += 0.22 * arc;
+        } else {
+          // Soft landing squash & recovery
+          const landT = (p - 0.78) / 0.22;
+          const squash = Math.sin(landT * Math.PI);
+          hipsGroup.position.y -= 0.06 * squash;
+          torsoGroup.rotation.x += 0.16 * squash;
+          leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.leg.rotation.x,
+            -0.32,
+            squash
+          );
+          rightLegRig.leg.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.leg.rotation.x,
+            -0.32,
+            squash
+          );
+          leftLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            leftLegRig.shin.rotation.x,
+            0.62,
+            squash
+          );
+          rightLegRig.shin.rotation.x = THREE.MathUtils.lerp(
+            rightLegRig.shin.rotation.x,
+            0.62,
+            squash
+          );
+        }
       }
-      headGroup.rotation.y = idleHeadYaw + sinP * 0.045 * blendMove;
-      headGroup.rotation.z = idleHeadTilt;
+
+      // --- Expressive Emotes & Interact Overlay ---
+      let headPitchOverride: number | null = null;
+      if (emoteTimer > 0 && activeEmote) {
+        emoteTimer = Math.max(0, emoteTimer - stepDt);
+        if (interactTimer > 0) {
+          interactTimer = Math.max(0, interactTimer - stepDt);
+        }
+        const progress = 1 - emoteTimer / Math.max(0.01, emoteDuration);
+        const env = Math.sin(progress * Math.PI);
+
+        if (activeEmote === 'inspect') {
+          torsoGroup.rotation.x += 0.14 * env;
+          torsoGroup.rotation.y -= 0.12 * env;
+          rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.x,
+            -1.08,
+            env * 0.88
+          );
+          rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.forearm.rotation.x,
+            -0.45,
+            env * 0.85
+          );
+          rightArmRig.hand.rotation.y = -0.35 * env;
+          headPitchOverride = idleHeadPitch + 0.14 * env;
+        } else if (activeEmote === 'wave') {
+          const waveOsc = Math.sin(progress * Math.PI * 6) * 0.28 * env;
+          torsoGroup.rotation.z -= 0.06 * env;
+          rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.x,
+            -2.15,
+            env * 0.9
+          );
+          rightArmRig.arm.rotation.z = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.z,
+            0.48 + waveOsc * 0.35,
+            env * 0.9
+          );
+          rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.forearm.rotation.x,
+            -0.55 + waveOsc,
+            env * 0.9
+          );
+          headPitchOverride = idleHeadPitch - 0.06 * env;
+        } else if (activeEmote === 'celebrate') {
+          const hop = Math.max(0, Math.sin(progress * Math.PI * 2)) * 0.16 * env;
+          hipsGroup.position.y += hop;
+          torsoGroup.rotation.x -= 0.1 * env;
+          leftArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            leftArmRig.arm.rotation.x,
+            -2.45,
+            env * 0.92
+          );
+          rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.x,
+            -2.45,
+            env * 0.92
+          );
+          leftArmRig.arm.rotation.z -= 0.32 * env;
+          rightArmRig.arm.rotation.z += 0.32 * env;
+          leftArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            leftArmRig.forearm.rotation.x,
+            -0.35,
+            env * 0.85
+          );
+          rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.forearm.rotation.x,
+            -0.35,
+            env * 0.85
+          );
+          headPitchOverride = idleHeadPitch - 0.12 * env;
+        }
+
+        if (emoteTimer <= 0) {
+          activeEmote = null;
+        }
+      }
+
+      headGroup.rotation.x =
+        headPitchOverride !== null
+          ? headPitchOverride
+          : idleHeadPitch - torsoGroup.rotation.x * 0.45;
+      headGroup.rotation.y =
+        idleHeadYaw + sinP * 0.045 * blendMove - torsoGroup.rotation.y * 0.25;
+      headGroup.rotation.z = idleHeadTilt - torsoGroup.rotation.z * 0.5;
 
       // Crisp faceted upper-eyelid blink sweep
       const blinkFactor = evaluateSereneBlink(elapsedSeconds);

@@ -602,3 +602,72 @@ test('Mito faceted Low Poly redesign: chamfered head, prismatic nose, geometric 
 
   mito.dispose();
 });
+
+test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes work cleanly', () => {
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+
+  // Warm up sprint locomotion and sample lateral hip shift + torso counter-tilt
+  let maxAbsHipX = 0;
+  let counterTiltObserved = false;
+  let maxPelvicPitch = 0;
+  for (let step = 0; step < 40; step += 1) {
+    mito.animate(step * 0.025, false, 1.0, 0.025, true, 0);
+    maxAbsHipX = Math.max(maxAbsHipX, Math.abs(mito.hipsGroup.position.x));
+    maxPelvicPitch = Math.max(maxPelvicPitch, mito.hipsGroup.rotation.x);
+    if (
+      Math.abs(mito.hipsGroup.rotation.z) > 0.015 &&
+      Math.sign(mito.torsoGroup.rotation.z) === -Math.sign(mito.hipsGroup.rotation.z)
+    ) {
+      counterTiltObserved = true;
+    }
+  }
+  assert.ok(
+    maxAbsHipX > 0.012,
+    `Sprint gait should produce natural lateral hip weight shift (max=${maxAbsHipX.toFixed(4)})`
+  );
+  assert.ok(
+    maxPelvicPitch > 0.08,
+    `Sprint gait should apply pelvic anterior tilt (max=${maxPelvicPitch.toFixed(4)})`
+  );
+  assert.ok(
+    counterTiltObserved,
+    'Torso must counter-tilt laterally opposite to hip drop during sprint'
+  );
+
+  // Trigger jump and verify airborne height peak
+  mito.animate(2.0, false, 0, 0.016, false, 0);
+  const baseHipY = mito.hipsGroup.position.y;
+  mito.triggerJump();
+  let peakHipY = baseHipY;
+  for (let step = 1; step <= 30; step += 1) {
+    mito.animate(2.0 + step * 0.02, false, 0, 0.02, false, 0);
+    peakHipY = Math.max(peakHipY, mito.hipsGroup.position.y);
+  }
+  assert.ok(
+    peakHipY - baseHipY > 0.2,
+    `Jump animation should lift hips cleanly (deltaY=${(peakHipY - baseHipY).toFixed(3)})`
+  );
+
+  // Trigger wave emote and verify raised right arm
+  mito.triggerEmote('wave');
+  mito.animate(3.2, false, 0, 0.25, false, 0);
+  assert.ok(
+    mito.rightArm.rotation.x < -1.0,
+    `Wave emote should raise right arm (rotX=${mito.rightArm.rotation.x.toFixed(2)})`
+  );
+
+  // Trigger celebrate emote and verify both arms raised
+  mito.triggerEmote('celebrate');
+  mito.animate(3.6, false, 0, 0.25, false, 0);
+  assert.ok(
+    mito.leftArm.rotation.x < -1.0 && mito.rightArm.rotation.x < -1.0,
+    `Celebrate emote should raise both arms (L=${mito.leftArm.rotation.x.toFixed(2)}, R=${mito.rightArm.rotation.x.toFixed(2)})`
+  );
+
+  // reducedMotion resets active animations immediately
+  mito.animate(3.7, true, 0, 0.016, false, 0);
+  assert.equal(mito.hipsGroup.rotation.x, 0);
+  assert.equal(mito.torsoGroup.rotation.z, 0);
+
+  mito.dispose();
+});
