@@ -5,6 +5,7 @@ import {
   buildHighAltitudeClouds,
   type DioramaPaletteTheme,
 } from '../dioramaProps';
+import { buildThemedPortal } from '../themedPortalBuilder';
 import type { WorldZoneInstance, ZoneBuildContext } from './types';
 
 function seededRandom(seed: number): () => number {
@@ -496,6 +497,19 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   assetManager.trackInScope(scopeId, boulders);
   root.add(pines, boulders);
 
+  // Themed Return Portal back to Aldea Brisa at the south trailhead
+  const villageReturnPortal = buildThemedPortal({
+    id: 'sendero_to_aldea',
+    theme: 'village_breeze',
+    x: 0.0,
+    y: 0.62,
+    z: 14.0,
+    rotY: Math.PI,
+    scale: 0.96,
+  });
+  assetManager.trackInScope(scopeId, villageReturnPortal.group);
+  root.add(villageReturnPortal.group);
+
   return {
     zoneId: 'sendero_cristales',
     root,
@@ -515,6 +529,7 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
       }
       relayRing.rotation.y = elapsed * 0.65;
       relayRing.rotation.x = Math.sin(elapsed * 0.8) * 0.18;
+      villageReturnPortal.update(elapsed, reducedMotion);
       floatingShards.forEach((shard, idx) => {
         shard.rotation.y = elapsed * (0.9 + idx * 0.15);
         shard.position.y = 2.85 + Math.sin(elapsed * 1.9 + idx * 1.4) * 0.18;

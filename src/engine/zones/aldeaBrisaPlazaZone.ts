@@ -10,6 +10,7 @@ import {
 } from '../../core/aldeaTerrainMath';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import { buildAnimatedLowPolyCowHerd } from '../aldeaCowHerd';
+import { buildThemedPortal } from '../themedPortalBuilder';
 import {
   ALDEA_HOUSE_PALETTES,
   appendDistinctAldeaHouse,
@@ -1412,6 +1413,29 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   assetManager.trackInScope(scopeId, rocks);
   root.add(rocks);
 
+  // 9. Themed Low Poly Stone Portals (Ruined/Abandoned at Bridge + Active Forest Crystal in NW Bosque)
+  const bridgeAbandonedPortal = buildThemedPortal({
+    id: 'bridge_abandoned_science',
+    theme: 'ruined_abandoned',
+    x: -2.0,
+    y: computeGroundHeight(-2.0, 21.0) - 0.04,
+    z: 21.0,
+    rotY: Math.PI,
+    scale: 0.96,
+  });
+  const forestCrystalPortal = buildThemedPortal({
+    id: 'forest_to_sendero',
+    theme: 'forest_crystal',
+    x: -9.6,
+    y: computeGroundHeight(-9.6, -13.8) - 0.06,
+    z: -13.8,
+    rotY: 0.62,
+    scale: 1.0,
+  });
+  assetManager.trackInScope(scopeId, bridgeAbandonedPortal.group);
+  assetManager.trackInScope(scopeId, forestCrystalPortal.group);
+  root.add(bridgeAbandonedPortal.group, forestCrystalPortal.group);
+
   return {
     zoneId: 'aldea_brisa_plaza',
     root,
@@ -1425,6 +1449,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
         turbines[i].rotorHub.rotation.z -= dt * (0.95 + i * 0.14);
       }
       beaconObj.rotation.y = elapsed * 0.25;
+      forestCrystalPortal.update(elapsed, reducedMotion);
       terrain.updateWater(elapsed);
       terrain.updateWaterfallMist(elapsed);
       arenalHorizon.update(dt, elapsed, reducedMotion);

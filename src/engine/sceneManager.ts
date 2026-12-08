@@ -287,9 +287,15 @@ function buildZoneTriggerMarkers(
   const portalPostGeos: THREE.BufferGeometry[] = [];
   const inspectRingGeos: THREE.BufferGeometry[] = [];
 
+  const THEMED_3D_PORTAL_TRIGGER_IDS = new Set([
+    'portal_plaza_to_sendero',
+    'portal_sendero_to_plaza',
+    'inspect_islet_lookout',
+  ]);
+
   for (const trigger of layout.triggers) {
-    // Procedural 3D NPCs carry their own body silhouette + floating diegetic quest indicator
-    if (trigger.kind === 'npc') {
+    // Procedural 3D NPCs and full 3D themed portals carry their own diegetic silhouettes
+    if (trigger.kind === 'npc' || THEMED_3D_PORTAL_TRIGGER_IDS.has(trigger.id)) {
       continue;
     }
     const baseGroundY = groundHeightAt(trigger.x, trigger.z);
