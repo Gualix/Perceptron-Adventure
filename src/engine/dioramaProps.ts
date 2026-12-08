@@ -1449,18 +1449,19 @@ export function buildAldeaBrisaTerrain(
     flatShading: true,
   });
 
-  const rings = 16;
-  const segs = 32;
+  const rings = 20;
+  const segs = 36;
   const maxR = 25.4;
   const positions: number[] = [];
-  const colors: number[] = [];
   const indices: number[] = [];
 
   const cGrassA = new THREE.Color('#74b947');
   const cGrassB = new THREE.Color('#8bc954');
-  const cGrassHill = new THREE.Color('#5ca13e');
-  const cPath = new THREE.Color('#e2c792');
-  const cBank = new THREE.Color('#9a8564');
+  const cGrassC = new THREE.Color('#69ad42');
+  const cGrassHill = new THREE.Color('#549439');
+  const cPathA = new THREE.Color('#e3c894');
+  const cPathB = new THREE.Color('#d9bc86');
+  const cBank = new THREE.Color('#9e8968');
   const cRiverbed = new THREE.Color('#5a7a78');
   const tmpCol = new THREE.Color();
 
@@ -1490,30 +1491,8 @@ export function buildAldeaBrisaTerrain(
     return y;
   };
 
-  const pushVertex = (x: number, z: number) => {
-    const y = sampleTerrainY(x, z);
-    positions.push(x, y, z);
-
-    const riverDist = Math.abs(z - getRioBrisaCenterZ(x));
-    if (riverDist < 1.35 && x > -18 && x < 20) {
-      tmpCol.copy(cRiverbed);
-    } else if (riverDist < 2.45 && x > -18 && x < 20) {
-      tmpCol.copy(cBank);
-    } else if (isOnAldeaPath(x, z)) {
-      tmpCol.copy(cPath);
-    } else {
-      const hillFactor = smoothstepRange(0.45, 1.65, y);
-      const checker = (Math.sin(x * 0.55) * Math.cos(z * 0.55) + 1) * 0.5;
-      tmpCol
-        .copy(cGrassA)
-        .lerp(cGrassB, checker * 0.65)
-        .lerp(cGrassHill, hillFactor * 0.6);
-    }
-    colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
-  };
-
   // Center vertex (index 0)
-  pushVertex(0, 0);
+  positions.push(0, sampleTerrainY(0, 0), 0);
   for (let r = 1; r <= rings; r += 1) {
     const radius = (r / rings) * maxR;
     for (let s = 0; s < segs; s += 1) {
@@ -1522,7 +1501,7 @@ export function buildAldeaBrisaTerrain(
         r === rings ? 1 + Math.sin(angle * 5) * 0.028 + Math.cos(angle * 3) * 0.02 : 1;
       const x = Math.cos(angle) * radius * edgeWave;
       const z = Math.sin(angle) * radius * edgeWave;
-      pushVertex(x, z);
+      positions.push(x, sampleTerrainY(x, z), z);
     }
   }
 
@@ -1548,10 +1527,45 @@ export function buildAldeaBrisaTerrain(
 
   const terrainGeo = new THREE.BufferGeometry();
   terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   terrainGeo.setIndex(indices);
   const nonIndexedTerrain = terrainGeo.toNonIndexed();
   terrainGeo.dispose();
+
+  // Assign crisp PER-FACE flat Low Poly colors (all 3 vertices of each triangle share 1 exact color)
+  const posAttr = nonIndexedTerrain.getAttribute('position');
+  const faceColors = new Float32Array(posAttr.count * 3);
+  for (let i = 0; i < posAttr.count; i += 3) {
+    const cx = (posAttr.getX(i) + posAttr.getX(i + 1) + posAttr.getX(i + 2)) / 3;
+    const cy = (posAttr.getY(i) + posAttr.getY(i + 1) + posAttr.getY(i + 2)) / 3;
+    const cz = (posAttr.getZ(i) + posAttr.getZ(i + 1) + posAttr.getZ(i + 2)) / 3;
+
+    const hash = Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1;
+    const riverDist = Math.abs(cz - getRioBrisaCenterZ(cx));
+
+    if (riverDist < 1.35 && cx > -18 && cx < 20) {
+      tmpCol.copy(cRiverbed);
+    } else if (riverDist < 2.25 && cx > -18 && cx < 20) {
+      tmpCol.copy(cBank);
+    } else if (isOnAldeaPath(cx, cz)) {
+      tmpCol.copy(hash > 0.5 ? cPathA : cPathB);
+    } else {
+      const hillFactor = smoothstepRange(0.55, 1.65, cy);
+      if (hash < 0.34) tmpCol.copy(cGrassA);
+      else if (hash < 0.68) tmpCol.copy(cGrassB);
+      else tmpCol.copy(cGrassC);
+      if (hillFactor > 0.05) {
+        tmpCol.lerp(cGrassHill, hillFactor * 0.58);
+      }
+    }
+
+    for (let k = 0; k < 3; k += 1) {
+      const idx = (i + k) * 3;
+      faceColors[idx] = tmpCol.r;
+      faceColors[idx + 1] = tmpCol.g;
+      faceColors[idx + 2] = tmpCol.b;
+    }
+  }
+  nonIndexedTerrain.setAttribute('color', new THREE.BufferAttribute(faceColors, 3));
   nonIndexedTerrain.computeVertexNormals();
 
   const terrainMesh = new THREE.Mesh(nonIndexedTerrain, grassPrimaryMat);
@@ -1559,12 +1573,13 @@ export function buildAldeaBrisaTerrain(
   terrainMesh.receiveShadow = true;
   group.add(terrainMesh);
 
-  // Río Brisa water nestled cleanly inside the carved riverbed + southwest waterfall
+  // Río Brisa: single continuous faceted water ribbon curving cleanly into the SW waterfall
   const waterMat = new THREE.MeshStandardMaterial({
     color: theme.waterColor,
     roughness: 0.75,
     metalness: 0.08,
     flatShading: true,
+    side: THREE.DoubleSide,
   });
   const foamMat = new THREE.MeshStandardMaterial({
     color: '#e8f7fc',
@@ -1573,39 +1588,62 @@ export function buildAldeaBrisaTerrain(
     flatShading: true,
   });
 
-  const riverGeos: THREE.BufferGeometry[] = [];
-  const foamGeos: THREE.BufferGeometry[] = [];
-  const riverSteps = 14;
-  for (let i = 0; i < riverSteps; i += 1) {
-    const t0 = i / riverSteps;
-    const t1 = (i + 1) / riverSteps;
-    const x0 = -15.2 + t0 * 32.5;
-    const x1 = -15.2 + t1 * 32.5;
-    const z0 = getRioBrisaCenterZ(x0);
-    const z1 = getRioBrisaCenterZ(x1);
-    const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.35;
-    const seg = new THREE.BoxGeometry(segLen, 0.14, 3.0);
-    seg.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-    seg.translate((x0 + x1) * 0.5, mainTopY - 0.14, (z0 + z1) * 0.5);
-    riverGeos.push(seg);
+  // Build continuous spine points from SE (+16.8) -> SW cliff lip (-14.8) -> vertical waterfall down
+  const ribbonPoints: [number, number, number][] = [];
+  const riverSegs = 16;
+  for (let i = 0; i <= riverSegs; i += 1) {
+    const t = i / riverSegs;
+    const rx = 16.8 - t * 31.6; // +16.8 down to -14.8
+    const rz = getRioBrisaCenterZ(rx);
+    ribbonPoints.push([rx, mainTopY - 0.16, rz]);
+  }
+  // Smooth waterfall lip curving over the SW cliff edge (-14.8, +18.35)
+  const lipZ = getRioBrisaCenterZ(-14.8);
+  ribbonPoints.push([-15.35, mainTopY - 0.45, lipZ + 0.16]);
+  ribbonPoints.push([-15.55, mainTopY - 1.4, lipZ + 0.24]);
+  ribbonPoints.push([-15.65, mainTopY - 8.8, lipZ + 0.28]);
 
-    if (i % 2 === 0) {
-      const foam = new THREE.BoxGeometry(1.0, 0.05, 0.32);
-      foam.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-      foam.translate((x0 + x1) * 0.5, mainTopY - 0.05, (z0 + z1) * 0.5 + 0.3);
-      foamGeos.push(foam);
+  const halfW = 1.45;
+  // Perpendicular to river flow (-1, 0.24) in XZ is (0.233, 0.972)
+  const perpX = 0.233 * halfW;
+  const perpZ = 0.972 * halfW;
+
+  const rPos: number[] = [];
+  const rIdx: number[] = [];
+  for (let i = 0; i < ribbonPoints.length; i += 1) {
+    const [px, py, pz] = ribbonPoints[i];
+    rPos.push(px - perpX, py, pz - perpZ);
+    rPos.push(px + perpX, py, pz + perpZ);
+    if (i > 0) {
+      const a = (i - 1) * 2;
+      const b = a + 1;
+      const c = i * 2;
+      const d = c + 1;
+      rIdx.push(a, c, b);
+      rIdx.push(b, c, d);
     }
   }
-  // Waterfall sheet cascading off the SW cliff edge (-14.8, +18.4)
-  const fallSheet = new THREE.BoxGeometry(2.7, 9.2, 0.65);
-  fallSheet.rotateY(-0.55);
-  fallSheet.translate(-14.8, mainTopY - 4.5, 18.5);
-  riverGeos.push(fallSheet);
+  const riverRibbonGeo = new THREE.BufferGeometry();
+  riverRibbonGeo.setAttribute('position', new THREE.Float32BufferAttribute(rPos, 3));
+  riverRibbonGeo.setIndex(rIdx);
+  const nonIdxRiver = riverRibbonGeo.toNonIndexed();
+  riverRibbonGeo.dispose();
+  nonIdxRiver.computeVertexNormals();
 
-  const riverMesh = new THREE.Mesh(mergeStaticGeometries(riverGeos), waterMat);
+  const riverMesh = new THREE.Mesh(nonIdxRiver, waterMat);
+  riverMesh.name = 'RioBrisaWaterRibbon';
   riverMesh.receiveShadow = true;
   group.add(riverMesh);
 
+  // Subtle white rapids foam bars nestled flush on the water surface
+  const foamGeos: THREE.BufferGeometry[] = [];
+  for (let i = 1; i < riverSegs; i += 2) {
+    const [fx, fy, fz] = ribbonPoints[i];
+    const foam = new THREE.BoxGeometry(0.95, 0.04, 0.26);
+    foam.rotateY(0.24);
+    foam.translate(fx, fy + 0.03, fz + (i % 4 === 1 ? 0.35 : -0.35));
+    foamGeos.push(foam);
+  }
   const foamMesh = new THREE.Mesh(mergeStaticGeometries(foamGeos), foamMat);
   group.add(foamMesh);
 

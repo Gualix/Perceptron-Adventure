@@ -298,23 +298,29 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     );
     if (i !== 1 && i !== 2) {
       const na = ((i + 1) * Math.PI * 2) / 6;
-      const mx = (px + Math.cos(na) * 1.92) * 0.5;
-      const mz = (pz + Math.sin(na) * 1.92) * 0.5;
+      const nx = Math.cos(na) * 1.92;
+      const nz = Math.sin(na) * 1.92;
+      const dx = nx - px;
+      const dz = nz - pz;
+      const railLen = Math.hypot(dx, dz);
+      const railYaw = Math.atan2(dx, dz);
+      const mx = (px + nx) * 0.5;
+      const mz = (pz + nz) * 0.5;
       pushGeo(
         buckets.timber,
-        new THREE.BoxGeometry(1.82, 0.1, 0.1),
+        new THREE.BoxGeometry(0.1, 0.1, railLen),
         mx,
         plazaY + 1.05,
         mz,
-        -a - Math.PI / 6
+        railYaw
       );
       pushGeo(
         buckets.timber,
-        new THREE.BoxGeometry(1.82, 0.08, 0.08),
+        new THREE.BoxGeometry(0.08, 0.08, railLen),
         mx,
         plazaY + 0.65,
         mz,
-        -a - Math.PI / 6
+        railYaw
       );
     }
   }
@@ -821,6 +827,43 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     rocks.setMatrixAt(i, dummy.matrix);
   }
   rocks.instanceMatrix.needsUpdate = true;
+
+  // Instanced Low Poly grass tufts scattered across meadows & hills (+1 draw call)
+  const tuftBladeA = new THREE.ConeGeometry(0.09, 0.42, 4);
+  tuftBladeA.rotateZ(0.24);
+  tuftBladeA.translate(-0.08, 0.2, 0.04);
+  const tuftBladeB = new THREE.ConeGeometry(0.08, 0.36, 4);
+  tuftBladeB.rotateZ(-0.26);
+  tuftBladeB.translate(0.09, 0.17, -0.04);
+  const tuftBladeC = new THREE.ConeGeometry(0.08, 0.46, 4);
+  tuftBladeC.rotateX(0.2);
+  tuftBladeC.translate(0.0, 0.22, 0.08);
+  const tuftGeo = mergeStaticGeometries([tuftBladeA, tuftBladeB, tuftBladeC]);
+
+  const maxTufts = 90;
+  const grassTufts = new THREE.InstancedMesh(tuftGeo, foliageMat, maxTufts);
+  grassTufts.name = 'AldeaBrisaGrassTufts';
+  grassTufts.receiveShadow = true;
+  let placedTufts = 0;
+  for (let attempt = 0; attempt < 260 && placedTufts < maxTufts; attempt += 1) {
+    const a = rand() * Math.PI * 2;
+    const r = 5.8 + Math.sqrt(rand()) * 16.8;
+    const gx = Math.cos(a) * r;
+    const gz = Math.sin(a) * r;
+    if (Math.abs(gz - getRioBrisaCenterZ(gx)) < 2.6) continue;
+    const gy = computeGroundHeight(gx, gz);
+    const s = 0.75 + rand() * 0.65;
+    dummy.position.set(gx, gy - 0.02, gz);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.scale.set(s, s, s);
+    dummy.updateMatrix();
+    grassTufts.setMatrixAt(placedTufts, dummy.matrix);
+    placedTufts += 1;
+  }
+  grassTufts.count = placedTufts;
+  grassTufts.instanceMatrix.needsUpdate = true;
+  assetManager.trackInScope(scopeId, grassTufts);
+  root.add(grassTufts);
 
   // 8. High-altitude 3D matte sky clouds
   const skyClouds = buildHighAltitudeClouds(theme, 4041);
