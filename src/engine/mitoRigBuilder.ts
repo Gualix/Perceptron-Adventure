@@ -3044,36 +3044,36 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       leftLegRig.shin.rotation.x = leftKneeRot;
       rightLegRig.shin.rotation.x = rightKneeRot;
 
-      // Pelvis vertical stride bounce, lateral weight shift, anterior tilt & yaw
-      const strideBob = Math.abs(sinP) * (0.04 + blendSprint * 0.024) * blendMove;
-      const strideDrop = -(0.016 + blendSprint * 0.016) * blendMove;
-      const lateralWeightShift = cosP * (0.016 + blendSprint * 0.01) * blendMove;
+      // Pelvis vertical stride bounce, clear lateral weight shift, anterior tilt & visible pelvic twist
+      const strideBob = Math.abs(sinP) * (0.044 + blendSprint * 0.028) * blendMove;
+      const strideDrop = -(0.018 + blendSprint * 0.018) * blendMove;
+      const lateralWeightShift = cosP * (0.034 + blendSprint * 0.018) * blendMove;
       const stopInertia =
-        sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.14 : 0;
+        sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.16 : 0;
 
       hipsGroup.position.x = swayWave * 0.008 * idleWeight + lateralWeightShift;
       hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
       hipsGroup.rotation.x =
-        (0.05 + blendSprint * 0.08) * blendMove +
-        doubleBounce * 0.022 * blendMove +
+        (0.06 + blendSprint * 0.09) * blendMove +
+        doubleBounce * 0.03 * blendMove +
         stopInertia * 0.35;
       hipsGroup.rotation.y =
-        sinP * (0.11 + blendSprint * 0.04) * blendMove + swayLag * 0.012 * idleWeight;
+        sinP * (0.2 + blendSprint * 0.09) * blendMove + swayLag * 0.012 * idleWeight;
       hipsGroup.rotation.z =
-        sinP * (0.042 + blendSprint * 0.016) * blendMove + swayWave * 0.014 * idleWeight;
+        sinP * (0.085 + blendSprint * 0.035) * blendMove + swayWave * 0.014 * idleWeight;
 
-      // Torso forward lean, double-frequency spine bounce, counter-tilt & lagged counter-twist
+      // Torso forward lean, double-frequency spine bounce, counter-tilt & net counter-twist against hips
       torsoGroup.rotation.x =
         (0.07 + blendSprint * 0.12) * blendMove +
-        doubleBounce * (0.018 + blendSprint * 0.022) * blendMove +
+        doubleBounce * (0.026 + blendSprint * 0.028) * blendMove +
         stopInertia -
         breathWave * 0.014 * idleWeight;
       torsoGroup.rotation.y =
-        -sinLag * (0.14 + blendSprint * 0.06) * blendMove -
+        -sinLag * (0.34 + blendSprint * 0.14) * blendMove -
         swayLag * 0.014 * idleWeight +
         lookAroundTorsoYaw;
       torsoGroup.rotation.z =
-        -hipsGroup.rotation.z * 0.72 * blendMove - swayLag * 0.018 * idleWeight;
+        -hipsGroup.rotation.z * 0.85 * blendMove - swayLag * 0.018 * idleWeight;
       const chestExpand = breathWave * idleWeight;
       torsoGroup.scale.set(
         1 + chestExpand * 0.008,
