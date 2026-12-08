@@ -97,7 +97,7 @@ function finalizeFacetedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometr
  * Builds a chamfered 3-tier octagonal beveled box with crisp flat-shaded catch planes
  * along every vertical edge and top/bottom rim — signature high-detail Low Poly craft.
  */
-function createBeveledBoxGeometry(
+export function createBeveledBoxGeometry(
   w: number,
   h: number,
   d: number,
@@ -276,7 +276,7 @@ function createMinimalBeveledBoxGeometry(
 /**
  * Builds a chamfered polygonal prism (beveled cylinder) with flat shaded facets.
  */
-function createBeveledPrismGeometry(
+export function createBeveledPrismGeometry(
   rTop: number,
   rBottom: number,
   h: number,
@@ -342,7 +342,7 @@ function createBeveledPrismGeometry(
  * Builds a crisp angular faceted lock/spike wedge (diamond-hex cross-section) for hair & beard.
  * Base sits at origin (y=0), extends toward +Y (or custom direction via rotation).
  */
-function createFacetedWedgeGeometry(
+export function createFacetedWedgeGeometry(
   baseW: number,
   baseD: number,
   length: number,
@@ -434,7 +434,7 @@ const EYELID_CLOSED_ROT_X = 0.0;
  * - clean faceted cheekbones, tapered strong heroic jaw, chamfered chin
  * - chunky beveled outer ears integrated seamlessly on the sides
  */
-function buildFacetedHeadGeometry(): THREE.BufferGeometry {
+export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
   // Structured 7-tier x 12-column planar-beveled head loft
@@ -655,7 +655,7 @@ function buildFacetedHeadGeometry(): THREE.BufferGeometry {
   return mergeStaticGeometries(parts);
 }
 
-function buildFacetedInnerEarsGeometry(): THREE.BufferGeometry {
+export function buildFacetedInnerEarsGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1] as const) {
     // Embedded cleanly on front-outer ear face with positive relief (zero coplanar z-fighting)
@@ -672,7 +672,7 @@ function buildFacetedInnerEarsGeometry(): THREE.BufferGeometry {
  * Builds the signature chunky beveled prismatic nose from reference Images 1-3:
  * narrow bridge rising between eyes, broader angled tip, crisp underside bevel.
  */
-function buildPrismaticNoseGeometry(): THREE.BufferGeometry {
+export function buildPrismaticNoseGeometry(): THREE.BufferGeometry {
   const nose = createBeveledBoxGeometry(
     0.064,
     0.06,
@@ -692,7 +692,7 @@ function buildPrismaticNoseGeometry(): THREE.BufferGeometry {
  * Builds a sturdy beveled Low Poly neck deeply anchored into both the torso and skull base
  * so head pitch/tilt never exposes a neck gap.
  */
-function buildFacetedNeckGeometry(): THREE.BufferGeometry {
+export function buildFacetedNeckGeometry(): THREE.BufferGeometry {
   const neck = createBeveledPrismGeometry(0.09, 0.116, 0.2, 8, 0.014, 1.06, 0.94);
   neck.translate(0, 0.095, 0);
   return neck;
@@ -706,7 +706,7 @@ function buildFacetedNeckGeometry(): THREE.BufferGeometry {
  * - solid 2-block beveled thumb rooted cleanly into the palm's thenar pad
  * - 4 sturdy angular beveled fingers united across the palm with crisp bevel grooves & zero floating tips
  */
-function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
+export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
   const inner = -side;
   const parts: THREE.BufferGeometry[] = [];
 
