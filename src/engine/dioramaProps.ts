@@ -1291,10 +1291,100 @@ export function getRioBrisaCenterZ(x: number): number {
   return 14.8 - x * 0.24;
 }
 
+function smoothstepRange(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function distToSegment2D(
+  px: number,
+  pz: number,
+  x1: number,
+  z1: number,
+  x2: number,
+  z2: number
+): number {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  if (lenSq < 1e-6) return Math.hypot(px - x1, pz - z1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (pz - z1) * dz) / lenSq));
+  return Math.hypot(px - (x1 + dx * t), pz - (z1 + dz * t));
+}
+
+const ALDEA_PATH_SEGMENTS: readonly [number, number, number, number, number][] = [
+  [-4.2, -0.4, -9.4, -1.6, 1.35], // Plaza -> Casa de Mito
+  [1.2, -4.0, 4.6, -7.8, 1.25], // Plaza -> Capilla
+  [-3.0, -3.5, -8.8, -12.8, 1.2], // Plaza -> Bosque / Sendero
+  [4.8, -6.4, 11.4, -10.4, 1.15], // Capilla -> Eólicas hill
+  [-3.4, 3.2, -8.4, 6.4, 1.2], // Plaza -> Campo Ganadero
+  [4.2, 1.0, 12.2, 2.2, 1.15], // Plaza -> East pasture
+  [7.4, 2.0, 9.8, 6.2, 1.1], // East -> Campos
+  [-0.4, 4.2, -2.0, 13.8, 1.35], // Plaza -> Puente del Río Brisa
+  [-2.0, 17.4, -2.0, 21.0, 1.5], // South bridge landing
+];
+
+function isOnAldeaPath(x: number, z: number): boolean {
+  if (Math.hypot(x, z) <= 5.2) return true;
+  if (Math.hypot(x - -2.0, z - 20.5) <= 2.65) return true;
+  for (const [x1, z1, x2, z2, halfW] of ALDEA_PATH_SEGMENTS) {
+    if (distToSegment2D(x, z, x1, z1, x2, z2) <= halfW) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Expanded Low Poly Aldea Brisa floating island (radius ~25 m) inspired by the
- * Costa Rican village reference: terraced faceted cliff, soft NW/NE hills,
- * Río Brisa diagonal channel with waterfall, and walkable timber bridge.
+ * Shared continuous terrain height function for Aldea Brisa (used by both the
+ * triangulated 3D terrain mesh and Mito/prop grounding so nothing floats or clips).
+ */
+export function computeAldeaBrisaGroundHeight(x: number, z: number): number {
+  const mainTopY = 0.34;
+
+  // Walkable arched timber bridge spanning Río Brisa at x in [-3.8, -0.2], z in [13.0, 17.8]
+  if (x >= -3.8 && x <= -0.2 && z >= 13.0 && z <= 17.8) {
+    const t = Math.max(-0.5, Math.min(0.5, (z - 15.4) / 4.4));
+    return Number((mainTopY + 0.24 + Math.cos(t * Math.PI) * 0.44).toFixed(3));
+  }
+
+  let y = mainTopY;
+
+  // Smooth organic hills (no stepped cylinders!)
+  const hills: readonly [number, number, number, number, number][] = [
+    [-14.5, -12.5, 10.5, 9.5, 1.35], // NW Bosque hill
+    [14.5, -14.2, 9.2, 8.2, 1.85], // NE Eólicas hill
+    [4.6, -11.2, 7.6, 6.4, 0.72], // N-NE Capilla knoll
+    [-12.4, -2.0, 6.2, 5.6, 0.24], // Casa de Mito subtle rise
+  ];
+  for (const [cx, cz, rx, rz, addH] of hills) {
+    const d = Math.hypot((x - cx) / rx, (z - cz) / rz);
+    if (d < 1.0) {
+      const w = smoothstepRange(1.0, 0.0, d);
+      y += addH * w * w;
+    }
+  }
+
+  // Carved concave riverbed for Río Brisa (outside the bridge deck)
+  const riverZ = getRioBrisaCenterZ(x);
+  const riverDist = Math.abs(z - riverZ);
+  if (riverDist < 2.6 && x > -18 && x < 20) {
+    const carve = smoothstepRange(2.6, 0.65, riverDist);
+    y -= carve * 0.72;
+  }
+
+  // Gentle Low Poly micro-undulation outside flat plaza & paths
+  if (Math.hypot(x, z) > 5.5 && riverDist > 2.6) {
+    y += Math.sin(x * 0.34) * Math.cos(z * 0.31) * 0.08;
+  }
+
+  return Number(y.toFixed(3));
+}
+
+/**
+ * Expanded Low Poly Aldea Brisa floating island (radius ~25.5 m) with a continuous
+ * triangulated vertex-colored surface (zero Z-fighting, zero cylinder hills),
+ * carved Río Brisa riverbed + waterfall, and faceted cliff strata.
  */
 export function buildAldeaBrisaTerrain(
   theme: DioramaPaletteTheme
@@ -1315,21 +1405,20 @@ export function buildAldeaBrisaTerrain(
 
   // Faceted inverted cliff strata under the island
   const strataLayers: readonly [number, number, number, number, number][] = [
-    [25.6, 23.4, 2.2, -0.76, 0],
-    [23.2, 18.8, 3.8, -3.76, 1],
-    [18.6, 11.4, 5.2, -8.26, 2],
-    [11.2, 2.6, 6.2, -13.96, 3],
+    [25.6, 23.2, 2.3, -0.82, 0],
+    [23.0, 18.4, 3.9, -3.9, 1],
+    [18.2, 11.0, 5.2, -8.45, 2],
+    [10.8, 2.4, 6.2, -14.1, 3],
   ];
   strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx]) => {
-    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 18, 1);
-    // Subtle organic cliff faceting
+    const geo = new THREE.CylinderGeometry(rTop, rBot, h, 20, 1);
     const pos = geo.attributes.position;
     for (let i = 0; i < pos.count; i += 1) {
       const vx = pos.getX(i);
       const vy = pos.getY(i);
       const vz = pos.getZ(i);
       const angle = Math.atan2(vz, vx);
-      const wave = 1 + Math.sin(angle * 5 + matIdx) * 0.032 + Math.cos(angle * 3) * 0.025;
+      const wave = 1 + Math.sin(angle * 5 + matIdx) * 0.028 + Math.cos(angle * 3) * 0.02;
       pos.setXYZ(i, vx * wave, vy, vz * wave);
     }
     geo.computeVertexNormals();
@@ -1339,10 +1428,11 @@ export function buildAldeaBrisaTerrain(
     group.add(mesh);
   });
 
-  // Main lush meadow cap
+  // Continuous triangulated island surface with Low Poly vertex colors (grass, paths, riverbanks)
   const grassPrimaryMat = new THREE.MeshStandardMaterial({
-    color: theme.grassPrimary,
-    roughness: 0.88,
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.9,
     metalness: 0.02,
     flatShading: true,
   });
@@ -1352,96 +1442,132 @@ export function buildAldeaBrisaTerrain(
     metalness: 0.02,
     flatShading: true,
   });
-
-  const meadowGeo = new THREE.CylinderGeometry(25.2, 25.6, 0.72, 20, 1);
-  meadowGeo.translate(0, mainTopY - 0.36, 0);
-  const meadowMesh = new THREE.Mesh(meadowGeo, grassPrimaryMat);
-  meadowMesh.receiveShadow = true;
-  group.add(meadowMesh);
-
-  // Soft terraced hills (NW Bosque, NE Eólicas, N Capilla ridge)
-  const hillSpecs: readonly [number, number, number, number, number][] = [
-    [-14.5, -12.5, 9.6, 8.6, 1.45], // NW Forest hill
-    [14.2, -14.2, 8.4, 7.6, 1.95], // NE Wind turbine hill
-    [4.6, -11.2, 6.8, 5.8, 0.92], // N-NE Chapel knoll
-    [-12.5, -2.0, 5.8, 5.4, 0.56], // Mito's house gentle rise
-  ];
-  const hillGeos: THREE.BufferGeometry[] = [];
-  for (const [cx, cz, rx, rz, topY] of hillSpecs) {
-    const h = Math.max(0.28, topY - mainTopY);
-    const geo = new THREE.CylinderGeometry(0.68, 1.0, h, 10, 1);
-    geo.scale(rx, 1, rz);
-    geo.translate(cx, mainTopY + h * 0.5 - 0.04, cz);
-    hillGeos.push(geo);
-  }
-  const hillMesh = new THREE.Mesh(mergeStaticGeometries(hillGeos), grassSecondaryMat);
-  hillMesh.receiveShadow = true;
-  group.add(hillMesh);
-
-  // Warm sandy village footpaths connecting Plaza -> Casa de Mito, Bosque, Capilla, Campo Ganadero, Campos, Puente
   const sandPathMat = new THREE.MeshStandardMaterial({
     color: theme.sandPath,
     roughness: 0.91,
     metalness: 0.02,
     flatShading: true,
   });
-  const pathGeos: THREE.BufferGeometry[] = [];
-  // Central plaza apron
-  const plazaApron = new THREE.CylinderGeometry(5.1, 5.3, 0.08, 16);
-  plazaApron.translate(0, mainTopY + 0.02, 0);
-  pathGeos.push(plazaApron);
 
-  const addPathStrip = (
-    x1: number,
-    z1: number,
-    x2: number,
-    z2: number,
-    width: number,
-    yOff = 0.03
-  ) => {
-    const dx = x2 - x1;
-    const dz = z2 - z1;
-    const len = Math.hypot(dx, dz);
-    if (len < 0.1) return;
-    const g = new THREE.BoxGeometry(width, 0.06, len + width * 0.4);
-    g.rotateY(Math.atan2(dx, dz));
-    g.translate((x1 + x2) * 0.5, mainTopY + yOff, (z1 + z2) * 0.5);
-    pathGeos.push(g);
+  const rings = 16;
+  const segs = 32;
+  const maxR = 25.4;
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  const cGrassA = new THREE.Color('#74b947');
+  const cGrassB = new THREE.Color('#8bc954');
+  const cGrassHill = new THREE.Color('#5ca13e');
+  const cPath = new THREE.Color('#e2c792');
+  const cBank = new THREE.Color('#9a8564');
+  const cRiverbed = new THREE.Color('#5a7a78');
+  const tmpCol = new THREE.Color();
+
+  const sampleTerrainY = (x: number, z: number): number => {
+    // Raw ground height without the bridge deck override so the riverbed stays carved under the bridge
+    let y = mainTopY;
+    const hills: readonly [number, number, number, number, number][] = [
+      [-14.5, -12.5, 10.5, 9.5, 1.35],
+      [14.5, -14.2, 9.2, 8.2, 1.85],
+      [4.6, -11.2, 7.6, 6.4, 0.72],
+      [-12.4, -2.0, 6.2, 5.6, 0.24],
+    ];
+    for (const [cx, cz, rx, rz, addH] of hills) {
+      const d = Math.hypot((x - cx) / rx, (z - cz) / rz);
+      if (d < 1.0) {
+        const w = smoothstepRange(1.0, 0.0, d);
+        y += addH * w * w;
+      }
+    }
+    const riverDist = Math.abs(z - getRioBrisaCenterZ(x));
+    if (riverDist < 2.6 && x > -18 && x < 20) {
+      y -= smoothstepRange(2.6, 0.65, riverDist) * 0.72;
+    }
+    if (Math.hypot(x, z) > 5.5 && riverDist > 2.6) {
+      y += Math.sin(x * 0.34) * Math.cos(z * 0.31) * 0.08;
+    }
+    return y;
   };
-  // Plaza -> Casa de Mito (West)
-  addPathStrip(-4.2, -0.4, -9.2, -1.6, 2.3);
-  // Plaza -> Capilla (N-NE)
-  addPathStrip(1.4, -4.0, 4.4, -7.8, 2.2);
-  // Plaza -> Bosque / Sendero (NW)
-  addPathStrip(-3.2, -3.6, -8.5, -12.5, 2.1);
-  // Plaza -> Eólicas hill foot (NE)
-  addPathStrip(4.8, -6.4, 11.4, -10.4, 1.9);
-  // Plaza -> Campo Ganadero (SW)
-  addPathStrip(-3.4, 3.2, -8.0, 6.2, 2.1);
-  // Plaza -> Campos / East pasture (E-SE)
-  addPathStrip(4.2, 1.2, 11.8, 2.4, 2.0);
-  addPathStrip(7.4, 2.2, 9.6, 6.4, 1.9);
-  // Plaza -> Puente del Río Brisa (South)
-  addPathStrip(-0.4, 4.4, -2.0, 14.0, 2.4);
-  // South landing beyond the bridge (future Portal a la Plaza de la Ciencia)
-  addPathStrip(-2.0, 17.6, -2.0, 21.0, 2.8);
-  const southLandingPad = new THREE.CylinderGeometry(2.6, 2.8, 0.08, 12);
-  southLandingPad.translate(-2.0, mainTopY + 0.02, 20.6);
-  pathGeos.push(southLandingPad);
 
-  const pathMesh = new THREE.Mesh(mergeStaticGeometries(pathGeos), sandPathMat);
-  pathMesh.receiveShadow = true;
-  group.add(pathMesh);
+  const pushVertex = (x: number, z: number) => {
+    const y = sampleTerrainY(x, z);
+    positions.push(x, y, z);
 
-  // Río Brisa diagonal water channel + southwest waterfall
+    const riverDist = Math.abs(z - getRioBrisaCenterZ(x));
+    if (riverDist < 1.35 && x > -18 && x < 20) {
+      tmpCol.copy(cRiverbed);
+    } else if (riverDist < 2.45 && x > -18 && x < 20) {
+      tmpCol.copy(cBank);
+    } else if (isOnAldeaPath(x, z)) {
+      tmpCol.copy(cPath);
+    } else {
+      const hillFactor = smoothstepRange(0.45, 1.65, y);
+      const checker = (Math.sin(x * 0.55) * Math.cos(z * 0.55) + 1) * 0.5;
+      tmpCol
+        .copy(cGrassA)
+        .lerp(cGrassB, checker * 0.65)
+        .lerp(cGrassHill, hillFactor * 0.6);
+    }
+    colors.push(tmpCol.r, tmpCol.g, tmpCol.b);
+  };
+
+  // Center vertex (index 0)
+  pushVertex(0, 0);
+  for (let r = 1; r <= rings; r += 1) {
+    const radius = (r / rings) * maxR;
+    for (let s = 0; s < segs; s += 1) {
+      const angle = (s / segs) * Math.PI * 2;
+      const edgeWave =
+        r === rings ? 1 + Math.sin(angle * 5) * 0.028 + Math.cos(angle * 3) * 0.02 : 1;
+      const x = Math.cos(angle) * radius * edgeWave;
+      const z = Math.sin(angle) * radius * edgeWave;
+      pushVertex(x, z);
+    }
+  }
+
+  // Center fan triangles
+  for (let s = 0; s < segs; s += 1) {
+    const next = (s + 1) % segs;
+    indices.push(0, 1 + next, 1 + s);
+  }
+  // Concentric rings
+  for (let r = 1; r < rings; r += 1) {
+    const ringStart = 1 + (r - 1) * segs;
+    const nextRingStart = 1 + r * segs;
+    for (let s = 0; s < segs; s += 1) {
+      const next = (s + 1) % segs;
+      const a = ringStart + s;
+      const b = ringStart + next;
+      const c = nextRingStart + s;
+      const d = nextRingStart + next;
+      indices.push(a, b, d);
+      indices.push(a, d, c);
+    }
+  }
+
+  const terrainGeo = new THREE.BufferGeometry();
+  terrainGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  terrainGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  terrainGeo.setIndex(indices);
+  const nonIndexedTerrain = terrainGeo.toNonIndexed();
+  terrainGeo.dispose();
+  nonIndexedTerrain.computeVertexNormals();
+
+  const terrainMesh = new THREE.Mesh(nonIndexedTerrain, grassPrimaryMat);
+  terrainMesh.name = 'AldeaBrisaTriangulatedGround';
+  terrainMesh.receiveShadow = true;
+  group.add(terrainMesh);
+
+  // Río Brisa water nestled cleanly inside the carved riverbed + southwest waterfall
   const waterMat = new THREE.MeshStandardMaterial({
     color: theme.waterColor,
-    roughness: 0.76,
+    roughness: 0.75,
     metalness: 0.08,
     flatShading: true,
   });
   const foamMat = new THREE.MeshStandardMaterial({
-    color: '#e6f5fb',
+    color: '#e8f7fc',
     roughness: 0.88,
     metalness: 0.02,
     flatShading: true,
@@ -1449,31 +1575,31 @@ export function buildAldeaBrisaTerrain(
 
   const riverGeos: THREE.BufferGeometry[] = [];
   const foamGeos: THREE.BufferGeometry[] = [];
-  const riverSteps = 12;
+  const riverSteps = 14;
   for (let i = 0; i < riverSteps; i += 1) {
     const t0 = i / riverSteps;
     const t1 = (i + 1) / riverSteps;
-    const x0 = -14.8 + t0 * 32.0;
-    const x1 = -14.8 + t1 * 32.0;
+    const x0 = -15.2 + t0 * 32.5;
+    const x1 = -15.2 + t1 * 32.5;
     const z0 = getRioBrisaCenterZ(x0);
     const z1 = getRioBrisaCenterZ(x1);
     const segLen = Math.hypot(x1 - x0, z1 - z0) + 0.35;
-    const seg = new THREE.BoxGeometry(segLen, 0.14, 2.85);
+    const seg = new THREE.BoxGeometry(segLen, 0.14, 3.0);
     seg.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-    seg.translate((x0 + x1) * 0.5, mainTopY + 0.03, (z0 + z1) * 0.5);
+    seg.translate((x0 + x1) * 0.5, mainTopY - 0.14, (z0 + z1) * 0.5);
     riverGeos.push(seg);
 
     if (i % 2 === 0) {
-      const foam = new THREE.BoxGeometry(1.05, 0.05, 0.34);
+      const foam = new THREE.BoxGeometry(1.0, 0.05, 0.32);
       foam.rotateY(-Math.atan2(z1 - z0, x1 - x0));
-      foam.translate((x0 + x1) * 0.5, mainTopY + 0.11, (z0 + z1) * 0.5 + 0.35);
+      foam.translate((x0 + x1) * 0.5, mainTopY - 0.05, (z0 + z1) * 0.5 + 0.3);
       foamGeos.push(foam);
     }
   }
-  // Waterfall sheet cascading off the SW cliff edge (-14.2, +18.2)
-  const fallSheet = new THREE.BoxGeometry(2.6, 8.8, 0.65);
+  // Waterfall sheet cascading off the SW cliff edge (-14.8, +18.4)
+  const fallSheet = new THREE.BoxGeometry(2.7, 9.2, 0.65);
   fallSheet.rotateY(-0.55);
-  fallSheet.translate(-14.5, mainTopY - 4.3, 18.4);
+  fallSheet.translate(-14.8, mainTopY - 4.5, 18.5);
   riverGeos.push(fallSheet);
 
   const riverMesh = new THREE.Mesh(mergeStaticGeometries(riverGeos), waterMat);
@@ -1495,9 +1621,9 @@ export function buildAldeaBrisaTerrain(
     for (let i = 0; i < mistCount; i += 1) {
       const phase = (elapsed * 0.55 + i / mistCount) % 1;
       _instDummy.position.set(
-        -14.6 + Math.sin(elapsed + i * 1.4) * 0.45,
+        -14.9 + Math.sin(elapsed + i * 1.4) * 0.45,
         mainTopY - 0.6 - phase * 7.8,
-        18.6 + Math.cos(elapsed * 0.8 + i) * 0.35
+        18.7 + Math.cos(elapsed * 0.8 + i) * 0.35
       );
       const s = 0.65 + phase * 0.9;
       _instDummy.scale.set(s, s * 0.72, s);
@@ -1731,8 +1857,8 @@ export interface LowPolyCowSpec {
 }
 
 /**
- * Builds a batched Low Poly cow herd (Holstein black/white and brown/white)
- * in just 4 draw calls total, matching the Campo Ganadero & east pasture in the reference.
+ * Builds a batched, sculpted Low Poly cow herd (Holstein black/white and brown/white)
+ * using chamfered/faceted cylinders & tapered limbs (no raw Minecraft cubes) in 4 draw calls.
  */
 export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Group {
   const group = new THREE.Group();
@@ -1771,7 +1897,7 @@ export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Gro
   for (const spec of specs) {
     const s = spec.scale ?? 1.0;
     const isResting = spec.pose === 'resting';
-    const bodyY = isResting ? 0.32 : 0.72;
+    const bodyY = isResting ? 0.34 : 0.76;
     const patchBucket = spec.variant === 'holstein' ? blackGeos : brownGeos;
     const cosR = Math.cos(spec.rotY);
     const sinR = Math.sin(spec.rotY);
@@ -1781,8 +1907,12 @@ export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Gro
       geo: THREE.BufferGeometry,
       lx: number,
       ly: number,
-      lz: number
+      lz: number,
+      rx = 0,
+      rz = 0
     ) => {
+      if (rx !== 0) geo.rotateX(rx);
+      if (rz !== 0) geo.rotateZ(rz);
       geo.scale(s, s, s);
       if (spec.rotY !== 0) geo.rotateY(spec.rotY);
       const wx = spec.x + (lx * cosR + lz * sinR) * s;
@@ -1791,34 +1921,70 @@ export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Gro
       bucket.push(geo);
     };
 
-    // Main barrel body
-    addPart(whiteGeos, new THREE.BoxGeometry(0.62, 0.54, 1.18), 0, bodyY, 0);
-    // Decorative coat patches
-    addPart(patchBucket, new THREE.BoxGeometry(0.64, 0.34, 0.42), 0, bodyY + 0.06, -0.18);
-    addPart(patchBucket, new THREE.BoxGeometry(0.64, 0.28, 0.34), 0, bodyY - 0.02, 0.32);
+    // Sculpted octagonal barrel torso (horizontally oriented along Z)
+    const torso = new THREE.CylinderGeometry(0.32, 0.36, 1.18, 7);
+    torso.scale(0.95, 1.0, 0.88);
+    addPart(whiteGeos, torso, 0, bodyY, 0, Math.PI * 0.5);
 
-    // Head + muzzle + ears + small horns
-    const headY = isResting ? bodyY + 0.16 : bodyY + 0.22;
-    addPart(whiteGeos, new THREE.BoxGeometry(0.42, 0.38, 0.44), 0, headY, 0.76);
-    addPart(muzzleGeos, new THREE.BoxGeometry(0.34, 0.22, 0.16), 0, headY - 0.08, 1.0);
+    // Organic saddle & rump coat patches hugging the octagonal barrel
+    const patchA = new THREE.CylinderGeometry(0.34, 0.37, 0.42, 7);
+    patchA.scale(0.97, 1.0, 0.9);
+    addPart(patchBucket, patchA, 0, bodyY + 0.02, -0.16, Math.PI * 0.5);
+
+    const patchB = new THREE.CylinderGeometry(0.33, 0.34, 0.32, 7);
+    patchB.scale(0.97, 1.0, 0.9);
+    addPart(patchBucket, patchB, 0, bodyY + 0.01, 0.34, Math.PI * 0.5);
+
+    // Sloped neck + faceted chamfered head + soft muzzle + angled ears & horns
+    const neck = new THREE.CylinderGeometry(0.18, 0.24, 0.42, 6);
+    addPart(whiteGeos, neck, 0, bodyY + 0.14, 0.56, 0.52);
+
+    const headY = isResting ? bodyY + 0.22 : bodyY + 0.28;
+    const head = new THREE.CylinderGeometry(0.16, 0.21, 0.44, 6);
+    addPart(whiteGeos, head, 0, headY, 0.82, Math.PI * 0.42);
+
+    const muzzle = new THREE.CylinderGeometry(0.14, 0.16, 0.18, 6);
+    addPart(muzzleGeos, muzzle, 0, headY - 0.09, 1.02, Math.PI * 0.48);
+
+    // Angled ears + small upward horns
     addPart(
       patchBucket,
-      new THREE.BoxGeometry(0.14, 0.1, 0.12),
-      -0.26,
-      headY + 0.08,
-      0.68
+      new THREE.ConeGeometry(0.07, 0.18, 4),
+      -0.24,
+      headY + 0.06,
+      0.72,
+      0,
+      1.15
     );
     addPart(
       patchBucket,
-      new THREE.BoxGeometry(0.14, 0.1, 0.12),
-      0.26,
-      headY + 0.08,
-      0.68
+      new THREE.ConeGeometry(0.07, 0.18, 4),
+      0.24,
+      headY + 0.06,
+      0.72,
+      0,
+      -1.15
     );
-    addPart(muzzleGeos, new THREE.ConeGeometry(0.04, 0.14, 4), -0.14, headY + 0.24, 0.68);
-    addPart(muzzleGeos, new THREE.ConeGeometry(0.04, 0.14, 4), 0.14, headY + 0.24, 0.68);
+    addPart(
+      muzzleGeos,
+      new THREE.ConeGeometry(0.035, 0.16, 5),
+      -0.13,
+      headY + 0.22,
+      0.7,
+      -0.2,
+      0.35
+    );
+    addPart(
+      muzzleGeos,
+      new THREE.ConeGeometry(0.035, 0.16, 5),
+      0.13,
+      headY + 0.22,
+      0.7,
+      -0.2,
+      -0.35
+    );
 
-    // 4 legs (standing) or tucked hooves (resting)
+    // Tapered legs with dark hooves (standing)
     if (!isResting) {
       const legCoords: readonly [number, number][] = [
         [-0.2, 0.38],
@@ -1827,12 +1993,39 @@ export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Gro
         [0.2, -0.38],
       ];
       for (const [lx, lz] of legCoords) {
-        addPart(whiteGeos, new THREE.BoxGeometry(0.14, 0.48, 0.14), lx, 0.24, lz);
-        addPart(blackGeos, new THREE.BoxGeometry(0.15, 0.08, 0.15), lx, 0.04, lz);
+        addPart(
+          whiteGeos,
+          new THREE.CylinderGeometry(0.08, 0.055, 0.52, 5),
+          lx,
+          0.28,
+          lz
+        );
+        addPart(
+          blackGeos,
+          new THREE.CylinderGeometry(0.062, 0.07, 0.09, 5),
+          lx,
+          0.045,
+          lz
+        );
       }
     }
-    // Tail
-    addPart(patchBucket, new THREE.BoxGeometry(0.06, 0.34, 0.06), 0, bodyY - 0.14, -0.62);
+    // Tapered tail with tuft
+    addPart(
+      whiteGeos,
+      new THREE.CylinderGeometry(0.025, 0.018, 0.4, 4),
+      0,
+      bodyY - 0.14,
+      -0.64,
+      -0.22
+    );
+    addPart(
+      patchBucket,
+      new THREE.ConeGeometry(0.045, 0.12, 4),
+      0,
+      bodyY - 0.35,
+      -0.69,
+      Math.PI
+    );
   }
 
   if (whiteGeos.length > 0) {
@@ -1857,4 +2050,470 @@ export function buildLowPolyCowHerd(specs: readonly LowPolyCowSpec[]): THREE.Gro
   }
 
   return group;
+}
+
+export interface VillageArchitectureBuckets {
+  readonly wall: THREE.BufferGeometry[];
+  readonly roof: THREE.BufferGeometry[];
+  readonly timber: THREE.BufferGeometry[];
+  readonly stone: THREE.BufferGeometry[];
+  readonly window: THREE.BufferGeometry[];
+  readonly gold: THREE.BufferGeometry[];
+  readonly pink: THREE.BufferGeometry[];
+  readonly yellow: THREE.BufferGeometry[];
+  readonly foliage: THREE.BufferGeometry[];
+}
+
+function createGablePrismGeometry(
+  width: number,
+  height: number,
+  depth: number
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-width * 0.5, 0);
+  shape.lineTo(width * 0.5, 0);
+  shape.lineTo(0, height);
+  shape.closePath();
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
+}
+
+export interface CostaRicanHouseSpec {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotY: number;
+  readonly width?: number;
+  readonly depth?: number;
+  readonly wallHeight?: number;
+  readonly isMitoHouse?: boolean;
+}
+
+/**
+ * Appends a detailed Costa Rican Low Poly village house (stone plinth, cream stucco walls,
+ * true pitched gable terracotta roof with overhanging eaves & ridge beam, recessed dark-blue
+ * windows with timber sills & shutters, covered front porch with columns & steps, chimney,
+ * and optional Casa de Mito signature curved hammock + lush climbing bougainvillea) into
+ * shared material buckets (0 extra draw calls per house!).
+ */
+export function appendCostaRicanHouse(
+  buckets: VillageArchitectureBuckets,
+  spec: CostaRicanHouseSpec
+): void {
+  const w = spec.width ?? 3.6;
+  const d = spec.depth ?? 3.0;
+  const h = spec.wallHeight ?? 2.25;
+  const porchDepth = spec.isMitoHouse ? 1.45 : 1.05;
+  const cosR = Math.cos(spec.rotY);
+  const sinR = Math.sin(spec.rotY);
+
+  const push = (
+    bucket: THREE.BufferGeometry[],
+    geo: THREE.BufferGeometry,
+    lx: number,
+    ly: number,
+    lz: number,
+    rotX = 0,
+    rotYLocal = 0,
+    rotZ = 0
+  ) => {
+    if (rotX !== 0) geo.rotateX(rotX);
+    if (rotZ !== 0) geo.rotateZ(rotZ);
+    if (rotYLocal !== 0) geo.rotateY(rotYLocal);
+    if (spec.rotY !== 0) geo.rotateY(spec.rotY);
+    const wx = spec.x + lx * cosR + lz * sinR;
+    const wz = spec.z - lx * sinR + lz * cosR;
+    geo.translate(wx, spec.y + ly, wz);
+    bucket.push(geo);
+  };
+
+  // 1. Stone foundation plinth + porch floor + front entry steps
+  push(buckets.stone, new THREE.BoxGeometry(w + 0.24, 0.42, d + 0.24), 0, 0.14, 0);
+  push(
+    buckets.stone,
+    new THREE.BoxGeometry(w + 0.18, 0.28, porchDepth),
+    0,
+    0.1,
+    d * 0.5 + porchDepth * 0.5
+  );
+  push(
+    buckets.stone,
+    new THREE.BoxGeometry(1.35, 0.16, 0.48),
+    0,
+    0.04,
+    d * 0.5 + porchDepth + 0.22
+  );
+
+  // 2. Main cream stucco walls + gable end triangles
+  push(buckets.wall, new THREE.BoxGeometry(w, h, d), 0, 0.34 + h * 0.5, 0);
+  const roofH = 1.25;
+  // Gable wall infill triangles (front/back or left/right — ridge runs along X!)
+  const wallGable = createGablePrismGeometry(d, roofH - 0.08, w - 0.04);
+  push(buckets.wall, wallGable, 0, 0.34 + h, 0, 0, Math.PI * 0.5);
+
+  // 3. True pitched terracotta gable roof (two overhanging slopes + ridge beam + porch awning)
+  const slopeLen = Math.hypot(d * 0.5 + 0.48, roofH + 0.16);
+  const slopeAngle = Math.atan2(roofH, d * 0.5);
+  const roofWidth = w + 0.72;
+  const roofMidY = 0.34 + h + roofH * 0.5 - 0.02;
+
+  // Back slope
+  push(
+    buckets.roof,
+    new THREE.BoxGeometry(roofWidth, 0.16, slopeLen),
+    0,
+    roofMidY,
+    -(d * 0.25 + 0.12),
+    -slopeAngle
+  );
+  // Front slope (extends over the porch!)
+  const frontSlopeLen = slopeLen + porchDepth * 0.92;
+  push(
+    buckets.roof,
+    new THREE.BoxGeometry(roofWidth, 0.16, frontSlopeLen),
+    0,
+    roofMidY - porchDepth * 0.16,
+    d * 0.25 + porchDepth * 0.38,
+    slopeAngle * 0.88
+  );
+  // Terracotta ridge cap beam
+  push(
+    buckets.roof,
+    new THREE.BoxGeometry(roofWidth + 0.08, 0.18, 0.24),
+    0,
+    0.34 + h + roofH + 0.04,
+    0
+  );
+
+  // Chimney on the back-right roof slope
+  push(
+    buckets.stone,
+    new THREE.BoxGeometry(0.46, 1.15, 0.46),
+    w * 0.3,
+    0.34 + h + roofH * 0.65,
+    -d * 0.22
+  );
+  push(
+    buckets.roof,
+    new THREE.BoxGeometry(0.58, 0.12, 0.58),
+    w * 0.3,
+    0.34 + h + roofH * 0.65 + 0.6,
+    -d * 0.22
+  );
+
+  // 4. Covered front porch timber posts + top fascia beam
+  const postZ = d * 0.5 + porchDepth - 0.14;
+  const postH = h - 0.18;
+  const postXs = [-w * 0.46, -0.78, 0.78, w * 0.46];
+  for (const px of postXs) {
+    push(
+      buckets.timber,
+      new THREE.BoxGeometry(0.14, postH, 0.14),
+      px,
+      0.24 + postH * 0.5,
+      postZ
+    );
+  }
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(w + 0.12, 0.14, 0.16),
+    0,
+    0.24 + postH,
+    postZ
+  );
+
+  // 5. Recessed front wooden door with frame + side windows with sills & shutters
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(0.92, 1.62, 0.14),
+    0,
+    0.34 + 0.81,
+    d * 0.5 + 0.02
+  );
+  push(
+    buckets.gold,
+    new THREE.BoxGeometry(0.08, 0.1, 0.1),
+    0.3,
+    0.34 + 0.84,
+    d * 0.5 + 0.1
+  );
+
+  const addWindow = (lx: number, ly: number, lz: number, rotYLocal: number) => {
+    push(
+      buckets.timber,
+      new THREE.BoxGeometry(0.76, 0.76, 0.12),
+      lx,
+      ly,
+      lz,
+      0,
+      rotYLocal
+    );
+    push(buckets.window, new THREE.BoxGeometry(0.6, 0.6, 0.15), lx, ly, lz, 0, rotYLocal);
+    push(
+      buckets.timber,
+      new THREE.BoxGeometry(0.88, 0.1, 0.2),
+      lx,
+      ly - 0.4,
+      lz,
+      0,
+      rotYLocal
+    );
+  };
+  // Front flanking windows
+  addWindow(-w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0);
+  addWindow(w * 0.31, 0.34 + 1.18, d * 0.5 + 0.02, 0);
+  // Side windows
+  addWindow(-w * 0.5 - 0.02, 0.34 + 1.18, 0, Math.PI * 0.5);
+  addWindow(w * 0.5 + 0.02, 0.34 + 1.18, 0, Math.PI * 0.5);
+
+  // 6. Casa de Mito signature details: curved catenary hammock + lush climbing bougainvillea + potted plant
+  if (spec.isMitoHouse) {
+    // 5-segment catenary hammock slung between right-front posts (0.78 -> w*0.46)
+    const hx0 = 0.82;
+    const hx1 = w * 0.44;
+    for (let i = 0; i < 5; i += 1) {
+      const t = (i + 0.5) / 5;
+      const hx = hx0 + (hx1 - hx0) * t;
+      const sag = Math.sin(t * Math.PI) * 0.36;
+      const bucket = i % 2 === 0 ? buckets.yellow : buckets.pink;
+      push(
+        bucket,
+        new THREE.BoxGeometry((hx1 - hx0) * 0.24, 0.1, 0.56),
+        hx,
+        1.18 - sag,
+        postZ - 0.12,
+        0,
+        0,
+        (t - 0.5) * 0.75
+      );
+    }
+    // Lush pink bougainvillea climbing the left porch column & roof eave
+    const vineClusters: readonly [number, number, number, number][] = [
+      [-w * 0.46, 1.55, postZ + 0.08, 0.34],
+      [-w * 0.42, 2.05, postZ + 0.1, 0.42],
+      [-w * 0.28, 2.38, postZ + 0.06, 0.36],
+      [-w * 0.48, 1.15, postZ + 0.05, 0.26],
+    ];
+    for (const [vx, vy, vz, vr] of vineClusters) {
+      push(buckets.pink, new THREE.IcosahedronGeometry(vr, 0), vx, vy, vz);
+    }
+    // Terracotta pot with green plant on the porch
+    push(
+      buckets.roof,
+      new THREE.CylinderGeometry(0.18, 0.13, 0.28, 6),
+      -w * 0.46,
+      0.38,
+      postZ + 0.34
+    );
+    push(
+      buckets.foliage,
+      new THREE.IcosahedronGeometry(0.24, 0),
+      -w * 0.46,
+      0.64,
+      postZ + 0.34
+    );
+  }
+}
+
+/**
+ * Appends the white Aldea Brisa Chapel (Capilla) with real pitched gable nave,
+ * front pediment, open 4-pillar belfry, hanging golden bell, wooden cross,
+ * arched entry door, and 3-step stone stairs into shared material buckets.
+ */
+export function appendAldeaBrisaChapel(
+  buckets: VillageArchitectureBuckets,
+  x: number,
+  y: number,
+  z: number
+): void {
+  const push = (
+    bucket: THREE.BufferGeometry[],
+    geo: THREE.BufferGeometry,
+    lx: number,
+    ly: number,
+    lz: number,
+    rotX = 0,
+    rotY = 0
+  ) => {
+    if (rotX !== 0) geo.rotateX(rotX);
+    if (rotY !== 0) geo.rotateY(rotY);
+    geo.translate(x + lx, y + ly, z + lz);
+    bucket.push(geo);
+  };
+
+  // Stone plinth + 3-step front stairs
+  push(buckets.stone, new THREE.BoxGeometry(4.1, 0.42, 5.0), 0, 0.16, 0);
+  push(buckets.stone, new THREE.BoxGeometry(1.9, 0.24, 0.48), 0, 0.18, 2.66);
+  push(buckets.stone, new THREE.BoxGeometry(2.1, 0.14, 0.44), 0, 0.07, 3.04);
+
+  // Main white nave walls + front/back triangular gable pediments
+  push(buckets.wall, new THREE.BoxGeometry(3.8, 2.6, 4.6), 0, 0.36 + 1.3, 0);
+  const naveGable = createGablePrismGeometry(3.8, 1.45, 4.56);
+  push(buckets.wall, naveGable, 0, 0.36 + 2.6, 0);
+
+  // True pitched terracotta gable roof slopes (left & right) + ridge cap
+  const slopeAngle = Math.atan2(1.45, 1.9);
+  const slopeLen = Math.hypot(2.25, 1.55);
+  push(
+    buckets.roof,
+    new THREE.BoxGeometry(slopeLen, 0.16, 5.15),
+    -1.08,
+    0.36 + 3.25,
+    0,
+    0,
+    0
+  );
+  // Rotate left/right slopes around Z
+  buckets.roof.pop();
+  const leftSlope = new THREE.BoxGeometry(slopeLen, 0.16, 5.15);
+  leftSlope.rotateZ(slopeAngle);
+  leftSlope.translate(x - 1.06, y + 0.36 + 3.24, z);
+  buckets.roof.push(leftSlope);
+
+  const rightSlope = new THREE.BoxGeometry(slopeLen, 0.16, 5.15);
+  rightSlope.rotateZ(-slopeAngle);
+  rightSlope.translate(x + 1.06, y + 0.36 + 3.24, z);
+  buckets.roof.push(rightSlope);
+
+  push(buckets.roof, new THREE.BoxGeometry(0.24, 0.18, 5.2), 0, 0.36 + 4.06, 0);
+
+  // Open 4-pillar bell tower belfry above the front pediment
+  const towerZ = 1.65;
+  const towerBaseY = 0.36 + 3.55;
+  push(buckets.wall, new THREE.BoxGeometry(1.5, 0.35, 1.4), 0, towerBaseY, towerZ);
+  for (const [px, pz] of [
+    [-0.56, -0.52],
+    [0.56, -0.52],
+    [-0.56, 0.52],
+    [0.56, 0.52],
+  ]) {
+    push(
+      buckets.wall,
+      new THREE.BoxGeometry(0.24, 1.15, 0.24),
+      px,
+      towerBaseY + 0.72,
+      towerZ + pz
+    );
+  }
+  push(
+    buckets.roof,
+    new THREE.ConeGeometry(1.22, 0.92, 4),
+    0,
+    towerBaseY + 1.72,
+    towerZ,
+    0,
+    Math.PI * 0.25
+  );
+
+  // Visible hanging golden bell + wooden cross
+  push(buckets.gold, new THREE.ConeGeometry(0.26, 0.42, 6), 0, towerBaseY + 0.72, towerZ);
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(0.12, 0.95, 0.12),
+    0,
+    towerBaseY + 2.55,
+    towerZ
+  );
+  push(
+    buckets.timber,
+    new THREE.BoxGeometry(0.58, 0.12, 0.12),
+    0,
+    towerBaseY + 2.74,
+    towerZ
+  );
+
+  // Recessed arched front wooden door + side windows
+  push(buckets.timber, new THREE.BoxGeometry(1.12, 1.72, 0.14), 0, 0.36 + 0.86, 2.32);
+  push(
+    buckets.window,
+    new THREE.BoxGeometry(0.55, 0.95, 0.12),
+    -1.92,
+    0.36 + 1.45,
+    -0.6,
+    0,
+    Math.PI * 0.5
+  );
+  push(
+    buckets.window,
+    new THREE.BoxGeometry(0.55, 0.95, 0.12),
+    -1.92,
+    0.36 + 1.45,
+    0.7,
+    0,
+    Math.PI * 0.5
+  );
+  push(
+    buckets.window,
+    new THREE.BoxGeometry(0.55, 0.95, 0.12),
+    1.92,
+    0.36 + 1.45,
+    -0.6,
+    0,
+    Math.PI * 0.5
+  );
+  push(
+    buckets.window,
+    new THREE.BoxGeometry(0.55, 0.95, 0.12),
+    1.92,
+    0.36 + 1.45,
+    0.7,
+    0,
+    Math.PI * 0.5
+  );
+}
+
+/**
+ * Appends a curved Low Poly tropical palm tree (segmented trunk + 6 arched frond blades)
+ * into timber & foliage buckets (0 extra draw calls).
+ */
+export function appendLowPolyPalmTree(
+  timberBucket: THREE.BufferGeometry[],
+  foliageBucket: THREE.BufferGeometry[],
+  x: number,
+  y: number,
+  z: number,
+  scale = 1.0,
+  leanYaw = 0
+): void {
+  const cosY = Math.cos(leanYaw);
+  const sinY = Math.sin(leanYaw);
+  let curX = 0;
+  let curY = 0;
+  const curZ = 0;
+  const segCount = 5;
+  const segH = 0.72 * scale;
+  for (let i = 0; i < segCount; i += 1) {
+    const lean = i * 0.09;
+    const rBot = (0.2 - i * 0.022) * scale;
+    const rTop = (0.17 - i * 0.022) * scale;
+    const g = new THREE.CylinderGeometry(rTop, rBot, segH + 0.06, 6);
+    g.rotateZ(-lean);
+    if (leanYaw !== 0) g.rotateY(leanYaw);
+    const wx = x + curX * cosY + curZ * sinY;
+    const wz = z - curX * sinY + curZ * cosY;
+    g.translate(wx, y + curY + segH * 0.5, wz);
+    timberBucket.push(g);
+    curX += Math.sin(lean) * segH;
+    curY += Math.cos(lean) * segH;
+  }
+
+  const crownX = x + curX * cosY + curZ * sinY;
+  const crownY = y + curY;
+  const crownZ = z - curX * sinY + curZ * cosY;
+
+  for (let f = 0; f < 6; f += 1) {
+    const angle = (f / 6) * Math.PI * 2 + leanYaw;
+    const frond = new THREE.ConeGeometry(0.32 * scale, 1.85 * scale, 4);
+    frond.scale(1.0, 1.0, 0.25);
+    frond.rotateX(Math.PI * 0.62);
+    frond.translate(0, -0.18 * scale, 0.85 * scale);
+    frond.rotateY(angle);
+    frond.translate(crownX, crownY, crownZ);
+    foliageBucket.push(frond);
+  }
 }
