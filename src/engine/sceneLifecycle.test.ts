@@ -740,3 +740,49 @@ test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes w
 
   mito.dispose();
 });
+
+test('NPC procedural rigs share articulated hips/torso/neck/head hierarchy and live facial expressions', () => {
+  const npcDef = ALDEA_BRISA_NARRATIVE_CATALOG.npcs[0];
+  const npc = createProceduralNpcRig(npcDef);
+  npc.root.position.set(0, 0, 0);
+
+  const hips = npc.root.getObjectByName(`${npcDef.id}:Hips`);
+  const torso = npc.root.getObjectByName(`${npcDef.id}:Torso`);
+  const neck = npc.root.getObjectByName(`${npcDef.id}:Neck`);
+  const head = npc.root.getObjectByName(`${npcDef.id}:Head`);
+  const eyeGaze = npc.root.getObjectByName(`${npcDef.id}:EyeGaze`);
+  const eyebrows = npc.root.getObjectByName(`${npcDef.id}:Eyebrows`);
+  const mouth = npc.root.getObjectByName(`${npcDef.id}:Mouth`);
+
+  assert.ok(
+    hips && torso && neck && head,
+    'NPC must have articulated Hips/Torso/Neck/Head'
+  );
+  assert.equal(torso.parent, hips, 'NPC Torso must be child of Hips');
+  assert.equal(neck.parent, torso, 'NPC Neck must be child of Torso');
+  assert.equal(head.parent, neck, 'NPC Head must be child of Neck');
+  assert.ok(eyeGaze && eyebrows && mouth, 'NPC facial expression nodes must exist');
+
+  // Approach NPC from the side to trigger progressive gaze, neck articulation & warm expression
+  for (let step = 0; step < 20; step += 1) {
+    npc.animate(1.0 + step * 0.03, false, 1.8, 1.4, 0.03);
+  }
+  assert.ok(
+    Math.abs(hips.rotation.y) > 0.01 || Math.abs(hips.position.x) > 0.005,
+    'NPC hips must articulate naturally'
+  );
+  assert.ok(
+    eyebrows.position.y > 0.004 && mouth.scale.x > 1.08,
+    `NPC should express warm greeting when Mito is near (browY=${eyebrows.position.y.toFixed(4)}, mouthScaleX=${mouth.scale.x.toFixed(3)})`
+  );
+
+  // reducedMotion resets NPC rig and facial expressions cleanly
+  npc.animate(2.0, true, 1.8, 1.4, 0.016);
+  assert.equal(hips.rotation.y, 0);
+  assert.equal(neck.rotation.y, 0);
+  assert.equal(eyeGaze.position.x, 0);
+  assert.equal(eyebrows.position.y, 0);
+  assert.equal(mouth.scale.x, 1);
+
+  disposeObject3DTree(npc.root);
+});
