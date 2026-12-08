@@ -9,6 +9,7 @@
 ## Arquitectura y producto
 - RPG web 3D individual: TypeScript estricto, React, Vite, Babylon.js, WebGL 2, i18next. Backend previsto: Fastify, PostgreSQL y auth mantenida (sujeto a ADR).
 - Arte Low Poly: carga por zonas, GLB optimizado, instancias, materiales compartidos, LOD y dispose de recursos. Medir antes de ampliar.
+- Estándar de islas y espacios 3D: toda nueva isla o zona debe seguir obligatoriamente el estándar de referencia de Aldea Brisa en `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md` (terreno triangulado con color plano por triángulo, borde sellado, piedras/props nivelados con `groundHeightAt`, portales temáticos, sombras estables `2048`, PBR mate estricto y `< 150` draw calls).
 - Separar reglas puras, contenido, presentación, aplicación y adaptadores. No acoplar dominio al motor ni a React.
 - 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) por claves i18n; nombres Unicode; sin textos de usuario hardcodeados.
 - Canon: 7 Primarios únicos, máx. 3 activos, 30 niveles, 3 formas. No alterar sin aprobación; versionar datos.
