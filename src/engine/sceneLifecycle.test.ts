@@ -634,38 +634,69 @@ test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes w
     'Torso must counter-tilt laterally opposite to hip drop during sprint'
   );
 
-  // Trigger jump and verify airborne height peak
+  // Verify waist belt/pouch slot is mounted directly on hipsGroup (not torsoGroup)
+  const waistSlot = mito.hipsGroup.getObjectByName('Slot_MitoWaist');
+  assert.ok(waistSlot, 'Slot_MitoWaist must exist under hipsGroup');
+  assert.equal(
+    mito.torsoGroup.getObjectByName('Slot_MitoWaist'),
+    undefined,
+    'Slot_MitoWaist must not be parented under torsoGroup'
+  );
+
+  // Trigger jump and verify airborne height peak & pelvic articulation
   mito.animate(2.0, false, 0, 0.016, false, 0);
   const baseHipY = mito.hipsGroup.position.y;
   mito.triggerJump();
   let peakHipY = baseHipY;
+  let maxJumpHipRotY = 0;
   for (let step = 1; step <= 30; step += 1) {
     mito.animate(2.0 + step * 0.02, false, 0, 0.02, false, 0);
     peakHipY = Math.max(peakHipY, mito.hipsGroup.position.y);
+    maxJumpHipRotY = Math.max(maxJumpHipRotY, Math.abs(mito.hipsGroup.rotation.y));
   }
   assert.ok(
     peakHipY - baseHipY > 0.2,
     `Jump animation should lift hips cleanly (deltaY=${(peakHipY - baseHipY).toFixed(3)})`
   );
+  assert.ok(
+    maxJumpHipRotY > 0.06,
+    `Jump animation should articulate pelvis (maxJumpHipRotY=${maxJumpHipRotY.toFixed(3)})`
+  );
 
-  // Trigger wave emote and verify raised right arm
+  // Trigger wave emote and verify raised right arm + hip weight shift
   mito.triggerEmote('wave');
   mito.animate(3.2, false, 0, 0.25, false, 0);
   assert.ok(
     mito.rightArm.rotation.x < -1.0,
     `Wave emote should raise right arm (rotX=${mito.rightArm.rotation.x.toFixed(2)})`
   );
+  assert.ok(
+    Math.abs(mito.hipsGroup.rotation.z) > 0.04,
+    `Wave emote should tilt hips naturally (rotZ=${mito.hipsGroup.rotation.z.toFixed(3)})`
+  );
 
-  // Trigger celebrate emote and verify both arms raised
+  // Trigger celebrate emote and verify both arms raised + hip groove
   mito.triggerEmote('celebrate');
   mito.animate(3.6, false, 0, 0.25, false, 0);
   assert.ok(
     mito.leftArm.rotation.x < -1.0 && mito.rightArm.rotation.x < -1.0,
     `Celebrate emote should raise both arms (L=${mito.leftArm.rotation.x.toFixed(2)}, R=${mito.rightArm.rotation.x.toFixed(2)})`
   );
+  assert.ok(
+    Math.abs(mito.hipsGroup.rotation.y) > 0.05,
+    `Celebrate emote should groove hips (rotY=${mito.hipsGroup.rotation.y.toFixed(3)})`
+  );
+
+  // Trigger inspect emote and verify pelvic lean/turn
+  mito.triggerEmote('inspect');
+  mito.animate(4.0, false, 0, 0.25, false, 0);
+  assert.ok(
+    Math.abs(mito.hipsGroup.rotation.y) > 0.05 && mito.hipsGroup.rotation.x > 0.04,
+    `Inspect emote should engage pelvis (rotX=${mito.hipsGroup.rotation.x.toFixed(3)}, rotY=${mito.hipsGroup.rotation.y.toFixed(3)})`
+  );
 
   // reducedMotion resets active animations immediately
-  mito.animate(3.7, true, 0, 0.016, false, 0);
+  mito.animate(4.1, true, 0, 0.016, false, 0);
   assert.equal(mito.hipsGroup.rotation.x, 0);
   assert.equal(mito.torsoGroup.rotation.z, 0);
 

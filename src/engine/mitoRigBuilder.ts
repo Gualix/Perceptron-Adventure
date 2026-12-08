@@ -1523,9 +1523,11 @@ function buildOutfitMesh(
   shadeHex: string,
   accentHex: string,
   finish: MaterialFinishOption
-): THREE.Group {
+): { torsoGroup: THREE.Group; waistGroup: THREE.Group } {
   const group = new THREE.Group();
   group.name = `Outfit_${outfit}`;
+  const waistGroup = new THREE.Group();
+  waistGroup.name = `OutfitWaist_${outfit}`;
 
   const clothMat = makeMat(primaryHex, finish.roughness, finish.metalness, true);
   const shadeMat = makeMat(
@@ -1550,18 +1552,18 @@ function buildOutfitMesh(
   torso.receiveShadow = true;
   group.add(torso);
 
-  // Heavy beveled leather waist belt + layered 4-bar open rectangular brass buckle frame
+  // Heavy beveled leather waist belt + layered 4-bar open rectangular brass buckle frame (mounted on hips!)
   const belt = new THREE.Mesh(
     createBeveledBoxGeometry(0.535, 0.098, 0.382, 0.02, 0.99, 0.99, 1.02, 1.02),
     leatherMat
   );
   belt.position.set(0, 0.035, 0);
   belt.castShadow = true;
-  group.add(belt);
+  waistGroup.add(belt);
 
-  addOpenBuckleFrame(group, 0, 0.035, 0.202, brassMat, leatherDarkMat);
+  addOpenBuckleFrame(waistGroup, 0, 0.035, 0.202, brassMat, leatherDarkMat);
 
-  // Chunky beveled leather side pouch anchored cleanly to the belt via strap loop above skirt flare
+  // Chunky beveled leather side pouch anchored cleanly to the hip belt via strap loop
   const pouchLoop = new THREE.Mesh(
     createBeveledBoxGeometry(0.042, 0.068, 0.058, 0.008),
     leatherDarkMat
@@ -1583,7 +1585,7 @@ function buildOutfitMesh(
     brassMat
   );
   pouchStud.position.set(0.322, 0.034, 0.045);
-  group.add(pouchLoop, pouch, pouchFlap, pouchStud);
+  waistGroup.add(pouchLoop, pouch, pouchFlap, pouchStud);
 
   if (outfit === 'breeze-jacket') {
     // Layered green inner tunic vest seated cleanly on chest front (front face at z = 0.182)
@@ -1821,7 +1823,7 @@ function buildOutfitMesh(
     group.add(sash);
   }
 
-  return group;
+  return { torsoGroup: group, waistGroup };
 }
 
 /**
@@ -2357,10 +2359,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   bodyRoot.name = 'MitoBodyRoot';
   root.add(bodyRoot);
 
-  // Articulated Hips Group (compact sturdy height Y = 0.48)
+  // Articulated Hips Group (compact sturdy height Y = 0.48, YXZ order for clean pelvic twist + drop)
   const hipsGroup = new THREE.Group();
   hipsGroup.name = 'MitoHips';
   hipsGroup.position.set(0, HIPS_BASE_Y, 0);
+  hipsGroup.rotation.order = 'YXZ';
   bodyRoot.add(hipsGroup);
 
   // Strict matte faceted PBR materials (flatShading: true, roughness >= 0.74, metalness <= 0.12)
@@ -2387,10 +2390,17 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   pelvis.castShadow = true;
   hipsGroup.add(pelvis);
 
-  // Articulated Upper-Body Torso Group (child of hipsGroup at y = +0.03)
+  // Waist belt & side pouch slot mounted directly on hipsGroup so pelvis articulates visibly against torso
+  const waistSlot = new THREE.Group();
+  waistSlot.name = 'Slot_MitoWaist';
+  waistSlot.position.set(0, TORSO_BASE_Y, 0);
+  hipsGroup.add(waistSlot);
+
+  // Articulated Upper-Body Torso Group (child of hipsGroup at y = +0.03, YXZ order for crisp counter-twist)
   const torsoGroup = new THREE.Group();
   torsoGroup.name = 'MitoTorso';
   torsoGroup.position.set(0, TORSO_BASE_Y, 0);
+  torsoGroup.rotation.order = 'YXZ';
   hipsGroup.add(torsoGroup);
 
   // Sturdy beveled neck deeply anchored into both torso and head base
@@ -2782,8 +2792,9 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     hairSlot.add(builtHair.group);
     activePonytail = builtHair.ponytailGroup;
 
-    // Outfit slot
+    // Outfit & Waist slots (belt/pouch follow hipsGroup; jacket/chest follow torsoGroup)
     clearGroup(outfitSlot);
+    clearGroup(waistSlot);
     const builtOutfit = buildOutfitMesh(
       appearance.outfit,
       outfit.primaryHex,
@@ -2791,8 +2802,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       outfit.accentHex ?? '#469943',
       finish
     );
-    batchGroupMeshesByMaterial(builtOutfit);
-    outfitSlot.add(builtOutfit);
+    batchGroupMeshesByMaterial(builtOutfit.torsoGroup);
+    batchGroupMeshesByMaterial(builtOutfit.waistGroup);
+    outfitSlot.add(builtOutfit.torsoGroup);
+    waistSlot.add(builtOutfit.waistGroup);
 
     // Articulated Footwear slots (mounted inside leftShin and rightShin)
     clearGroup(leftLegRig.footSlot);
@@ -3044,36 +3057,39 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       leftLegRig.shin.rotation.x = leftKneeRot;
       rightLegRig.shin.rotation.x = rightKneeRot;
 
-      // Pelvis vertical stride bounce, clear lateral weight shift, anterior tilt & visible pelvic twist
-      const strideBob = Math.abs(sinP) * (0.044 + blendSprint * 0.028) * blendMove;
-      const strideDrop = -(0.018 + blendSprint * 0.018) * blendMove;
-      const lateralWeightShift = cosP * (0.034 + blendSprint * 0.018) * blendMove;
+      // Pelvis vertical stride bounce, stance-aligned lateral weight shift, pelvic drop & visible pelvic twist
+      const strideIntensity = Math.min(1, blendMove * 1.45);
+      const strideBob = Math.abs(sinP) * (0.044 + blendSprint * 0.028) * strideIntensity;
+      const strideDrop = -(0.018 + blendSprint * 0.018) * strideIntensity;
+      const lateralWeightShift = cosP * (0.042 + blendSprint * 0.02) * strideIntensity;
       const stopInertia =
         sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.16 : 0;
 
-      hipsGroup.position.x = swayWave * 0.008 * idleWeight + lateralWeightShift;
+      hipsGroup.position.x = swayWave * 0.013 * idleWeight + lateralWeightShift;
       hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
+      hipsGroup.position.z = 0;
       hipsGroup.rotation.x =
-        (0.06 + blendSprint * 0.09) * blendMove +
-        doubleBounce * 0.03 * blendMove +
+        (0.06 + blendSprint * 0.09) * strideIntensity +
+        doubleBounce * 0.032 * strideIntensity +
         stopInertia * 0.35;
       hipsGroup.rotation.y =
-        sinP * (0.2 + blendSprint * 0.09) * blendMove + swayLag * 0.012 * idleWeight;
+        sinP * (0.24 + blendSprint * 0.1) * strideIntensity +
+        swayLag * 0.032 * idleWeight;
       hipsGroup.rotation.z =
-        sinP * (0.085 + blendSprint * 0.035) * blendMove + swayWave * 0.014 * idleWeight;
+        -cosP * (0.11 + blendSprint * 0.045) * strideIntensity +
+        swayWave * 0.042 * idleWeight;
 
       // Torso forward lean, double-frequency spine bounce, counter-tilt & net counter-twist against hips
       torsoGroup.rotation.x =
-        (0.07 + blendSprint * 0.12) * blendMove +
-        doubleBounce * (0.026 + blendSprint * 0.028) * blendMove +
+        (0.07 + blendSprint * 0.12) * strideIntensity +
+        doubleBounce * (0.028 + blendSprint * 0.028) * strideIntensity +
         stopInertia -
-        breathWave * 0.014 * idleWeight;
+        breathWave * 0.016 * idleWeight;
       torsoGroup.rotation.y =
-        -sinLag * (0.34 + blendSprint * 0.14) * blendMove -
-        swayLag * 0.014 * idleWeight +
+        -sinLag * (0.42 + blendSprint * 0.16) * strideIntensity -
+        swayLag * 0.026 * idleWeight +
         lookAroundTorsoYaw;
-      torsoGroup.rotation.z =
-        -hipsGroup.rotation.z * 0.85 * blendMove - swayLag * 0.018 * idleWeight;
+      torsoGroup.rotation.z = -hipsGroup.rotation.z * 0.88 - swayLag * 0.022 * idleWeight;
       const chestExpand = breathWave * idleWeight;
       torsoGroup.scale.set(
         1 + chestExpand * 0.008,
@@ -3115,9 +3131,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         jumpTimer = Math.max(0, jumpTimer - stepDt);
         const p = 1 - jumpTimer / 0.62;
         if (p < 0.14) {
-          // Anticipation crouch
+          // Anticipation crouch (pelvis drops, shifts back & tilts forward)
           const c = Math.sin((p / 0.14) * Math.PI);
           hipsGroup.position.y -= 0.055 * c;
+          hipsGroup.position.z -= 0.04 * c;
+          hipsGroup.rotation.x += 0.18 * c;
           torsoGroup.rotation.x += 0.14 * c;
           leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
             leftLegRig.leg.rotation.x,
@@ -3140,10 +3158,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
             c
           );
         } else if (p < 0.78) {
-          // Airborne arc
+          // Airborne arc (pelvis twists & tilts asymmetrically with leading leg)
           const airT = (p - 0.14) / 0.64;
           const arc = Math.sin(airT * Math.PI);
           hipsGroup.position.y += 0.34 * arc;
+          hipsGroup.rotation.y += 0.14 * arc;
+          hipsGroup.rotation.z -= 0.08 * arc;
           torsoGroup.rotation.x += 0.12 * arc;
           leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
             leftLegRig.leg.rotation.x,
@@ -3178,10 +3198,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           leftArmRig.arm.rotation.z -= 0.22 * arc;
           rightArmRig.arm.rotation.z += 0.22 * arc;
         } else {
-          // Soft landing squash & recovery
+          // Soft landing squash & recovery (pelvis absorbs impact)
           const landT = (p - 0.78) / 0.22;
           const squash = Math.sin(landT * Math.PI);
           hipsGroup.position.y -= 0.06 * squash;
+          hipsGroup.position.z -= 0.035 * squash;
+          hipsGroup.rotation.x += 0.22 * squash;
           torsoGroup.rotation.x += 0.16 * squash;
           leftLegRig.leg.rotation.x = THREE.MathUtils.lerp(
             leftLegRig.leg.rotation.x,
@@ -3217,6 +3239,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         const env = Math.sin(progress * Math.PI);
 
         if (activeEmote === 'inspect') {
+          hipsGroup.position.x -= 0.025 * env;
+          hipsGroup.position.z += 0.02 * env;
+          hipsGroup.rotation.x += 0.12 * env;
+          hipsGroup.rotation.y -= 0.16 * env;
           torsoGroup.rotation.x += 0.14 * env;
           torsoGroup.rotation.y -= 0.12 * env;
           rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
@@ -3233,7 +3259,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           headPitchOverride = idleHeadPitch + 0.14 * env;
         } else if (activeEmote === 'wave') {
           const waveOsc = Math.sin(progress * Math.PI * 6) * 0.28 * env;
-          torsoGroup.rotation.z -= 0.06 * env;
+          hipsGroup.position.x -= 0.045 * env;
+          hipsGroup.rotation.z += 0.09 * env;
+          hipsGroup.rotation.y -= 0.1 * env;
+          torsoGroup.rotation.z -= 0.08 * env;
           rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.arm.rotation.x,
             -2.15,
@@ -3251,8 +3280,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           );
           headPitchOverride = idleHeadPitch - 0.06 * env;
         } else if (activeEmote === 'celebrate') {
-          const hop = Math.max(0, Math.sin(progress * Math.PI * 2)) * 0.16 * env;
+          const hipGroove = Math.sin(progress * Math.PI * 2);
+          const hop = Math.max(0, hipGroove) * 0.16 * env;
           hipsGroup.position.y += hop;
+          hipsGroup.rotation.x -= 0.12 * env;
+          hipsGroup.rotation.y += hipGroove * 0.18 * env;
+          hipsGroup.rotation.z += hipGroove * 0.1 * env;
           torsoGroup.rotation.x -= 0.1 * env;
           leftArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             leftArmRig.arm.rotation.x,
