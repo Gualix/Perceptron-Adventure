@@ -402,7 +402,7 @@ test('E16 draw-call budget (<150), single-InstancedMesh high-altitude clouds, an
             obj.getMatrixAt(i, mat);
             pos.setFromMatrixPosition(mat);
             const blocksBridgeCorridor =
-              Math.abs(pos.x) < 3.0 && pos.z > -6.0 && pos.z < 11.2;
+              pos.x > 3.4 && pos.x < 8.8 && pos.z > 4.6 && pos.z < 7.4;
             assert.equal(
               blocksBridgeCorridor,
               false,
@@ -1139,14 +1139,16 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 1. Watertight 76-segment cliff stitched 1:1 to grass skirt
   const cliffMesh = plaza.root.getObjectByName('AldeaBrisaWatertightCliff') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(cliffMesh?.isMesh, 'Aldea Brisa must mount AldeaBrisaWatertightCliff');
   assert.equal(cliffMesh.userData.stitchedSegments, 76);
   assert.equal(cliffMesh.userData.watertightRim, true);
   const cliffPos = cliffMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
   const cliffCol = cliffMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-  assert.ok(cliffPos && cliffPos.count > 1500, 'Stitched cliff must carry multi-strata geometry');
+  assert.ok(
+    cliffPos && cliffPos.count > 1500,
+    'Stitched cliff must carry multi-strata geometry'
+  );
   assert.ok(
     cliffCol && cliffCol.count === cliffPos.count,
     'Stitched cliff must supply per-triangle vertex colors'
@@ -1154,8 +1156,7 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 2. Soft translucent waterfall foam veil (no floating opaque icosahedron rocks) & deep waterfall plunge
   const mistObj = plaza.root.getObjectByName('RioBrisaWaterfallMist') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(mistObj?.isMesh, 'Aldea Brisa must mount RioBrisaWaterfallMist');
   assert.equal(
     mistObj instanceof THREE.InstancedMesh,
@@ -1168,8 +1169,7 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
   );
 
   const riverMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(riverMesh?.isMesh);
   riverMesh.geometry.computeBoundingBox();
   assert.ok(
@@ -1179,22 +1179,19 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 3. Lower valley cloud sea + atmospheric mist veil + extended distant mountain bases
   const mistSea = plaza.root.getObjectByName('ScenicValleyMistSea') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(
     mistSea?.isMesh && mistSea.material instanceof THREE.ShaderMaterial,
     'Horizon must mount ScenicValleyMistSea translucent atmospheric cloud-sea veil'
   );
   const lowerClouds = plaza.root.getObjectByName('ScenicLowerCloudSea') as
-    | THREE.InstancedMesh
-    | undefined;
+    THREE.InstancedMesh | undefined;
   assert.ok(
     lowerClouds instanceof THREE.InstancedMesh && lowerClouds.count >= 40,
     'Horizon must mount >= 40 lower Low Poly cloud-sea banks'
   );
   const foothills = plaza.root.getObjectByName('ScenicArenalFoothills') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(foothills?.isMesh);
   foothills.geometry.computeBoundingBox();
   assert.ok(
@@ -1212,14 +1209,22 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
     0.92
   );
   assert.ok(
-    Math.abs(((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor.value as number) - 0.92) < 1e-6,
+    Math.abs(
+      ((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor
+        .value as number) - 0.92
+    ) < 1e-6,
     'Valley cloud-sea veil must react cleanly to golden sunset solar lighting'
   );
 
   // 4. Outer-rim basalt rocks & SW waterfall gorge framing recorded in perimeterWallSummary
   const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
   const wallSummary = villageGroup?.userData.perimeterWallSummary as
-    | { wallSegmentCount: number; pillarCount: number; openingCount: number; rimRockCount: number }
+    | {
+        wallSegmentCount: number;
+        pillarCount: number;
+        openingCount: number;
+        rimRockCount: number;
+      }
     | undefined;
   assert.ok(
     (wallSummary?.rimRockCount ?? 0) >= 30,
@@ -1259,7 +1264,6 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
   assetManager.disposeScope(scopeId);
   assetManager.disposeAll();
 });
-
 
 test('3D faceted grass patches and scenic Arenal horizon hills enforce per-triangle color diversity, exclusion safety, slope alignment, and palette reactivity', () => {
   // 1. Validate all 3 sculpted 3D grass patch archetypes
@@ -2146,14 +2150,16 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 1. Watertight 76-segment cliff stitched 1:1 to grass skirt
   const cliffMesh = plaza.root.getObjectByName('AldeaBrisaWatertightCliff') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(cliffMesh?.isMesh, 'Aldea Brisa must mount AldeaBrisaWatertightCliff');
   assert.equal(cliffMesh.userData.stitchedSegments, 76);
   assert.equal(cliffMesh.userData.watertightRim, true);
   const cliffPos = cliffMesh.geometry.getAttribute('position') as THREE.BufferAttribute;
   const cliffCol = cliffMesh.geometry.getAttribute('color') as THREE.BufferAttribute;
-  assert.ok(cliffPos && cliffPos.count > 1500, 'Stitched cliff must carry multi-strata geometry');
+  assert.ok(
+    cliffPos && cliffPos.count > 1500,
+    'Stitched cliff must carry multi-strata geometry'
+  );
   assert.ok(
     cliffCol && cliffCol.count === cliffPos.count,
     'Stitched cliff must supply per-triangle vertex colors'
@@ -2161,8 +2167,7 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 2. Soft translucent waterfall foam veil (no floating opaque icosahedron rocks) & deep waterfall plunge
   const mistObj = plaza.root.getObjectByName('RioBrisaWaterfallMist') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(mistObj?.isMesh, 'Aldea Brisa must mount RioBrisaWaterfallMist');
   assert.equal(
     mistObj instanceof THREE.InstancedMesh,
@@ -2175,8 +2180,7 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
   );
 
   const riverMesh = plaza.root.getObjectByName('RioBrisaWaterRibbon') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(riverMesh?.isMesh);
   riverMesh.geometry.computeBoundingBox();
   assert.ok(
@@ -2186,22 +2190,19 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
 
   // 3. Lower valley cloud sea + atmospheric mist veil + extended distant mountain bases
   const mistSea = plaza.root.getObjectByName('ScenicValleyMistSea') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(
     mistSea?.isMesh && mistSea.material instanceof THREE.ShaderMaterial,
     'Horizon must mount ScenicValleyMistSea translucent atmospheric cloud-sea veil'
   );
   const lowerClouds = plaza.root.getObjectByName('ScenicLowerCloudSea') as
-    | THREE.InstancedMesh
-    | undefined;
+    THREE.InstancedMesh | undefined;
   assert.ok(
     lowerClouds instanceof THREE.InstancedMesh && lowerClouds.count >= 40,
     'Horizon must mount >= 40 lower Low Poly cloud-sea banks'
   );
   const foothills = plaza.root.getObjectByName('ScenicArenalFoothills') as
-    | THREE.Mesh
-    | undefined;
+    THREE.Mesh | undefined;
   assert.ok(foothills?.isMesh);
   foothills.geometry.computeBoundingBox();
   assert.ok(
@@ -2219,14 +2220,22 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
     0.92
   );
   assert.ok(
-    Math.abs(((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor.value as number) - 0.92) < 1e-6,
+    Math.abs(
+      ((mistSea.material as THREE.ShaderMaterial).uniforms.uGoldenFactor
+        .value as number) - 0.92
+    ) < 1e-6,
     'Valley cloud-sea veil must react cleanly to golden sunset solar lighting'
   );
 
   // 4. Outer-rim basalt rocks & SW waterfall gorge framing recorded in perimeterWallSummary
   const villageGroup = plaza.root.getObjectByName('AldeaBrisaE18VillageProps');
   const wallSummary = villageGroup?.userData.perimeterWallSummary as
-    | { wallSegmentCount: number; pillarCount: number; openingCount: number; rimRockCount: number }
+    | {
+        wallSegmentCount: number;
+        pillarCount: number;
+        openingCount: number;
+        rimRockCount: number;
+      }
     | undefined;
   assert.ok(
     (wallSummary?.rimRockCount ?? 0) >= 30,
@@ -2266,4 +2275,3 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
   assetManager.disposeScope(scopeId);
   assetManager.disposeAll();
 });
-

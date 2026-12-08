@@ -127,20 +127,20 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
   assert.equal(isletTrigger?.id, 'inspect_islet_lookout');
 });
 
-test('E16 Mito can walk continuously across the Sendero suspension bridge without falling off sides', () => {
-  // Walk north from south plateau (z=10.5) across suspension bridge to north plateau (z=-9.5)
+test('E16 Mito can walk continuously across the Bosque arched stone bridge while stream blocks water entry', () => {
+  // Walk east across the arched stone bridge (x=2.5 -> 9.6 at z=6.0)
   let state: CharacterMotionState = {
-    x: 0,
-    z: 10.5,
-    yaw: Math.PI,
+    x: 2.5,
+    z: 6.0,
+    yaw: Math.PI / 2,
     speed: 0,
     isMoving: false,
     isSprinting: false,
   };
-  for (let i = 0; i < 120; i += 1) {
+  for (let i = 0; i < 45; i += 1) {
     const res = stepCharacterMovement('sendero_cristales', state, {
-      moveX: 0,
-      moveZ: -1,
+      moveX: 1,
+      moveZ: 0,
       cameraYaw: 0,
       sprint: true,
       dt: 0.035,
@@ -148,17 +148,13 @@ test('E16 Mito can walk continuously across the Sendero suspension bridge withou
     state = res.state;
   }
   assert.ok(
-    state.z < -8.5,
-    `Mito should traverse the Sendero bridge to the north plateau (got z=${state.z.toFixed(2)})`
+    state.x > 9.0,
+    `Mito should traverse the Bosque stone bridge to the east bank (got x=${state.x.toFixed(2)})`
   );
 
-  // Verify mid-bridge sideways guardrails clamp X within [-1.12, +1.12]
-  const bridgeSide = resolveZoneCollision('sendero_cristales', 3.5, 0.2);
-  assert.equal(bridgeSide.clampedToBounds, true);
-  assert.ok(
-    Math.abs(bridgeSide.x) <= 1.0,
-    `Bridge guardrails must prevent falling off sides (got x=${bridgeSide.x.toFixed(2)})`
-  );
+  // Verify the crystal stream north of the bridge blocks penetration
+  const streamHit = resolveZoneCollision('sendero_cristales', 7.0, 1.2);
+  assert.equal(streamHit.collidedObstacle, true);
 });
 
 test('E16 sprint speed exceeds walk speed and triggers resolve cleanly with localized copy in all 5 locales', () => {
@@ -409,10 +405,10 @@ test('E18 Aldea Brisa walkthrough validates Eólicas overlook, park benches/sign
     );
   }
 
-  // 3. Sendero trailhead & clearing signposts are solid while keeping trailhead spawn & bridge unobstructed
-  const senderoSignHit = resolveZoneCollision('sendero_cristales', 2.4, 12.1);
+  // 3. Bosque PERCEPTRON signpost is solid while keeping trailhead spawn unobstructed
+  const senderoSignHit = resolveZoneCollision('sendero_cristales', -3.2, 2.0);
   assert.equal(senderoSignHit.collidedObstacle, true);
-  const trailheadSpawn = resolveZoneCollision('sendero_cristales', 0.0, 11.4);
+  const trailheadSpawn = resolveZoneCollision('sendero_cristales', -4.6, 10.2);
   assert.equal(trailheadSpawn.collidedObstacle, false);
   assert.equal(trailheadSpawn.clampedToBounds, false);
 });

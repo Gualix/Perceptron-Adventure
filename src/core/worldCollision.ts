@@ -506,34 +506,33 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
       zoneId: 'sendero_cristales',
       boundaryPadding: 0,
       walkableRegions: [
-        // South basalt plateau (cap radius 7.2 -> walkable 6.75; full-radius inset -> center max 6.33)
-        { kind: 'circle', cx: 0.0, cz: 10.0, radius: 6.75 },
-        // Suspension bridge corridor between posts (±1.33) -> full-radius inset keeps center in [-0.90, +0.90]
-        { kind: 'box', minX: -1.32, maxX: 1.32, minZ: -4.4, maxZ: 4.8 },
-        // North basalt plateau (cap radius 8.5 -> walkable 8.05; full-radius inset -> center max 7.63)
-        { kind: 'circle', cx: 0.0, cz: -10.8, radius: 8.05 },
+        // Wide Bosque de Aldea Brisa jungle island (radius 19.2 m)
+        { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
       ],
       obstacles: [
-        // Relay archway stone pillars (-2.5, -11.4) and (2.5, -11.4)
-        { id: 'sendero_pillar_l', kind: 'circle', cx: -2.5, cz: -11.4, radius: 0.76 },
-        { id: 'sendero_pillar_r', kind: 'circle', cx: 2.5, cz: -11.4, radius: 0.76 },
-        // 4 resonance crystal clusters & basalt plinths
-        { id: 'sendero_crystal_nw', kind: 'circle', cx: -4.8, cz: -8.2, radius: 1.25 },
-        { id: 'sendero_crystal_ne', kind: 'circle', cx: 4.9, cz: -7.6, radius: 1.25 },
-        { id: 'sendero_crystal_sw', kind: 'circle', cx: -4.2, cz: 7.6, radius: 1.2 },
-        { id: 'sendero_crystal_se', kind: 'circle', cx: 4.5, cz: 8.8, radius: 1.2 },
-        // E18 Trailhead & north clearing wooden signposts
-        { id: 'sendero_sign_trailhead', kind: 'circle', cx: 2.4, cz: 12.1, radius: 0.35 },
-        { id: 'sendero_sign_clearing', kind: 'circle', cx: -3.4, cz: -6.4, radius: 0.35 },
+        // PERCEPTRON Research Station (NW: -11.0, -7.2)
+        { id: 'sendero_station_col', kind: 'circle', cx: -11.0, cz: -7.2, radius: 3.3 },
+        // Giant Ceiba Tree trunk (N: 0.0, -14.2)
+        { id: 'sendero_ceiba_col', kind: 'circle', cx: 0.0, cz: -14.2, radius: 2.2 },
+        // Crystal Cave back & flanking rocks (NE: +10.4, -7.4)
+        { id: 'sendero_pillar_l', kind: 'circle', cx: 7.4, cz: -7.2, radius: 1.6 },
+        { id: 'sendero_pillar_r', kind: 'circle', cx: 13.4, cz: -7.2, radius: 1.6 },
+        { id: 'sendero_cave_back', kind: 'circle', cx: 10.4, cz: -9.8, radius: 2.2 },
+        // Wooden PERCEPTRON signpost (-3.2, +2.0)
+        { id: 'sendero_sign_trailhead', kind: 'circle', cx: -3.2, cz: 2.0, radius: 0.42 },
+        // Crystal stream channel blockers (north & south of the walkable stone bridge at z = 6.0)
+        { id: 'sendero_stream_n', kind: 'circle', cx: 7.0, cz: 1.2, radius: 1.45 },
+        { id: 'sendero_stream_s1', kind: 'circle', cx: 8.2, cz: 11.4, radius: 1.95 },
+        { id: 'sendero_stream_s2', kind: 'circle', cx: 9.8, cz: 15.6, radius: 1.95 },
       ],
       triggers: [
         {
           id: 'portal_sendero_to_plaza',
           zoneId: 'sendero_cristales',
           kind: 'portal',
-          x: 0.0,
-          z: 13.4,
-          radius: 1.95,
+          x: -5.0,
+          z: 12.6,
+          radius: 2.1,
           labelKey: 'interaction.triggers.returnToPlaza.label',
           actionKey: 'interaction.triggers.returnToPlaza.action',
           targetZoneId: 'aldea_brisa_plaza',
@@ -543,9 +542,9 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           id: 'inspect_relay_arch',
           zoneId: 'sendero_cristales',
           kind: 'inspect',
-          x: 0.0,
-          z: -10.2,
-          radius: 2.1,
+          x: 10.2,
+          z: -5.0,
+          radius: 2.2,
           labelKey: 'interaction.triggers.relayArch.label',
           actionKey: 'interaction.triggers.relayArch.action',
           inspectTitleKey: 'interaction.inspect.relayArch.title',
