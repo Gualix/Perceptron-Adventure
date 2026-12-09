@@ -1344,10 +1344,25 @@ export function createWorldSceneManager(
     );
   };
 
+  let tabHidden = typeof document !== 'undefined' && document.hidden;
+
+  const handleVisibilityChange = () => {
+    tabHidden = document.hidden;
+    if (!tabHidden) {
+      // Reset frame timestamp on tab return to avoid delta spikes
+      lastFrameTimestamp = performance.now();
+    } else {
+      handleWindowBlur();
+    }
+  };
+
   window.addEventListener('resize', handleResize);
   window.addEventListener('keydown', handleKeyDown);
   window.addEventListener('keyup', handleKeyUp);
   window.addEventListener('blur', handleWindowBlur);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+  }
   canvas.addEventListener('webglcontextlost', handleContextLost);
   canvas.addEventListener('webglcontextrestored', handleContextRestored);
   canvas.addEventListener('pointerdown', handleCanvasPointerDown);
@@ -1358,6 +1373,11 @@ export function createWorldSceneManager(
 
   const tick = () => {
     if (disposed) {
+      return;
+    }
+
+    if (tabHidden) {
+      cancelNextFrame = managed.scheduleNextFrame(tick);
       return;
     }
 
@@ -1794,6 +1814,9 @@ export function createWorldSceneManager(
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', handleWindowBlur);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+      }
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
       canvas.removeEventListener('pointerdown', handleCanvasPointerDown);

@@ -2419,3 +2419,57 @@ test('E24 all 7 procedural Territory biome archetypes uphold ESTANDAR_ISLAS_Y_ZO
   }
   assetManager.disposeAll();
 });
+
+test('E26 10-zone repeated transition stress test holds <150 DC and 0 leaked scopes/resources', () => {
+  const assetManager = new ProceduralAssetManager();
+  const route: readonly WorldZoneId[] = [
+    'aldea_brisa_plaza',
+    'sendero_cristales',
+    'bosque_datos',
+    'plaza_ciencia',
+    'montanas_vectoriales',
+    'valle_glacial',
+    'isla_termodinamica',
+    'isla_sinaptica',
+    'jardin_fractal',
+    'nucleo_origen',
+  ];
+
+  for (let i = 0; i < route.length; i += 1) {
+    const zoneId = route[i];
+    const scopeId = `zone:e26:stress:${i}:${zoneId}`;
+    const ctx = {
+      assetManager,
+      scopeId,
+      theme: DIORAMA_PALETTE_THEMES.adventure,
+      quality: 'medium' as const,
+      isSoftwareWebGL: false,
+    };
+    const zone =
+      zoneId === 'aldea_brisa_plaza'
+        ? buildAldeaBrisaPlazaZone(ctx)
+        : zoneId === 'sendero_cristales'
+          ? buildSenderoCristalesZone(ctx)
+          : zoneId === 'bosque_datos'
+            ? buildBosqueDatosZone(ctx)
+            : buildTerritoryIslandZone(zoneId, ctx);
+
+    let dc = 0;
+    zone.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) dc += 1;
+    });
+    assert.ok(dc > 0 && dc < 150, `Stress hop ${i} (${zoneId}) exceeded 150 DC: ${dc}`);
+    zone.update(0.016, 1.0 + i * 0.2, false);
+    zone.dispose();
+    disposeObject3DTree(zone.root);
+    assetManager.disposeScope(scopeId);
+    assert.equal(
+      assetManager.getScopeStats().activeScopeCount,
+      0,
+      `Scope leak detected after hop ${i} (${zoneId})`
+    );
+  }
+
+  assetManager.disposeAll();
+  assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
+});

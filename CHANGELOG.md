@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.26.0-e26] — Etapa E26: Hardening — Seguridad, Carga k6, Rendimiento 3D, Accesibilidad y 5 Idiomas (P5)
+- Endurecido `infra/docker/nginx.conf` corrigiendo la pérdida de cabeceras heredadas en bloques `location` y aplicando `Content-Security-Policy` estricto, `COOP`, `CORP`, `X-Frame-Options`, `X-Content-Type-Options` y `Referrer-Policy` tanto en `/` como en `/assets/`.
+- Añadidas cabeceras `COOP`/`CORP` en `apps/api/src/app.ts`, pruebas de integración de seguridad (`apps/api/src/hardening.integration.test.ts`, `25/25` API en verde) y script de carga `k6` parametrizado para staging autorizado (`infra/load/k6-staging.js`).
+- Implementada pausa automática por cambio de pestaña (`visibilitychange`) en `src/engine/sceneManager.ts`, prueba de estrés 3D de 10 transiciones repetidas sin fugas (`sceneLifecycle.test.ts`), auditoría automatizada de modales `a11y` y 5 idiomas (`src/core/hardeningAudit.test.ts`, `113/113` frontend) y reporte `docs/operations/E26-hardening-report.md` con `pnpm run ci` completo en verde.
+
 ## [0.25.0-e25] — Etapa E25: Campaña — 42 Capítulos, Ivo, Aster, NEXO y Epílogo (P4)
 - Implementado el catálogo y motor puro de la campaña completa de **42 capítulos** repartidos en **5 Actos** (`src/core/campaignCatalog.ts`, `src/core/campaignEngine.ts`, `src/core/campaignEngine.test.ts`), cubriendo los **5 territorios y las 26 ubicaciones** de E24 con los arcos canónicos de **Ivo**, el destino de **Darío**, **Aster** y **NEXO**.
 - Añadidos los 3 encuentros climáticos de sincronización cooperativa en `src/core/combatEngine.ts` (`ENCOUNTER_IVO_DUEL`, `ENCOUNTER_ASTER_THRESHOLD` y `ENCOUNTER_NEXO_CORE`), las 2 resoluciones canónicas del Capítulo 41 (*Sinfonía Distribuida* y *Pacto de Equilibrio*) y el **Capítulo 42 — Epílogo** manteniendo parcialmente abiertos el origen de los 7 Primarios y el destino final de Aster.

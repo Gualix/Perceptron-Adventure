@@ -1,7 +1,7 @@
 {
   "name": "perceptron-menu-prototype",
   "private": true,
-  "version": "0.25.0-e25",
+  "version": "0.26.0-e26",
   "type": "module",
   "packageManager": "pnpm@9.15.4",
   "engines": {
@@ -17,8 +17,8 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\" \"apps/api/src/**/*.ts\" \"packages/contracts/src/**/*.ts\" \"scripts/**/*.ts\" \"eslint.config.js\" \"vite.config.ts\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"apps/api/src/**/*.ts\" \"packages/contracts/src/**/*.ts\" \"scripts/**/*.ts\" \"eslint.config.js\" \"vite.config.ts\"",
-    "test": "tsx --test src/core/menu.test.ts src/core/architecture.test.ts src/core/saves.test.ts src/core/assets.test.ts src/core/proceduralBackdrop.test.ts src/core/telemetry.test.ts src/core/adminAccess.test.ts src/core/worldManifest.test.ts src/core/worldCollision.test.ts src/core/narrativeEngine.test.ts src/core/worldMinimap.test.ts src/core/combatEngine.test.ts src/core/lluviaDeDatos.test.ts src/core/workshopEngine.test.ts src/core/progression.test.ts src/core/teamEngine.test.ts src/core/patronPerdido.test.ts src/core/allPrimaries.test.ts src/core/territoryAtlas.test.ts src/core/campaignEngine.test.ts src/engine/sceneLifecycle.test.ts",
-    "test:api": "tsx --test apps/api/src/integration.test.ts apps/api/src/auth.integration.test.ts apps/api/src/saves.integration.test.ts apps/api/src/telemetry.integration.test.ts apps/api/src/admin.integration.test.ts",
+    "test": "tsx --test src/core/menu.test.ts src/core/architecture.test.ts src/core/saves.test.ts src/core/assets.test.ts src/core/proceduralBackdrop.test.ts src/core/telemetry.test.ts src/core/adminAccess.test.ts src/core/worldManifest.test.ts src/core/worldCollision.test.ts src/core/narrativeEngine.test.ts src/core/worldMinimap.test.ts src/core/combatEngine.test.ts src/core/lluviaDeDatos.test.ts src/core/workshopEngine.test.ts src/core/progression.test.ts src/core/teamEngine.test.ts src/core/patronPerdido.test.ts src/core/allPrimaries.test.ts src/core/territoryAtlas.test.ts src/core/campaignEngine.test.ts src/core/hardeningAudit.test.ts src/engine/sceneLifecycle.test.ts",
+    "test:api": "tsx --test apps/api/src/integration.test.ts apps/api/src/auth.integration.test.ts apps/api/src/saves.integration.test.ts apps/api/src/telemetry.integration.test.ts apps/api/src/admin.integration.test.ts apps/api/src/hardening.integration.test.ts",
     "api:dev": "tsx apps/api/src/server.ts",
     "db:migrate": "tsx apps/api/src/cli.ts migrate",
     "db:seed": "tsx apps/api/src/cli.ts seed",

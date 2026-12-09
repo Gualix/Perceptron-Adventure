@@ -1,9 +1,9 @@
-# PERCEPTRON — Crónica de los Siete Dominios (E25 · Campaña 42 Capítulos)
+# PERCEPTRON — Crónica de los Siete Dominios (E26 · Hardening)
 
 RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
-Etapas **E00–E25 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas + 5 Territorios / 26 Ubicaciones + Campaña 42 Capítulos)** completadas y verificadas, incluyendo despliegue continuo en Linode (**E14** cerrado en alcance staging; dominio/HTTPS y backups externos agendados en **E27**). Siguiente etapa: **E26 — Hardening** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
+Etapas **E00–E26 (Alpha + Workshop + Progresión + 7 Primarios + 5 Territorios/26 Ubicaciones + Campaña 42 Capítulos + Hardening)** completadas y verificadas con `pnpm run ci` completo en verde (`113/113` frontend + `25/25` API). Última etapa restante: **E27 — Beta, operación final y lanzamiento** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (`E00–E25`)
+## Estado actual (`E00–E26`)
 
 - **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
 - **Ingeniería, auditoría y CI/CD (E06–E07, E14):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (dominio/HTTPS y backups externos programados en **E27**).
@@ -28,6 +28,8 @@ Etapas **E00–E25 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas + 5
   - **Archipiélago completo:** `territoryAtlas.ts` (`5` territorios, `26` ubicaciones conectadas simétricamente por BFS desde `aldea_brisa_plaza` vía `plaza_ciencia`), constructor 3D paramétrico de `7` biomas bajo `ESTANDAR_ISLAS_Y_ZONAS.md` (`territoryIslandBuilder.ts`, `3.2 KB` gzip lazy, `< 150` DC, 0 fugas), **Atlas del Archipiélago** (`WorldAtlasModal.tsx`, tecla `G`), reclutamiento/minijuegos en islas canónicas de Primarios, 5 idiomas (`e24Territories.ts`) y `105/105` pruebas en verde.
 - **Campaña — 42 Capítulos, Ivo, Aster, NEXO y Epílogo (E25):**
   - **Partida completa jugable:** `campaignCatalog.ts` + `campaignEngine.ts` (`42` capítulos en `5` Actos cubriendo los `5` territorios y `26` ubicaciones), 3 encuentros climáticos de sincronización (`ENCOUNTER_IVO_DUEL`, `ENCOUNTER_ASTER_THRESHOLD`, `ENCOUNTER_NEXO_CORE`), 2 resoluciones canónicas (*Sinfonía Distribuida* y *Pacto de Equilibrio*), **Epílogo** fiel al canon con misterios abiertos (origen de los 7 Primarios y destino de Aster), **Crónica de la Campaña** (`CampaignChronicleModal.tsx`, tecla `K`), 5 idiomas (`e25Campaign.ts`) y `109/109` pruebas en verde.
+- **Hardening — Seguridad, Carga k6, 3D, Accesibilidad y 5 Idiomas (E26):**
+  - **Endurecimiento integral:** `nginx.conf` con CSP estricto y cabeceras preservadas en todos los bloques `location`, `COOP`/`CORP` en API + `hardening.integration.test.ts` (`25/25` API), script de carga `infra/load/k6-staging.js`, pausa `visibilitychange` + prueba de estrés 3D de 10 zonas sin fugas, auditoría `a11y` y 5 idiomas (`hardeningAudit.test.ts`, `113/113` frontend) y [`docs/operations/E26-hardening-report.md`](docs/operations/E26-hardening-report.md).
 
 ## Comandos reproducibles en local
 
