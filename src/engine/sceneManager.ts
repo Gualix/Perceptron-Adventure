@@ -48,9 +48,11 @@ import {
   type ZoneSpawnPoint,
 } from '../core/worldManifest';
 import { ProceduralAssetManager } from './assetManager';
+import type { PrimaryAgentSlug } from '../core/saveMigrations';
 import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
 import { buildPixelRig } from './pixelRigBuilder';
+import { buildPrimaryRig, type PrimaryRigHandle } from './primaryRigFactory';
 import {
   createSkyDome,
   DIORAMA_PALETTE_THEMES,
@@ -129,6 +131,10 @@ export interface WorldSceneManagerController {
     readonly pixelFollowing?: boolean;
     readonly pixelForm?: 1 | 2 | 3;
     readonly bosqueEcoCleared?: boolean;
+    readonly extraFollower?: {
+      readonly id: PrimaryAgentSlug;
+      readonly form: 1 | 2 | 3;
+    } | null;
   }): void;
   setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
   interact(): Promise<ZoneTrigger | null>;
@@ -560,6 +566,13 @@ export function createWorldSceneManager(
   let pixelPosZ = 0;
   let pixelInitialized = false;
 
+  // Dynamic 3rd follower slot for any additional Primary (Vector/Crono/Lumo/Nodo/Prisma)
+  let extraFollowerId: PrimaryAgentSlug | null = null;
+  let extraFollowerRig: PrimaryRigHandle | null = null;
+  let extraPosX = 0;
+  let extraPosZ = 0;
+  let extraInitialized = false;
+
   const ecoRig = buildEcoRig();
   ecoRig.root.visible = false;
   scene.add(ecoRig.root);
@@ -645,6 +658,27 @@ export function createWorldSceneManager(
       pixelRig.update(elapsedSec, currentReducedMotion);
     } else {
       pixelRig.root.visible = false;
+    }
+
+    if (extraFollowerRig) {
+      extraFollowerRig.root.visible = true;
+      const targetX = playerState.x - Math.sin(playerState.yaw) * 1.95;
+      const targetZ = playerState.z - Math.cos(playerState.yaw) * 1.95;
+      if (snap || !extraInitialized) {
+        extraPosX = targetX;
+        extraPosZ = targetZ;
+        extraInitialized = true;
+      } else {
+        extraPosX = THREE.MathUtils.damp(extraPosX, targetX, 3.8, dt);
+        extraPosZ = THREE.MathUtils.damp(extraPosZ, targetZ, 3.8, dt);
+      }
+      const extraGroundY = activeZone.groundHeightAt(extraPosX, extraPosZ);
+      extraFollowerRig.root.position.set(extraPosX, extraGroundY, extraPosZ);
+      extraFollowerRig.root.rotation.y = Math.atan2(
+        playerState.x - extraPosX,
+        playerState.z - extraPosZ
+      );
+      extraFollowerRig.update(elapsedSec, currentReducedMotion);
     }
 
     if (activeZoneId === 'sendero_cristales' && !firstEcoCleared) {
@@ -1680,6 +1714,30 @@ export function createWorldSceneManager(
       if (state.bosqueEcoCleared !== undefined) {
         bosqueEcoCleared = state.bosqueEcoCleared;
       }
+      if (state.extraFollower !== undefined) {
+        const nextExtra = state.extraFollower;
+        if (!nextExtra) {
+          if (extraFollowerRig) {
+            scene.remove(extraFollowerRig.root);
+            extraFollowerRig.dispose();
+            extraFollowerRig = null;
+          }
+          extraFollowerId = null;
+          extraInitialized = false;
+        } else {
+          if (extraFollowerId !== nextExtra.id) {
+            if (extraFollowerRig) {
+              scene.remove(extraFollowerRig.root);
+              extraFollowerRig.dispose();
+            }
+            extraFollowerRig = buildPrimaryRig(nextExtra.id);
+            scene.add(extraFollowerRig.root);
+            extraFollowerId = nextExtra.id;
+            extraInitialized = false;
+          }
+          extraFollowerRig?.setForm(nextExtra.form);
+        }
+      }
       if (nimboFollowing && !wasNimbo) {
         nimboInitialized = false;
       }
@@ -1742,6 +1800,11 @@ export function createWorldSceneManager(
       nimboRig.dispose();
       scene.remove(pixelRig.root);
       pixelRig.dispose();
+      if (extraFollowerRig) {
+        scene.remove(extraFollowerRig.root);
+        extraFollowerRig.dispose();
+        extraFollowerRig = null;
+      }
       scene.remove(ecoRig.root);
       ecoRig.dispose();
       scene.remove(skyDome.mesh);

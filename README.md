@@ -1,12 +1,12 @@
-# PERCEPTRON — Crónica de los Siete Dominios (E22 · Pixel y Equipos P4)
+# PERCEPTRON — Crónica de los Siete Dominios (E23 · 7 Primarios / 21 Formas)
 
 RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
-Etapas **E00–E22 (Alpha + Workshop + Progresión + Pixel y Equipos)** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente etapa de producto: **E23 — Resto de Primarios** (o cierre de operación Linode **E14**) conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
+Etapas **E00–E23 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas)** completadas y verificadas, incluyendo despliegue continuo en Linode (**E14** cerrado en alcance staging; dominio/HTTPS y backups externos agendados en **E27**). Siguiente etapa: **E24 — Territorios** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (`E00–E22`)
+## Estado actual (`E00–E23`)
 
 - **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
-- **Ingeniería, auditoría y CI/CD (E06–E07, E14 parcial):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+- **Ingeniería, auditoría y CI/CD (E06–E07, E14):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (dominio/HTTPS y backups externos programados en **E27**).
 - **Plataforma real Fastify + PostgreSQL (E09–E13):** Contratos compartidos `packages/contracts` (Zod v4), API `apps/api` (Fastify v5 + `pg`), migraciones SQL `001–005`, auth Argon2id + cookies `HttpOnly` + CSRF + TOTP MFA obligatorio en admin, guardados sincronizados con concurrencia optimista (`409 SAVE_CONFLICT`) e idempotencia, telemetría `opt-in` anti-PII y panel admin real con RBAC y auditoría.
 - **Motor 3D 100 % procedural, movimiento y narrativa (E11.2, E15–E17):** Consolidación en **Three.js** (`0` archivos `.glb`), `WorldSceneManager` con carga diferida por zona y liberación determinista (`ΔGeo 0 · ΔTex 0`), materiales estrictamente mate (`roughness >= 0.74`, `metalness <= 0.12`), controlador 3.ª persona de Mito, guardado desde punto seguro, motor narrativo declarativo (`narrativeEngine.ts`), Diario (`J`) y NPCs 3D (Alma y Dra. Elara Lumen).
 - **Aldea Brisa, Portales y Bosque de Aldea Brisa (E18–E18.2):**
@@ -22,6 +22,8 @@ Etapas **E00–E22 (Alpha + Workshop + Progresión + Pixel y Equipos)** completa
   - **Núcleo / Especialista / Maestro:** niveles `1–30`, puertas de certificación `10→11` y `20→21` con `pendingXp` sin pérdida, equipamiento dinámico de `3/4/5` funciones, evolución visual 3D mate en `nimboRigBuilder.ts`, migraciones retrocompatibles desde E19/E20, 5 idiomas (`e21Progression.ts`) y `90/90` pruebas en verde.
 - **Pixel, Bosque de Datos y Equipos (E22):**
   - **4 zonas jugables + 2 Primarios:** nueva isla 3D **Bosque de Datos** (`bosqueDatosZone.ts` bajo `ESTANDAR_ISLAS_Y_ZONAS.md`), **Pixel** (*Percepción*, 3 formas, `pixelRigBuilder.ts`, minijuego **Patrón perdido**), `teamEngine.ts` (aislamiento total, máx. 3 activos, cero duplicados, sinergia *Claridad Visual*), combate con relevo contra **Eco de Espejismo**, Workshop multi-agente, 5 idiomas (`e22PixelTeams.ts`) y `98/98` pruebas en verde.
+- **Resto de Primarios — 7 Primarios / 21 Formas (E23):**
+  - **Catálogo completo:** **Vector, Crono, Lumo, Nodo y Prisma** (`42` funciones totales, `4` sinergias de equipo, `7` minijuegos deterministas con `primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`), fábrica 3D mate de `21` formas (`primaryRigFactory.ts`), seguimiento 3D de hasta 3 activos cualquiera, 5 idiomas (`e23AllPrimaries.ts`) y `102/102` pruebas en verde.
 
 ## Comandos reproducibles en local
 

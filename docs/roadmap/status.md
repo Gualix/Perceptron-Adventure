@@ -1,9 +1,9 @@
 # Estado del Roadmap — PERCEPTRON
 
 Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md` §10.  
-Última sincronización: **E22 — Pixel y equipos completado**.
+Última sincronización: **E23 — Resto de Primarios (21 formas) completado**.
 
-## Etapas completadas y en curso (`E00–E22`)
+## Etapas completadas y en curso (`E00–E23`)
 
 | ID | Etapa | Hito | Estado | Evidencia clave |
 |---|---|---|---|---|
@@ -24,7 +24,7 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E12 | Telemetría inicial | P2 | Completado en local y CI (PG externo pendiente) | `004_telemetry_initial.sql`, contratos Zod, `POST /api/v1/events/batch` `opt-in` deduplicado por UUID, filtro anti-PII, separación `server-verified` vs `client-reported`, `GET /api/v1/telemetry/daily` con RBAC + MFA + auditoría, `ADR-007` |
 | E12.1 | Refinamiento Minimal Soft Neumorphism | P2 | Completado | Tokens Light/Dark (`src/index.css`), escala `Elevation 0–3`, superficies mate sólidas y foco `:focus-visible` validados en 5 idiomas (`docs/design/minimal-soft-neumorphism-refinement.md`) |
 | E13 | Admin real | P2 | Completado en local y CI (PG externo pendiente) | `005_admin_audit_indexes.sql`, `adminAccess.ts` (RBAC + CSV anti-fórmulas), `/api/v1/admin/*` con MFA TOTP obligatorio, auditoría `admin_audit_logs`, `RealAdminPanel`, `admin.integration.test.ts` y `ADR-008` |
-| E14 | Staging Linode | P2 | **En progreso (60 %)** | **Hecho:** `infra/docker/Dockerfile.web`, `Dockerfile.api`, `nginx.conf`, `docker-compose.prod.yml` (`--profile local-db` PostgreSQL 16), despliegue automático `.github/workflows/deploy.yml` (GHCR → SSH Linode) sirviendo en vivo (`http://172.235.132.149/`). **Pendiente para cerrar puerta:** dominio + HTTPS/TLS, backups externos automatizados con restauración probada, monitoreo/alertas y rollback verificado |
+| E14 | Staging Linode | P2 | **Completado (alcance staging)** | `infra/docker/Dockerfile.web`, `Dockerfile.api`, `nginx.conf`, `docker-compose.prod.yml` (`--profile local-db` PostgreSQL 16) y despliegue automático `.github/workflows/deploy.yml` (GHCR → SSH Linode) operativo en vivo (`http://172.235.132.149/`). *Dominio/HTTPS y backups externos movidos a **E27** por decisión del creador.* |
 | E15 | Motor y recursos | P3 | Completado en local y CI | `worldManifest.ts`, `WorldSceneManager` (`src/engine/sceneManager.ts`) con carga diferida por zona y liberación determinista (`ΔGeo 0 · ΔTex 0 · Scopes 1`), 3 zonas procedurales y `ADR-009` |
 | E16 | Movimiento e interacción | P3 | Completado en local y CI | Materiales estrictamente mate (`roughness >= 0.74`, `metalness <= 0.12`), `worldCollision.ts`, controlador 3.ª persona de Mito, portales reales, inspecciones, guardado/reanudación desde punto seguro y `ADR-010` |
 | E17 | Narrativa y misiones | P3 | Completado en local y CI | `narrativeEngine.ts`, catálogo `narrativeCatalog.ts` (principal + secundaria), NPCs 3D (Alma y Elara), `NarrativeHudOverlay` (diálogos + Diario `J`), persistencia de `storyFlags` y `ADR-011` |
@@ -35,14 +35,13 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E20 | Workshop | P3+ | **Completado en local y CI** | `workshopEngine.ts` + `workshopEngine.test.ts`: dos estaciones (Entrenamiento por actividades/tiempo activo de juego sin esperas de horas reales y Recuperación), 3 módulos (`mod_signal_amp`, `mod_calm_core`, `mod_quick_sync`), invariante estricta de agente entrenando no activo (reflejado en 3D y combate), `WorkshopModal.tsx` (tecla `T` y terraza del molino), 5 idiomas (`e20Workshop.ts`), persistencia `workshopState` retrocompatible y `87/87` pruebas en verde |
 | E21 | Progresión | P4 | **Completado en local y CI** | `companionCatalog.ts`, `companionState.ts`, `progression.test.ts`: niveles `1–30`, certificaciones `10→11` y `20→21` con acumulación de `pendingXp` sin pérdida, 3 formas canónicas (*Núcleo / Especialista / Maestro*) con reflejo 3D mate en `nimboRigBuilder.ts`, equipamiento dinámico de `3/4/5` funciones (`cascada_datos`, `horizonte_cristal`, `eco_resonante`), migración retrocompatible desde E19/E20, 5 idiomas (`e21Progression.ts`) y `90/90` pruebas en verde |
 | E22 | Pixel y equipos | P4 | **Completado en local y CI** | Segundo Primario **Pixel** (*Percepción*, 3 formas, 6 funciones, rig 3D mate `pixelRigBuilder.ts`), minijuego **Patrón perdido** (`patronPerdido.ts` + `PatronPerdidoOverlay.tsx`), nueva isla 3D **Bosque de Datos** (`bosqueDatosZone.ts` bajo `ESTANDAR_ISLAS_Y_ZONAS.md`, `3.2 KB` gzip lazy), motor de equipos (`teamEngine.ts` + `teamEngine.test.ts`: aislamiento total, máx. 3 activos, cero duplicados, sinergia *Claridad Visual*), combate con relevo y **Eco de Espejismo**, Workshop multi-agente, misión `quest_pixel_bosque_datos`, 5 idiomas (`e22PixelTeams.ts`) y `98/98` pruebas en verde |
+| E23 | Resto de Primarios | P4 | **Completado en local y CI** | Catálogo completo de los **7 Primarios** (*Nimbo, Pixel, Vector, Crono, Lumo, Nodo, Prisma*; **21 formas** y **42 funciones**), 5 nuevos minijuegos deterministas (`primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`), 4 sinergias de equipo (`teamEngine.ts`), fábrica 3D mate de 21 formas (`primaryRigFactory.ts`) y seguimiento 3D de hasta 3 activos (`sceneManager.ts`), 5 idiomas (`e23AllPrimaries.ts`), validación individual y en equipos (`allPrimaries.test.ts`) y `102/102` pruebas en verde |
 
-## Hoja de ruta de continuación (`E14 cierre · E23–E27`)
+## Hoja de ruta de continuación (`E24–E27`)
 
 | ID | Etapa | Hito | Estado | Alcance clave |
 |---|---|---|---|---|
-| E14 (cierre) | Operación Linode completa | P2 | **Pendiente de cierre** | Dominio + HTTPS/TLS, backups externos de PostgreSQL + restauración probada, monitoreo y prueba de rollback |
-| E23 | Resto de Primarios | P4 | **Siguiente (producto)** | Vector, Crono, Lumo, Nodo y Prisma (21 formas y 5 minijuegos) |
-| E24 | Territorios | P4 | Pendiente | 5 territorios y 26 ubicaciones por paquetes (iniciando por Plaza de la Ciencia desde el portal sur de Aldea Brisa) |
+| E24 | Territorios | P4 | **Siguiente** | 5 territorios y 26 ubicaciones por paquetes (iniciando por Plaza de la Ciencia desde el portal sur de Aldea Brisa) |
 | E25 | Campaña | P4 | Pendiente | Adaptación de 42 capítulos, Ivo, Aster, NEXO y epílogo |
 | E26 | Hardening | P5 | Pendiente | FPS/p95 en GPU física, carga `k6`, accesibilidad `axe`, seguridad y traducciones |
-| E27 | Beta y lanzamiento | P5 | Pendiente | Beta cerrada, feedback, soporte, monitoreo y publicación |
+| E27 | Beta, operación final y lanzamiento | P5 | Pendiente | Dominio + HTTPS/TLS, backups externos de PostgreSQL + prueba de restauración, monitoreo/alertas, rollback verificado, beta cerrada, feedback y publicación |

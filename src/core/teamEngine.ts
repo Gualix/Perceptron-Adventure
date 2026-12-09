@@ -22,7 +22,8 @@ import {
 import type { PrimaryAgentSlug } from './saveMigrations';
 import { isAgentTraining, type WorkshopState } from './workshopEngine';
 
-export type TeamSynergyId = 'claridad_visual';
+export type TeamSynergyId =
+  'claridad_visual' | 'impulso_predictivo' | 'circuito_razonado' | 'sintesis_aprendizaje';
 
 export interface TeamSynergyDef {
   readonly id: TeamSynergyId;
@@ -41,6 +42,30 @@ export const TEAM_SYNERGY_CATALOG: readonly TeamSynergyDef[] = [
     requiredDomains: ['information', 'perception'],
     bonusStartTokens: 1,
     pierceDamageMultiplier: 1.15,
+  },
+  {
+    id: 'impulso_predictivo',
+    nameKey: 'e23.synergies.impulsoPredictivo.name',
+    descriptionKey: 'e23.synergies.impulsoPredictivo.description',
+    requiredDomains: ['action', 'memory'],
+    bonusStartTokens: 1,
+    pierceDamageMultiplier: 1.15,
+  },
+  {
+    id: 'circuito_razonado',
+    nameKey: 'e23.synergies.circuitoRazonado.name',
+    descriptionKey: 'e23.synergies.circuitoRazonado.description',
+    requiredDomains: ['energy', 'reasoning'],
+    bonusStartTokens: 1,
+    pierceDamageMultiplier: 1.15,
+  },
+  {
+    id: 'sintesis_aprendizaje',
+    nameKey: 'e23.synergies.sintesisAprendizaje.name',
+    descriptionKey: 'e23.synergies.sintesisAprendizaje.description',
+    requiredDomains: ['learning', 'information'],
+    bonusStartTokens: 1,
+    pierceDamageMultiplier: 1.2,
   },
 ] as const;
 

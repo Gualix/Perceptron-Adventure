@@ -21,6 +21,7 @@ import {
   getAvailableCertification,
   xpRequiredForNextLevel,
 } from '../../core/companionState';
+import type { E23MinigameId } from '../../core/primaryMinigames';
 import type { PrimaryAgentSlug } from '../../core/saveMigrations';
 import {
   evaluateTeamSynergies,
@@ -42,6 +43,10 @@ interface CompanionSheetModalProps {
   readonly onToggleFunction: (agentId: PrimaryAgentSlug, functionId: string) => void;
   readonly onOpenLluvia: () => void;
   readonly onOpenPatron: () => void;
+  readonly onOpenPrimaryMinigame: (
+    agentId: PrimaryAgentSlug,
+    minigameId: E23MinigameId
+  ) => void;
   readonly onClose: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
@@ -56,6 +61,7 @@ export function CompanionSheetModal({
   onToggleFunction,
   onOpenLluvia,
   onOpenPatron,
+  onOpenPrimaryMinigame,
   onClose,
   t,
 }: CompanionSheetModalProps) {
@@ -413,7 +419,16 @@ export function CompanionSheetModal({
             {t('companion.bestScore', { score: companion.bestLluviaScore })}
           </span>
           <div className="flex items-center gap-2.5">
-            {companion.id === 'pixel' ? (
+            {companion.id === 'nimbo' ? (
+              <button
+                type="button"
+                onClick={onOpenLluvia}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
+              >
+                <Play className="h-4 w-4" />
+                {t('companion.openMinigame')}
+              </button>
+            ) : companion.id === 'pixel' ? (
               <button
                 type="button"
                 onClick={onOpenPatron}
@@ -425,11 +440,13 @@ export function CompanionSheetModal({
             ) : (
               <button
                 type="button"
-                onClick={onOpenLluvia}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
+                onClick={() =>
+                  onOpenPrimaryMinigame(companion.id, species.minigameId as E23MinigameId)
+                }
+                className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-700"
               >
                 <Play className="h-4 w-4" />
-                {t('companion.openMinigame')}
+                {t(species.minigameNameKey)}
               </button>
             )}
             <button

@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.23.0-e23] — Etapa E23: Resto de Primarios — 7 Primarios y 21 Formas (P4)
+- Completado el catálogo canónico de los **7 Primarios** en `src/core/companionCatalog.ts` añadiendo **Vector** (*Acción*), **Crono** (*Memoria/Predicción*), **Lumo** (*Energía/Cómputo*), **Nodo** (*Razonamiento*) y **Prisma** (*Aprendizaje*) con **21 formas** (`7 × 3`) y **42 funciones** (`6` por agente).
+- Implementados los 5 minijuegos deterministas restantes (`src/core/primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`: *Laboratorio de trayectorias*, *El siguiente instante*, *Equilibrio de recursos*, *Red lógica* y *Descenso del error*) y 3 nuevas sinergias de equipo (`impulso_predictivo`, `circuito_razonado`, `sintesis_aprendizaje`).
+- Creada fábrica 3D procedural mate de las **21 formas** (`src/engine/primaryRigFactory.ts`), formación 3D de seguimiento para hasta 3 activos cualquiera (`sceneManager.ts`), 5 idiomas (`e23AllPrimaries.ts`), validación individual y en equipos (`allPrimaries.test.ts`) y `102/102` pruebas en verde.
+
 ## [0.22.0-e22] — Etapa E22: Pixel, Bosque de Datos y Equipos (P4)
 - Añadido el segundo Agente Primario **Pixel** (*Percepción*, 3 formas *Núcleo / Especialista / Maestro*, 6 funciones desbloqueables) con rig 3D procedural mate (`src/engine/pixelRigBuilder.ts`) y minijuego determinista **Patrón perdido** (`src/core/patronPerdido.ts` + `PatronPerdidoOverlay.tsx`).
 - Implementado el motor puro de equipos y sinergias (`src/core/teamEngine.ts` + `teamEngine.test.ts`): aislamiento de progresión por compañero, límite estricto de 3 activos (rechazo de 4.º activo), cero duplicados, exclusión de agentes en entrenamiento del Workshop y sinergia **Claridad Visual** (*Nimbo + Pixel*: `+1` token inicial y `+15 %` daño perforante).
@@ -42,8 +47,9 @@ Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_
 ## [0.15.0-e15] — Etapa E15: Motor y recursos por zonas (P3)
 - Introducidos `src/core/worldManifest.ts` y `WorldSceneManager` (`src/engine/sceneManager.ts`) con carga diferida para 3 zonas (`Casa de Mito`, `Plaza Aldea Brisa`, `Sendero de los Cristales`), limpieza determinista por scopes (`ΔGeo 0 · ΔTex 0`) y `docs/adr/ADR-009-world-scene-manager-and-zone-lifecycle.md`.
 
-## [0.14.0-e14-wip] — Etapa E14 (parcial): Contenedores y despliegue continuo a Linode (P2)
-- Añadidos `infra/docker/Dockerfile.web`, `Dockerfile.api`, `nginx.conf`, `docker-compose.prod.yml` (`--profile local-db` PostgreSQL 16) y pipeline `.github/workflows/deploy.yml` (GHCR → SSH Linode). Pendiente para cierre formal: dominio + HTTPS/TLS, backups externos con restauración probada y monitoreo.
+## [0.14.0-e14] — Etapa E14: Contenedores y despliegue continuo en Linode (P2)
+- Añadidos `infra/docker/Dockerfile.web`, `Dockerfile.api`, `nginx.conf`, `docker-compose.prod.yml` (`--profile local-db` PostgreSQL 16) y pipeline `.github/workflows/deploy.yml` (GHCR → SSH Linode) sirviendo en vivo.
+- Por decisión del creador, **dominio/HTTPS, backups externos con restauración probada, monitoreo y rollback productivo** se consolidan al final del proyecto en **E27 — Beta, operación final y lanzamiento**, dando por cerrada la etapa E14 en alcance de staging.
 
 ## [0.13.0-e13] — Etapa E13: Panel Admin real y auditoría (P2)
 - Añadida migración `005_admin_audit_indexes.sql`, reglas RBAC y CSV anti-fórmulas (`src/core/adminAccess.ts`), endpoints `/api/v1/admin/*` con MFA TOTP obligatorio y auditoría en `admin_audit_logs`, `RealAdminPanel`, `apps/api/src/admin.integration.test.ts` y `docs/adr/ADR-008-real-admin-rbac-and-audit.md`.

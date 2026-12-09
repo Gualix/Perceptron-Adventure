@@ -57,6 +57,8 @@ import {
 } from '../core/workshopEngine';
 import type { LocaleCode } from '../core/i18n';
 import type { StoryFlagMap } from '../core/narrativeEngine';
+import type { E23MinigameId } from '../core/primaryMinigames';
+import type { PrimaryAgentSlug } from '../core/saveMigrations';
 import type { SaveSlotNumber } from '../core/saves';
 import type { DioramaPalette } from '../core/settings';
 import {
@@ -76,6 +78,7 @@ import { CombatEncounterOverlay } from '../components/world/CombatEncounterOverl
 import { CompanionSheetModal } from '../components/world/CompanionSheetModal';
 import { LluviaDeDatosOverlay } from '../components/world/LluviaDeDatosOverlay';
 import { PatronPerdidoOverlay } from '../components/world/PatronPerdidoOverlay';
+import { PrimaryMinigameOverlay } from '../components/world/PrimaryMinigameOverlay';
 import { WorkshopModal } from '../components/world/WorkshopModal';
 import { useNarrative } from '../components/world/NarrativeContext';
 import {
@@ -191,6 +194,10 @@ export function BabylonTechTestScreen({
     useState<EcoEncounterDef | null>(null);
   const [lluviaOpen, setLluviaOpen] = useState(false);
   const [patronOpen, setPatronOpen] = useState(false);
+  const [activePrimaryMinigame, setActivePrimaryMinigame] = useState<{
+    readonly agentId: PrimaryAgentSlug;
+    readonly minigameId: E23MinigameId;
+  } | null>(null);
   const [minimapExpanded, setMinimapExpanded] = useState(true);
 
   useEffect(() => {
@@ -367,6 +374,12 @@ export function BabylonTechTestScreen({
     activeCombatTeam.length > 0 &&
     canAgentEnterCombat(activeCombatTeam[0].id, workshopState);
 
+  const extraFollowerId =
+    syncedRoster.activeTeamIds.find((id) => id !== 'nimbo' && id !== 'pixel') ?? null;
+  const extraFollowerState = extraFollowerId
+    ? getCompanionFromRoster(syncedRoster, extraFollowerId)
+    : null;
+
   useEffect(() => {
     controllerRef.current?.setCompanionState({
       nimboFollowing:
@@ -377,9 +390,14 @@ export function BabylonTechTestScreen({
         pixelJoined && syncedRoster.activeTeamIds.includes('pixel') && !pixelTraining,
       pixelForm: pixelState.form,
       bosqueEcoCleared,
+      extraFollower:
+        extraFollowerState && !isAgentTraining(workshopState, extraFollowerState.id)
+          ? { id: extraFollowerState.id, form: extraFollowerState.form }
+          : null,
     });
   }, [
     bosqueEcoCleared,
+    extraFollowerState,
     firstEcoCleared,
     nimboJoined,
     nimboState.form,
@@ -388,6 +406,7 @@ export function BabylonTechTestScreen({
     pixelState.form,
     pixelTraining,
     syncedRoster.activeTeamIds,
+    workshopState,
   ]);
 
   const anyModalOpen = Boolean(
@@ -398,7 +417,8 @@ export function BabylonTechTestScreen({
     workshopOpen ||
     activeCombatEncounter ||
     lluviaOpen ||
-    patronOpen
+    patronOpen ||
+    activePrimaryMinigame
   );
 
   // Active play-time Workshop progress (only while actively playing, never real-hour offline waits)
@@ -435,6 +455,8 @@ export function BabylonTechTestScreen({
           setLluviaOpen(false);
         } else if (patronOpen) {
           setPatronOpen(false);
+        } else if (activePrimaryMinigame) {
+          setActivePrimaryMinigame(null);
         } else if (companionSheetOpen) {
           setCompanionSheetOpen(false);
         } else if (workshopOpen) {
@@ -559,6 +581,7 @@ export function BabylonTechTestScreen({
     activeCombatEncounter,
     activeDialogue,
     activeInspection,
+    activePrimaryMinigame,
     anyModalOpen,
     closeDialogue,
     companionSheetOpen,
@@ -913,6 +936,10 @@ export function BabylonTechTestScreen({
             setCompanionSheetOpen(false);
             setPatronOpen(true);
           }}
+          onOpenPrimaryMinigame={(agentId, minigameId) => {
+            setCompanionSheetOpen(false);
+            setActivePrimaryMinigame({ agentId, minigameId });
+          }}
           onClose={() => setCompanionSheetOpen(false)}
           t={t}
         />
@@ -1071,6 +1098,27 @@ export function BabylonTechTestScreen({
             dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_patron_perdido_done' });
           }}
           onClose={() => setPatronOpen(false)}
+          t={t}
+        />
+      ) : null}
+
+      {/* E23 Minigames: Vector / Crono / Lumo / Nodo / Prisma */}
+      {activePrimaryMinigame ? (
+        <PrimaryMinigameOverlay
+          minigameId={activePrimaryMinigame.minigameId}
+          reducedMotion={reducedMotion}
+          onComplete={(result) => {
+            onUpdateTeamRoster((prev) => {
+              const current = getCompanionFromRoster(prev, activePrimaryMinigame.agentId);
+              const leveled = awardCompanionXp(current, result.xpReward);
+              return updateCompanionInRoster(prev, {
+                ...leveled,
+                bestLluviaScore: Math.max(current.bestLluviaScore, result.score),
+              });
+            });
+            onUpdateWorkshopState((prev) => advanceWorkshopByActivity(prev, 1));
+          }}
+          onClose={() => setActivePrimaryMinigame(null)}
           t={t}
         />
       ) : null}

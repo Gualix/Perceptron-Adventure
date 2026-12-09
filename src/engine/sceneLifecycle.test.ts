@@ -37,6 +37,8 @@ import {
 } from './flagstonePathGenerator';
 import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
+import { ALL_PRIMARY_AGENT_IDS } from '../core/companionCatalog';
+import { buildPrimaryRig } from './primaryRigFactory';
 import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
 import { buildPixelRig } from './pixelRigBuilder';
@@ -2361,4 +2363,20 @@ test('E22 procedural Bosque de Datos island and Pixel 3-form rig uphold ESTANDAR
   assetManager.disposeScope(scopeId);
   assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
   assetManager.disposeAll();
+});
+
+test('E23 all 7 Primary 3D rigs x 3 forms (21 canonical forms) uphold strict matte PBR, reduced-motion, and clean disposal', () => {
+  let formsVerified = 0;
+  for (const agentId of ALL_PRIMARY_AGENT_IDS) {
+    const rig = buildPrimaryRig(agentId);
+    assertStrictMatteTree(rig.root, `e23_primary_${agentId}`);
+    for (const form of [1, 2, 3] as const) {
+      rig.setForm(form);
+      rig.update(0.8 * form, false);
+      rig.update(1.2 * form, true);
+      formsVerified += 1;
+    }
+    rig.dispose();
+  }
+  assert.equal(formsVerified, 21);
 });

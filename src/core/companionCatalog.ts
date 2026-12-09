@@ -12,6 +12,17 @@ import type { PrimaryAgentSlug } from './saveMigrations';
 
 export const MAX_ACTIVE_COMPANIONS = 3;
 export const MAX_COMPANION_LEVEL = 30;
+export const TOTAL_CANONICAL_FORMS = 21;
+
+export const ALL_PRIMARY_AGENT_IDS: readonly PrimaryAgentSlug[] = [
+  'nimbo',
+  'pixel',
+  'vector',
+  'crono',
+  'lumo',
+  'nodo',
+  'prisma',
+] as const;
 
 export type CompanionForm = 1 | 2 | 3;
 export type CertificationTier = 1 | 2;
@@ -312,12 +323,259 @@ export const NIMBO_SPECIES: CompanionSpeciesDef = {
   form1Functions: NIMBO_FUNCTIONS_FORM_1,
 };
 
-export const COMPANION_CATALOG: Readonly<
-  Partial<Record<PrimaryAgentSlug, CompanionSpeciesDef>>
-> = {
-  nimbo: NIMBO_SPECIES,
-  pixel: PIXEL_SPECIES,
+function makeSixFunctions(
+  slug: string,
+  spec: readonly [
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+    readonly [
+      string,
+      string,
+      CompanionFunctionKind,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      CompanionForm,
+    ],
+  ]
+): readonly CompanionFunctionDef[] {
+  return spec.map(
+    ([
+      id,
+      key,
+      kind,
+      tokenCost,
+      cooldownTurns,
+      baseDamage,
+      healAmount,
+      tokenGain,
+      shieldRatio,
+      unlockLevel,
+      requiredForm,
+    ]) => ({
+      id,
+      nameKey: `e23.primaries.${slug}.functions.${key}.name`,
+      descriptionKey: `e23.primaries.${slug}.functions.${key}.description`,
+      kind,
+      tokenCost,
+      cooldownTurns,
+      baseDamage,
+      healAmount,
+      tokenGain,
+      shieldRatio,
+      unlockLevel,
+      requiredForm,
+    })
+  );
+}
+
+export const VECTOR_FUNCTIONS_ALL = makeSixFunctions('vector', [
+  ['impulso_lineal', 'f1', 'attack_charge', 0, 0, 19, 0, 2, 0, 1, 1],
+  ['corte_vectorial', 'f2', 'attack_pierce', 2, 1, 37, 0, 0, 0, 1, 1],
+  ['guardia_inercial', 'f3', 'defense_heal', 2, 2, 0, 22, 0, 0.45, 1, 1],
+  ['giro_cinematica', 'f4', 'attack_charge', 1, 1, 26, 0, 1, 0, 5, 1],
+  ['salto_trayectoria', 'f5', 'attack_pierce', 3, 2, 50, 0, 1, 0, 11, 2],
+  ['catapulta_absoluta', 'f6', 'defense_heal', 4, 3, 48, 26, 0, 0.5, 21, 3],
+]);
+
+export const VECTOR_SPECIES: CompanionSpeciesDef = {
+  id: 'vector',
+  nameKey: 'e23.primaries.vector.name',
+  domain: 'action',
+  domainKey: 'e23.domains.action',
+  titleKey: 'e23.primaries.vector.title',
+  descriptionKey: 'e23.primaries.vector.description',
+  minigameId: 'laboratorio_trayectorias',
+  minigameNameKey: 'e23.minigames.laboratorio_trayectorias.title',
+  baseIntegrity: 88,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: VECTOR_FUNCTIONS_ALL,
+  form1Functions: VECTOR_FUNCTIONS_ALL.slice(0, 3),
 };
+
+export const CRONO_FUNCTIONS_ALL = makeSixFunctions('crono', [
+  ['eco_temporal', 'f1', 'attack_charge', 0, 0, 17, 0, 2, 0, 1, 1],
+  ['prevision_exacta', 'f2', 'attack_pierce', 2, 1, 35, 0, 0, 0, 1, 1],
+  ['bucle_calma', 'f3', 'defense_heal', 2, 2, 0, 26, 0, 0.45, 1, 1],
+  ['marca_instante', 'f4', 'attack_charge', 1, 1, 24, 0, 1, 0, 5, 1],
+  ['ventana_futura', 'f5', 'attack_pierce', 3, 2, 46, 0, 1, 0, 11, 2],
+  ['sintesis_crono', 'f6', 'defense_heal', 4, 3, 44, 32, 0, 0.5, 21, 3],
+]);
+
+export const CRONO_SPECIES: CompanionSpeciesDef = {
+  id: 'crono',
+  nameKey: 'e23.primaries.crono.name',
+  domain: 'memory',
+  domainKey: 'e23.domains.memory',
+  titleKey: 'e23.primaries.crono.title',
+  descriptionKey: 'e23.primaries.crono.description',
+  minigameId: 'siguiente_instante',
+  minigameNameKey: 'e23.minigames.siguiente_instante.title',
+  baseIntegrity: 84,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: CRONO_FUNCTIONS_ALL,
+  form1Functions: CRONO_FUNCTIONS_ALL.slice(0, 3),
+};
+
+export const LUMO_FUNCTIONS_ALL = makeSixFunctions('lumo', [
+  ['chispa_termica', 'f1', 'attack_charge', 0, 0, 18, 0, 2, 0, 1, 1],
+  ['descarga_flujo', 'f2', 'attack_pierce', 2, 1, 36, 0, 0, 0, 1, 1],
+  ['celda_equilibrio', 'f3', 'defense_heal', 2, 2, 0, 25, 0, 0.45, 1, 1],
+  ['pulso_dinamo', 'f4', 'attack_charge', 1, 1, 25, 0, 1, 0, 5, 1],
+  ['sobrecarga_estable', 'f5', 'attack_pierce', 3, 2, 49, 0, 1, 0, 11, 2],
+  ['reactor_armonico', 'f6', 'defense_heal', 4, 3, 46, 30, 0, 0.5, 21, 3],
+]);
+
+export const LUMO_SPECIES: CompanionSpeciesDef = {
+  id: 'lumo',
+  nameKey: 'e23.primaries.lumo.name',
+  domain: 'energy',
+  domainKey: 'e23.domains.energy',
+  titleKey: 'e23.primaries.lumo.title',
+  descriptionKey: 'e23.primaries.lumo.description',
+  minigameId: 'equilibrio_recursos',
+  minigameNameKey: 'e23.minigames.equilibrio_recursos.title',
+  baseIntegrity: 86,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: LUMO_FUNCTIONS_ALL,
+  form1Functions: LUMO_FUNCTIONS_ALL.slice(0, 3),
+};
+
+export const NODO_FUNCTIONS_ALL = makeSixFunctions('nodo', [
+  ['enlace_claro', 'f1', 'attack_charge', 0, 0, 17, 0, 2, 0, 1, 1],
+  ['deduccion_pura', 'f2', 'attack_pierce', 2, 1, 36, 0, 0, 0, 1, 1],
+  ['malla_defensiva', 'f3', 'defense_heal', 2, 2, 0, 22, 0, 0.5, 1, 1],
+  ['puente_logico', 'f4', 'attack_charge', 1, 1, 24, 0, 1, 0, 5, 1],
+  ['inferencia_critica', 'f5', 'attack_pierce', 3, 2, 48, 0, 1, 0, 11, 2],
+  ['grafo_maestro', 'f6', 'defense_heal', 4, 3, 45, 28, 0, 0.5, 21, 3],
+]);
+
+export const NODO_SPECIES: CompanionSpeciesDef = {
+  id: 'nodo',
+  nameKey: 'e23.primaries.nodo.name',
+  domain: 'reasoning',
+  domainKey: 'e23.domains.reasoning',
+  titleKey: 'e23.primaries.nodo.title',
+  descriptionKey: 'e23.primaries.nodo.description',
+  minigameId: 'red_logica',
+  minigameNameKey: 'e23.minigames.red_logica.title',
+  baseIntegrity: 84,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: NODO_FUNCTIONS_ALL,
+  form1Functions: NODO_FUNCTIONS_ALL.slice(0, 3),
+};
+
+export const PRISMA_FUNCTIONS_ALL = makeSixFunctions('prisma', [
+  ['ajuste_fino', 'f1', 'attack_charge', 0, 0, 18, 0, 2, 0, 1, 1],
+  ['gradiente_focal', 'f2', 'attack_pierce', 2, 1, 35, 0, 0, 0, 1, 1],
+  ['reflejo_adaptativo', 'f3', 'defense_heal', 2, 2, 0, 25, 0, 0.5, 1, 1],
+  ['iteracion_rapida', 'f4', 'attack_charge', 1, 1, 25, 0, 1, 0, 5, 1],
+  ['convergencia_luz', 'f5', 'attack_pierce', 3, 2, 47, 0, 1, 0, 11, 2],
+  ['espectro_optimo', 'f6', 'defense_heal', 4, 3, 47, 30, 0, 0.55, 21, 3],
+]);
+
+export const PRISMA_SPECIES: CompanionSpeciesDef = {
+  id: 'prisma',
+  nameKey: 'e23.primaries.prisma.name',
+  domain: 'learning',
+  domainKey: 'e23.domains.learning',
+  titleKey: 'e23.primaries.prisma.title',
+  descriptionKey: 'e23.primaries.prisma.description',
+  minigameId: 'descenso_error',
+  minigameNameKey: 'e23.minigames.descenso_error.title',
+  baseIntegrity: 86,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: PRISMA_FUNCTIONS_ALL,
+  form1Functions: PRISMA_FUNCTIONS_ALL.slice(0, 3),
+};
+
+export const COMPANION_CATALOG: Readonly<Record<PrimaryAgentSlug, CompanionSpeciesDef>> =
+  {
+    nimbo: NIMBO_SPECIES,
+    pixel: PIXEL_SPECIES,
+    vector: VECTOR_SPECIES,
+    crono: CRONO_SPECIES,
+    lumo: LUMO_SPECIES,
+    nodo: NODO_SPECIES,
+    prisma: PRISMA_SPECIES,
+  };
 
 export function getCompanionSpecies(id: PrimaryAgentSlug): CompanionSpeciesDef {
   return COMPANION_CATALOG[id] ?? NIMBO_SPECIES;
