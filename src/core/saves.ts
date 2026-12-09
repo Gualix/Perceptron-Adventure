@@ -13,6 +13,7 @@ import {
   type ProtagonistProfile,
 } from './avatar';
 import { sanitizeCompanionState, type CompanionProgressState } from './companionState';
+import { sanitizeTeamRoster, type TeamRosterState } from './teamEngine';
 import { sanitizeWorkshopState, type WorkshopState } from './workshopEngine';
 import { sanitizeStoryFlagsMap, type StoryFlagMap } from './narrativeEngine';
 import { CURRENT_SAVE_SCHEMA_VERSION, migrateSaveSnapshot } from './saveMigrations';
@@ -45,6 +46,7 @@ export interface WorldCheckpoint {
   readonly storyFlags?: StoryFlagMap;
   readonly trackedQuestId?: string | null;
   readonly nimboState?: CompanionProgressState;
+  readonly teamRoster?: TeamRosterState;
   readonly workshopState?: WorkshopState;
 }
 
@@ -61,6 +63,7 @@ export interface DemoSavePayload {
   readonly storyFlags?: StoryFlagMap;
   readonly trackedQuestId?: string | null;
   readonly nimboState?: CompanionProgressState;
+  readonly teamRoster?: TeamRosterState;
   readonly workshopState?: WorkshopState;
 }
 
@@ -197,6 +200,14 @@ export function saveProfileToDemoSlot(
               nimboState: sanitizeCompanionState(
                 worldCheckpoint?.nimboState ?? slot.payload?.nimboState,
                 'nimbo'
+              ),
+            }
+          : {}),
+        ...(worldCheckpoint?.teamRoster || slot.payload?.teamRoster
+          ? {
+              teamRoster: sanitizeTeamRoster(
+                worldCheckpoint?.teamRoster ?? slot.payload?.teamRoster,
+                worldCheckpoint?.nimboState ?? slot.payload?.nimboState
               ),
             }
           : {}),
@@ -385,6 +396,14 @@ function sanitizePayload(raw: unknown, rawSchemaVersion: number): DemoSavePayloa
           : null,
       ...(r.nimboState
         ? { nimboState: sanitizeCompanionState(r.nimboState, 'nimbo') }
+        : {}),
+      ...(r.teamRoster
+        ? {
+            teamRoster: sanitizeTeamRoster(
+              r.teamRoster,
+              r.nimboState ? sanitizeCompanionState(r.nimboState, 'nimbo') : undefined
+            ),
+          }
         : {}),
       ...(r.workshopState
         ? { workshopState: sanitizeWorkshopState(r.workshopState) }

@@ -2,6 +2,7 @@ import type { LocaleCode, TranslationCatalog, TranslationNode } from '../../core
 import { E19_LOCALE_ADDITIONS } from './e19Alpha';
 import { E20_WORKSHOP_LOCALE_ADDITIONS } from './e20Workshop';
 import { E21_PROGRESSION_LOCALE_ADDITIONS } from './e21Progression';
+import { E22_PIXEL_TEAMS_LOCALE_ADDITIONS } from './e22PixelTeams';
 import { enCatalog } from './en';
 import { esCatalog } from './es';
 import { hiCatalog } from './hi';
@@ -27,40 +28,47 @@ function deepMergeCatalog(
   return result;
 }
 
+function mergeAll(
+  base: TranslationCatalog,
+  ...additions: readonly TranslationCatalog[]
+): TranslationCatalog {
+  return additions.reduce((acc, next) => deepMergeCatalog(acc, next), base);
+}
+
 export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> = {
-  es: deepMergeCatalog(
-    deepMergeCatalog(
-      deepMergeCatalog(esCatalog, E19_LOCALE_ADDITIONS.es),
-      E20_WORKSHOP_LOCALE_ADDITIONS.es
-    ),
-    E21_PROGRESSION_LOCALE_ADDITIONS.es
+  es: mergeAll(
+    esCatalog,
+    E19_LOCALE_ADDITIONS.es,
+    E20_WORKSHOP_LOCALE_ADDITIONS.es,
+    E21_PROGRESSION_LOCALE_ADDITIONS.es,
+    E22_PIXEL_TEAMS_LOCALE_ADDITIONS.es
   ),
-  en: deepMergeCatalog(
-    deepMergeCatalog(
-      deepMergeCatalog(enCatalog, E19_LOCALE_ADDITIONS.en),
-      E20_WORKSHOP_LOCALE_ADDITIONS.en
-    ),
-    E21_PROGRESSION_LOCALE_ADDITIONS.en
+  en: mergeAll(
+    enCatalog,
+    E19_LOCALE_ADDITIONS.en,
+    E20_WORKSHOP_LOCALE_ADDITIONS.en,
+    E21_PROGRESSION_LOCALE_ADDITIONS.en,
+    E22_PIXEL_TEAMS_LOCALE_ADDITIONS.en
   ),
-  'pt-BR': deepMergeCatalog(
-    deepMergeCatalog(
-      deepMergeCatalog(ptBrCatalog, E19_LOCALE_ADDITIONS['pt-BR']),
-      E20_WORKSHOP_LOCALE_ADDITIONS['pt-BR']
-    ),
-    E21_PROGRESSION_LOCALE_ADDITIONS['pt-BR']
+  'pt-BR': mergeAll(
+    ptBrCatalog,
+    E19_LOCALE_ADDITIONS['pt-BR'],
+    E20_WORKSHOP_LOCALE_ADDITIONS['pt-BR'],
+    E21_PROGRESSION_LOCALE_ADDITIONS['pt-BR'],
+    E22_PIXEL_TEAMS_LOCALE_ADDITIONS['pt-BR']
   ),
-  ja: deepMergeCatalog(
-    deepMergeCatalog(
-      deepMergeCatalog(jaCatalog, E19_LOCALE_ADDITIONS.ja),
-      E20_WORKSHOP_LOCALE_ADDITIONS.ja
-    ),
-    E21_PROGRESSION_LOCALE_ADDITIONS.ja
+  ja: mergeAll(
+    jaCatalog,
+    E19_LOCALE_ADDITIONS.ja,
+    E20_WORKSHOP_LOCALE_ADDITIONS.ja,
+    E21_PROGRESSION_LOCALE_ADDITIONS.ja,
+    E22_PIXEL_TEAMS_LOCALE_ADDITIONS.ja
   ),
-  hi: deepMergeCatalog(
-    deepMergeCatalog(
-      deepMergeCatalog(hiCatalog, E19_LOCALE_ADDITIONS.hi),
-      E20_WORKSHOP_LOCALE_ADDITIONS.hi
-    ),
-    E21_PROGRESSION_LOCALE_ADDITIONS.hi
+  hi: mergeAll(
+    hiCatalog,
+    E19_LOCALE_ADDITIONS.hi,
+    E20_WORKSHOP_LOCALE_ADDITIONS.hi,
+    E21_PROGRESSION_LOCALE_ADDITIONS.hi,
+    E22_PIXEL_TEAMS_LOCALE_ADDITIONS.hi
   ),
 };

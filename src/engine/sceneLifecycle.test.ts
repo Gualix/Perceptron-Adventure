@@ -39,6 +39,8 @@ import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
 import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
+import { buildPixelRig } from './pixelRigBuilder';
+import { buildBosqueDatosZone } from './zones/bosqueDatosZone';
 import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
 import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
@@ -63,6 +65,9 @@ function buildZone(
   }
   if (zoneId === 'sendero_cristales') {
     return buildSenderoCristalesZone(ctx);
+  }
+  if (zoneId === 'bosque_datos') {
+    return buildBosqueDatosZone(ctx);
   }
   return buildAldeaBrisaPlazaZone(ctx);
 }
@@ -2315,4 +2320,45 @@ test('E19 procedural Nimbo Form 1 and Eco de Ruido rigs uphold strict matte PBR,
 
   nimbo.dispose();
   eco.dispose();
+});
+
+test('E22 procedural Bosque de Datos island and Pixel 3-form rig uphold ESTANDAR_ISLAS_Y_ZONAS matte PBR, <150 DC, and zero leaks', () => {
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'zone:bosque_datos:test';
+  const zone = buildBosqueDatosZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'medium',
+    isSoftwareWebGL: false,
+  });
+
+  assertStrictMatteTree(zone.root, 'bosque_datos_e22');
+
+  let dc = 0;
+  zone.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) dc += 1;
+  });
+  assert.ok(dc > 0 && dc < 150, `Expected <150 DC for bosque_datos, got ${dc}`);
+  assert.ok(Number.isFinite(zone.groundHeightAt(8.6, -5.8)));
+
+  zone.update(0.016, 1.0, false);
+  zone.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+  zone.applyQuality('high');
+
+  const pixel = buildPixelRig();
+  assertStrictMatteTree(pixel.root, 'pixel_3form_rig');
+  pixel.setForm(1);
+  pixel.update(0.5, false);
+  pixel.setForm(2);
+  pixel.update(1.0, false);
+  pixel.setForm(3);
+  pixel.update(1.5, true);
+  pixel.dispose();
+
+  zone.dispose();
+  disposeObject3DTree(zone.root);
+  assetManager.disposeScope(scopeId);
+  assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
+  assetManager.disposeAll();
 });

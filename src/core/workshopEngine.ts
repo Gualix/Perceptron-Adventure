@@ -399,7 +399,20 @@ export function sanitizeWorkshopState(raw: unknown): WorkshopState {
     !Array.isArray(obj.trainingSlot)
   ) {
     const rawSlot = obj.trainingSlot as Record<string, unknown>;
-    if (rawSlot.agentId === 'nimbo') {
+    const validAgents = new Set<PrimaryAgentSlug>([
+      'nimbo',
+      'pixel',
+      'vector',
+      'crono',
+      'lumo',
+      'nodo',
+      'prisma',
+    ]);
+    if (
+      typeof rawSlot.agentId === 'string' &&
+      validAgents.has(rawSlot.agentId as PrimaryAgentSlug)
+    ) {
+      const slotAgentId = rawSlot.agentId as PrimaryAgentSlug;
       const requiredPoints =
         typeof rawSlot.requiredPoints === 'number' &&
         Number.isFinite(rawSlot.requiredPoints)
@@ -430,7 +443,7 @@ export function sanitizeWorkshopState(raw: unknown): WorkshopState {
         activePlaySeconds >= requiredPlaySeconds;
 
       trainingSlot = {
-        agentId: 'nimbo',
+        agentId: slotAgentId,
         progressPoints,
         requiredPoints,
         activePlaySeconds,

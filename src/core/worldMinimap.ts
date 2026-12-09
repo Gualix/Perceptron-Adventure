@@ -92,6 +92,7 @@ const ZONE_BOUNDS: Readonly<Record<WorldZoneId, ZoneMinimapBounds>> = {
   aldea_brisa_casa: { minX: -5.4, maxX: 5.4, minZ: -4.8, maxZ: 5.4 },
   aldea_brisa_plaza: { minX: -25.0, maxX: 25.0, minZ: -25.0, maxZ: 25.0 },
   sendero_cristales: { minX: -21.5, maxX: 21.5, minZ: -21.5, maxZ: 21.5 },
+  bosque_datos: { minX: -21.5, maxX: 21.5, minZ: -21.5, maxZ: 21.5 },
 };
 
 const CARDINALS: readonly CardinalDirection[] = [

@@ -21,6 +21,12 @@ import {
   type CompanionProgressState,
 } from './core/companionState';
 import {
+  createInitialTeamRoster,
+  getCompanionFromRoster,
+  sanitizeTeamRoster,
+  type TeamRosterState,
+} from './core/teamEngine';
+import {
   createInitialWorkshopState,
   sanitizeWorkshopState,
   type WorkshopState,
@@ -106,8 +112,8 @@ function AppContent() {
     readonly zoneId: WorldZoneId;
     readonly spawnPointId?: string;
   }>({ zoneId: 'aldea_brisa_plaza' });
-  const [nimboState, setNimboState] = useState<CompanionProgressState>(() =>
-    createInitialCompanionState('nimbo')
+  const [teamRoster, setTeamRoster] = useState<TeamRosterState>(() =>
+    createInitialTeamRoster(createInitialCompanionState('nimbo'))
   );
   const [workshopState, setWorkshopState] = useState<WorkshopState>(() =>
     createInitialWorkshopState()
@@ -191,15 +197,15 @@ function AppContent() {
         slot.payload.storyFlags ?? {},
         slot.payload.trackedQuestId ?? null
       );
-      setNimboState(
-        slot.payload.nimboState
-          ? sanitizeCompanionState(slot.payload.nimboState, 'nimbo')
-          : createInitialCompanionState('nimbo')
-      );
-      setWorkshopState(
-        slot.payload.workshopState
-          ? sanitizeWorkshopState(slot.payload.workshopState)
-          : createInitialWorkshopState()
+      const loadedWorkshop = slot.payload.workshopState
+        ? sanitizeWorkshopState(slot.payload.workshopState)
+        : createInitialWorkshopState();
+      const loadedNimbo = slot.payload.nimboState
+        ? sanitizeCompanionState(slot.payload.nimboState, 'nimbo')
+        : createInitialCompanionState('nimbo');
+      setWorkshopState(loadedWorkshop);
+      setTeamRoster(
+        sanitizeTeamRoster(slot.payload.teamRoster, loadedNimbo, loadedWorkshop)
       );
       setActiveWorldTarget({
         zoneId: resume.zoneId,
@@ -216,13 +222,16 @@ function AppContent() {
       nextStoryFlags?: StoryFlagMap,
       nextTrackedQuestId?: string | null,
       nextNimboState?: CompanionProgressState,
-      nextWorkshopState?: WorkshopState
+      nextWorkshopState?: WorkshopState,
+      nextTeamRoster?: TeamRosterState
     ): Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }> => {
       const targetSlot: SaveSlotNumber = activeSlotNumber ?? 1;
       const flagsToSave = nextStoryFlags ?? storyFlags;
       const trackedToSave =
         nextTrackedQuestId !== undefined ? nextTrackedQuestId : trackedQuestId;
-      const companionToSave = nextNimboState ?? nimboState;
+      const rosterToSave = nextTeamRoster ?? teamRoster;
+      const companionToSave =
+        nextNimboState ?? getCompanionFromRoster(rosterToSave, 'nimbo');
       const workshopToSave = nextWorkshopState ?? workshopState;
       const loaded = await demoSaveRepository.loadAll();
       const updatedSlots = saveProfileToDemoSlot(
@@ -238,6 +247,7 @@ function AppContent() {
           storyFlags: flagsToSave,
           trackedQuestId: trackedToSave,
           nimboState: companionToSave,
+          teamRoster: rosterToSave,
           workshopState: workshopToSave,
         }
       );
@@ -253,9 +263,9 @@ function AppContent() {
     [
       activeSlotNumber,
       introCompleted,
-      nimboState,
       profile,
       storyFlags,
+      teamRoster,
       trackedQuestId,
       workshopState,
     ]
@@ -432,8 +442,8 @@ function AppContent() {
           initialZoneId={activeWorldTarget.zoneId}
           initialSpawnPointId={activeWorldTarget.spawnPointId}
           activeSlotNumber={activeSlotNumber}
-          nimboState={nimboState}
-          onUpdateNimboState={setNimboState}
+          teamRoster={teamRoster}
+          onUpdateTeamRoster={setTeamRoster}
           workshopState={workshopState}
           onUpdateWorkshopState={setWorkshopState}
           palette={settings.dioramaPalette}

@@ -9,7 +9,9 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import type { CompanionProgressState } from '../../core/companionState';
+import { getCompanionSpecies } from '../../core/companionCatalog';
+import type { PrimaryAgentSlug } from '../../core/saveMigrations';
+import { getCompanionFromRoster, type TeamRosterState } from '../../core/teamEngine';
 import {
   BASE_TRAINING_XP_REWARD,
   computeTrainingProgressPct,
@@ -22,12 +24,12 @@ import {
 
 interface WorkshopModalProps {
   readonly workshop: WorkshopState;
-  readonly nimbo: CompanionProgressState;
+  readonly roster: TeamRosterState;
   readonly nimboJoined: boolean;
-  readonly onAssignTraining: () => void;
+  readonly onAssignTraining: (agentId: PrimaryAgentSlug) => void;
   readonly onClaimTraining: () => void;
   readonly onWithdrawTraining: () => void;
-  readonly onRunRecovery: () => void;
+  readonly onRunRecovery: (agentId: PrimaryAgentSlug) => void;
   readonly onToggleModule: (moduleId: WorkshopModuleId) => void;
   readonly onOpenLluvia: () => void;
   readonly onClose: () => void;
@@ -36,7 +38,7 @@ interface WorkshopModalProps {
 
 export function WorkshopModal({
   workshop,
-  nimbo,
+  roster,
   nimboJoined,
   onAssignTraining,
   onClaimTraining,
@@ -47,15 +49,26 @@ export function WorkshopModal({
   onClose,
   t,
 }: WorkshopModalProps) {
+  const [selectedAgentId, setSelectedAgentId] = useState<PrimaryAgentSlug>(
+    workshop.trainingSlot?.agentId ?? roster.recruitedIds[0] ?? 'nimbo'
+  );
   const [recoveredFeedback, setRecoveredFeedback] = useState(false);
 
+  const effectiveAgentId = roster.recruitedIds.includes(selectedAgentId)
+    ? selectedAgentId
+    : (roster.recruitedIds[0] ?? 'nimbo');
+  const selectedComp = getCompanionFromRoster(roster, effectiveAgentId);
+  const selectedSpecies = getCompanionSpecies(effectiveAgentId);
+
   const slot = workshop.trainingSlot;
+  const slotSpecies = slot ? getCompanionSpecies(slot.agentId) : null;
   const progressPct = computeTrainingProgressPct(slot);
   const previewXp =
     BASE_TRAINING_XP_REWARD + (hasEquippedModule(workshop, 'mod_signal_amp') ? 10 : 0);
   const integrityPct = Math.round(
-    (nimbo.currentIntegrity / Math.max(1, nimbo.maxIntegrity)) * 100
+    (selectedComp.currentIntegrity / Math.max(1, selectedComp.maxIntegrity)) * 100
   );
+  const canAssignSelected = effectiveAgentId === 'pixel' || nimboJoined;
 
   return (
     <div
@@ -97,6 +110,36 @@ export function WorkshopModal({
           </button>
         </div>
 
+        {/* Agent selector when multiple Primaries are recruited */}
+        {roster.recruitedIds.length > 1 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-slate-600">
+              {t('e22.team.selectAgentLabel')}:
+            </span>
+            {roster.recruitedIds.map((agentId) => {
+              const sp = getCompanionSpecies(agentId);
+              const isSelected = agentId === effectiveAgentId;
+              return (
+                <button
+                  key={agentId}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAgentId(agentId);
+                    setRecoveredFeedback(false);
+                  }}
+                  className={`rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                    isSelected
+                      ? 'border-amber-400 bg-amber-100 text-amber-950'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-amber-300'
+                  }`}
+                >
+                  {t(sp.nameKey)}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
         {/* Active training banner */}
         {slot ? (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-900">
@@ -132,10 +175,10 @@ export function WorkshopModal({
                 {t('workshop.trainingStation.subtitle')}
               </p>
 
-              {slot ? (
+              {slot && slotSpecies ? (
                 <div className="mt-3.5 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                    <span>{t('companion.nimbo.name')}</span>
+                    <span>{t(slotSpecies.nameKey)}</span>
                     <span>{progressPct}%</span>
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
@@ -163,7 +206,7 @@ export function WorkshopModal({
                 </div>
               ) : (
                 <p className="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-600">
-                  {nimboJoined
+                  {canAssignSelected
                     ? t('workshop.trainingStation.idleHint')
                     : t('workshop.trainingStation.needNimboHint')}
                 </p>
@@ -174,14 +217,15 @@ export function WorkshopModal({
               {!slot ? (
                 <button
                   type="button"
-                  disabled={!nimboJoined}
-                  onClick={onAssignTraining}
+                  disabled={!canAssignSelected}
+                  onClick={() => onAssignTraining(effectiveAgentId)}
                   className={`w-full rounded-xl px-4 py-2 text-xs font-bold transition ${
-                    nimboJoined
+                    canAssignSelected
                       ? 'bg-sky-600 text-white shadow-sm hover:bg-sky-700'
                       : 'cursor-not-allowed bg-slate-200 text-slate-500'
                   }`}
                 >
+                  {t(selectedSpecies.nameKey)} ·{' '}
                   {t('workshop.trainingStation.assignButton', { xp: previewXp })}
                 </button>
               ) : slot.completed ? (
@@ -220,7 +264,7 @@ export function WorkshopModal({
             <div>
               <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <HeartPulse className="h-4 w-4 text-emerald-600" />
-                {t('workshop.recoveryStation.title')}
+                {t('workshop.recoveryStation.title')} ({t(selectedSpecies.nameKey)})
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
                 {t('workshop.recoveryStation.subtitle')}
@@ -231,7 +275,7 @@ export function WorkshopModal({
                   <div className="flex justify-between text-xs font-semibold text-slate-700">
                     <span>{t('companion.integrityLabel')}</span>
                     <span>
-                      {nimbo.currentIntegrity} / {nimbo.maxIntegrity}
+                      {selectedComp.currentIntegrity} / {selectedComp.maxIntegrity}
                     </span>
                   </div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-200">
@@ -244,7 +288,7 @@ export function WorkshopModal({
                 <div className="flex justify-between text-xs font-semibold text-slate-700">
                   <span>{t('companion.tokensLabel')}</span>
                   <span className="text-sky-700">
-                    {nimbo.currentTokens} / {nimbo.maxTokens}
+                    {selectedComp.currentTokens} / {selectedComp.maxTokens}
                   </span>
                 </div>
               </div>
@@ -260,7 +304,7 @@ export function WorkshopModal({
               <button
                 type="button"
                 onClick={() => {
-                  onRunRecovery();
+                  onRunRecovery(effectiveAgentId);
                   setRecoveredFeedback(true);
                 }}
                 className="w-full rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"

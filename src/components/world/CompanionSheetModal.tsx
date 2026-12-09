@@ -1,4 +1,16 @@
-import { Award, Cloud, Lock, Play, Shield, Sparkles, X, Zap } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Award,
+  Cloud,
+  Eye,
+  Lock,
+  Play,
+  Shield,
+  Sparkles,
+  Users,
+  X,
+  Zap,
+} from 'lucide-react';
 import {
   COMPANION_FORM_META,
   EQUIPPED_FUNCTIONS_BY_FORM,
@@ -8,28 +20,53 @@ import {
 import {
   getAvailableCertification,
   xpRequiredForNextLevel,
-  type CompanionProgressState,
 } from '../../core/companionState';
+import type { PrimaryAgentSlug } from '../../core/saveMigrations';
+import {
+  evaluateTeamSynergies,
+  getCompanionFromRoster,
+  type TeamRosterState,
+} from '../../core/teamEngine';
+import { isAgentTraining, type WorkshopState } from '../../core/workshopEngine';
 
 interface CompanionSheetModalProps {
-  readonly companion: CompanionProgressState;
-  readonly isFollowing: boolean;
-  readonly onApproveCertification: (tier: CertificationTier) => void;
-  readonly onToggleFunction: (functionId: string) => void;
+  readonly roster: TeamRosterState;
+  readonly workshop: WorkshopState;
+  readonly nimboJoined: boolean;
+  readonly pixelJoined: boolean;
+  readonly onToggleActive: (agentId: PrimaryAgentSlug) => void;
+  readonly onApproveCertification: (
+    agentId: PrimaryAgentSlug,
+    tier: CertificationTier
+  ) => void;
+  readonly onToggleFunction: (agentId: PrimaryAgentSlug, functionId: string) => void;
   readonly onOpenLluvia: () => void;
+  readonly onOpenPatron: () => void;
   readonly onClose: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
 export function CompanionSheetModal({
-  companion,
-  isFollowing,
+  roster,
+  workshop,
+  nimboJoined,
+  pixelJoined,
+  onToggleActive,
   onApproveCertification,
   onToggleFunction,
   onOpenLluvia,
+  onOpenPatron,
   onClose,
   t,
 }: CompanionSheetModalProps) {
+  const [selectedId, setSelectedId] = useState<PrimaryAgentSlug>(
+    roster.recruitedIds[0] ?? 'nimbo'
+  );
+  const effectiveId = roster.recruitedIds.includes(selectedId)
+    ? selectedId
+    : (roster.recruitedIds[0] ?? 'nimbo');
+
+  const companion = getCompanionFromRoster(roster, effectiveId);
   const species = getCompanionSpecies(companion.id);
   const formMeta = COMPANION_FORM_META[companion.form];
   const formName = t(formMeta.nameKey);
@@ -50,6 +87,14 @@ export function CompanionSheetModal({
         ? COMPANION_FORM_META[3]
         : null;
 
+  const synergies = evaluateTeamSynergies(roster.activeTeamIds);
+  const isTraining = isAgentTraining(workshop, companion.id);
+  const isActiveInTeam = roster.activeTeamIds.includes(companion.id);
+  const isFollowing =
+    !isTraining &&
+    isActiveInTeam &&
+    (companion.id === 'nimbo' ? nimboJoined : pixelJoined);
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm"
@@ -58,10 +103,93 @@ export function CompanionSheetModal({
       aria-label={t('companion.sheetTitle')}
     >
       <div className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200/90 bg-[#f6f8fb] p-6 text-slate-800 shadow-[0_24px_60px_rgba(15,23,42,0.28)]">
-        <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+        {/* Top Roster Switcher & Active Team Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
+              <Users className="h-3.5 w-3.5" />
+              {t('e22.team.rosterHeader', { active: roster.activeTeamIds.length })}
+            </span>
+            {roster.recruitedIds.map((agentId) => {
+              const sp = getCompanionSpecies(agentId);
+              const active = roster.activeTeamIds.includes(agentId);
+              const training = isAgentTraining(workshop, agentId);
+              const selected = agentId === companion.id;
+              return (
+                <button
+                  key={agentId}
+                  type="button"
+                  onClick={() => setSelectedId(agentId)}
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                    selected
+                      ? 'border-sky-400 bg-sky-100 text-sky-900 shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300'
+                  }`}
+                >
+                  {agentId === 'pixel' ? (
+                    <Eye className="h-3.5 w-3.5 text-teal-600" />
+                  ) : (
+                    <Cloud className="h-3.5 w-3.5 text-sky-600" />
+                  )}
+                  <span>{t(sp.nameKey)}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                      training
+                        ? 'bg-amber-100 text-amber-800'
+                        : active
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {training
+                      ? t('e22.team.trainingBadge')
+                      : active
+                        ? t('e22.team.activeBadge')
+                        : t('e22.team.reserveBadge')}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100"
+            aria-label={t('companion.close')}
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Active Synergies Banner */}
+        {synergies.length > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-950">
+            <Sparkles className="h-4 w-4 text-teal-700" />
+            <span className="font-bold">{t('e22.team.synergyActiveLabel')}:</span>
+            {synergies.map((syn) => (
+              <span key={syn.id} className="font-medium">
+                <strong>{t(syn.nameKey)}</strong> — {t(syn.descriptionKey)}
+              </span>
+            ))}
+          </div>
+        ) : null}
+
+        {/* Selected Companion Header */}
+        <div className="mt-4 flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-100 text-sky-700 shadow-inner">
-              <Cloud className="h-8 w-8" />
+            <div
+              className={`flex h-14 w-14 items-center justify-center rounded-2xl shadow-inner ${
+                companion.id === 'pixel'
+                  ? 'bg-teal-100 text-teal-700'
+                  : 'bg-sky-100 text-sky-700'
+              }`}
+            >
+              {companion.id === 'pixel' ? (
+                <Eye className="h-8 w-8" />
+              ) : (
+                <Cloud className="h-8 w-8" />
+              )}
             </div>
             <div>
               <div className="flex flex-wrap items-center gap-2">
@@ -75,21 +203,30 @@ export function CompanionSheetModal({
               </div>
               <p className="mt-0.5 text-sm text-slate-600">{t(species.titleKey)}</p>
               <p className="mt-1 text-xs font-medium text-emerald-700">
-                {isFollowing
-                  ? t('companion.followingStatus')
-                  : t('companion.waitingStatus')}
+                {isTraining
+                  ? t('e22.team.trainingBadge')
+                  : isFollowing
+                    ? t('companion.followingStatus')
+                    : t('companion.waitingStatus')}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl border border-slate-200 bg-white p-2 text-slate-600 transition hover:bg-slate-100"
-            aria-label={t('companion.close')}
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {!isTraining ? (
+            <button
+              type="button"
+              onClick={() => onToggleActive(companion.id)}
+              className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                isActiveInTeam
+                  ? 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                  : 'border-emerald-300 bg-emerald-600 text-white hover:bg-emerald-700'
+              }`}
+            >
+              {isActiveInTeam
+                ? t('e22.team.deactivateAction')
+                : t('e22.team.activateAction')}
+            </button>
+          ) : null}
         </div>
 
         {/* Certification / Evolution Gate Banner (10->11 or 20->21) */}
@@ -114,7 +251,7 @@ export function CompanionSheetModal({
             <button
               type="button"
               data-testid="approve-certification-btn"
-              onClick={() => onApproveCertification(availableCert)}
+              onClick={() => onApproveCertification(companion.id, availableCert)}
               className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-amber-700"
             >
               {t('progression.approveCertButton')}
@@ -122,7 +259,7 @@ export function CompanionSheetModal({
           </div>
         ) : null}
 
-        <p className="mt-4 text-sm leading-relaxed text-slate-600">
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
           {t(species.descriptionKey)}
         </p>
 
@@ -211,7 +348,7 @@ export function CompanionSheetModal({
                   key={fn.id}
                   type="button"
                   disabled={!unlocked}
-                  onClick={() => onToggleFunction(fn.id)}
+                  onClick={() => onToggleFunction(companion.id, fn.id)}
                   className={`flex flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
                     !unlocked
                       ? 'cursor-not-allowed border-slate-200 bg-slate-100 opacity-65'
@@ -276,14 +413,25 @@ export function CompanionSheetModal({
             {t('companion.bestScore', { score: companion.bestLluviaScore })}
           </span>
           <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onOpenLluvia}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
-            >
-              <Play className="h-4 w-4" />
-              {t('companion.openMinigame')}
-            </button>
+            {companion.id === 'pixel' ? (
+              <button
+                type="button"
+                onClick={onOpenPatron}
+                className="inline-flex items-center gap-2 rounded-xl bg-teal-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-700"
+              >
+                <Play className="h-4 w-4" />
+                {t('e22.minigame.patron.openButton')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLluvia}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700"
+              >
+                <Play className="h-4 w-4" />
+                {t('companion.openMinigame')}
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

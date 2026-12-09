@@ -22,6 +22,7 @@ test('E15 world manifest validates all three Alpha zones with symmetric connecti
     'aldea_brisa_casa',
     'aldea_brisa_plaza',
     'sendero_cristales',
+    'bosque_datos',
   ]);
 
   for (const zoneId of ALPHA_ZONE_IDS) {

@@ -23,11 +23,26 @@ import {
 import { getNpcsForZone } from '../content/narrativeCatalog';
 import type { ProtagonistProfile } from '../core/avatar';
 import {
+  ECO_ESPEJISMO_DATOS,
+  FIRST_ECO_ENCOUNTER,
+  type EcoEncounterDef,
+} from '../core/combatEngine';
+import {
   approveCertification,
   awardCompanionXp,
   toggleEquippedFunction,
   type CompanionProgressState,
 } from '../core/companionState';
+import {
+  activateCompanion,
+  deactivateCompanion,
+  getActiveCompanions,
+  getCompanionFromRoster,
+  recruitCompanion,
+  syncTeamRosterWithWorkshop,
+  updateCompanionInRoster,
+  type TeamRosterState,
+} from '../core/teamEngine';
 import {
   advanceWorkshopByActivity,
   advanceWorkshopByPlaySeconds,
@@ -60,6 +75,7 @@ import { NPCInstance } from '../components/diorama/NPCInstance';
 import { CombatEncounterOverlay } from '../components/world/CombatEncounterOverlay';
 import { CompanionSheetModal } from '../components/world/CompanionSheetModal';
 import { LluviaDeDatosOverlay } from '../components/world/LluviaDeDatosOverlay';
+import { PatronPerdidoOverlay } from '../components/world/PatronPerdidoOverlay';
 import { WorkshopModal } from '../components/world/WorkshopModal';
 import { useNarrative } from '../components/world/NarrativeContext';
 import {
@@ -76,8 +92,10 @@ interface BabylonTechTestScreenProps {
   readonly initialZoneId?: WorldZoneId;
   readonly initialSpawnPointId?: string;
   readonly activeSlotNumber: SaveSlotNumber | null;
-  readonly nimboState: CompanionProgressState;
-  readonly onUpdateNimboState: (next: CompanionProgressState) => void;
+  readonly teamRoster: TeamRosterState;
+  readonly onUpdateTeamRoster: (
+    updater: TeamRosterState | ((prev: TeamRosterState) => TeamRosterState)
+  ) => void;
   readonly workshopState: WorkshopState;
   readonly onUpdateWorkshopState: (
     updater: WorkshopState | ((prev: WorkshopState) => WorkshopState)
@@ -91,7 +109,8 @@ interface BabylonTechTestScreenProps {
     storyFlags: StoryFlagMap,
     trackedQuestId: string | null,
     nimboState?: CompanionProgressState,
-    workshopState?: WorkshopState
+    workshopState?: WorkshopState,
+    teamRoster?: TeamRosterState
   ) => Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }>;
   readonly onBack: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -112,8 +131,8 @@ export function BabylonTechTestScreen({
   initialZoneId = 'aldea_brisa_plaza',
   initialSpawnPointId,
   activeSlotNumber,
-  nimboState,
-  onUpdateNimboState,
+  teamRoster,
+  onUpdateTeamRoster,
   workshopState,
   onUpdateWorkshopState,
   palette,
@@ -168,8 +187,10 @@ export function BabylonTechTestScreen({
   const [journalOpen, setJournalOpen] = useState(false);
   const [companionSheetOpen, setCompanionSheetOpen] = useState(false);
   const [workshopOpen, setWorkshopOpen] = useState(false);
-  const [combatOpen, setCombatOpen] = useState(false);
+  const [activeCombatEncounter, setActiveCombatEncounter] =
+    useState<EcoEncounterDef | null>(null);
   const [lluviaOpen, setLluviaOpen] = useState(false);
+  const [patronOpen, setPatronOpen] = useState(false);
   const [minimapExpanded, setMinimapExpanded] = useState(true);
 
   useEffect(() => {
@@ -330,16 +351,44 @@ export function BabylonTechTestScreen({
 
   const nimboJoined = Boolean(storyFlags.flag_nimbo_joined);
   const firstEcoCleared = Boolean(storyFlags.flag_first_eco_cleared);
+  const pixelJoined = Boolean(storyFlags.flag_pixel_joined);
+  const bosqueEcoCleared = Boolean(storyFlags.flag_bosque_datos_eco_cleared);
+  const syncedRoster = useMemo(
+    () => syncTeamRosterWithWorkshop(teamRoster, workshopState),
+    [teamRoster, workshopState]
+  );
+  const nimboState = getCompanionFromRoster(syncedRoster, 'nimbo');
+  const pixelState = getCompanionFromRoster(syncedRoster, 'pixel');
+  const activeCombatTeam = getActiveCompanions(syncedRoster);
+  const anyTraining = Boolean(workshopState.trainingSlot);
   const nimboTraining = isAgentTraining(workshopState, 'nimbo');
-  const nimboCanFight = canAgentEnterCombat('nimbo', workshopState);
+  const pixelTraining = isAgentTraining(workshopState, 'pixel');
+  const teamCanFight =
+    activeCombatTeam.length > 0 &&
+    canAgentEnterCombat(activeCombatTeam[0].id, workshopState);
 
   useEffect(() => {
     controllerRef.current?.setCompanionState({
-      nimboFollowing: nimboJoined && !nimboTraining,
+      nimboFollowing:
+        nimboJoined && syncedRoster.activeTeamIds.includes('nimbo') && !nimboTraining,
       firstEcoCleared,
       nimboForm: nimboState.form,
+      pixelFollowing:
+        pixelJoined && syncedRoster.activeTeamIds.includes('pixel') && !pixelTraining,
+      pixelForm: pixelState.form,
+      bosqueEcoCleared,
     });
-  }, [firstEcoCleared, nimboJoined, nimboState.form, nimboTraining]);
+  }, [
+    bosqueEcoCleared,
+    firstEcoCleared,
+    nimboJoined,
+    nimboState.form,
+    nimboTraining,
+    pixelJoined,
+    pixelState.form,
+    pixelTraining,
+    syncedRoster.activeTeamIds,
+  ]);
 
   const anyModalOpen = Boolean(
     activeDialogue ||
@@ -347,13 +396,14 @@ export function BabylonTechTestScreen({
     activeInspection ||
     companionSheetOpen ||
     workshopOpen ||
-    combatOpen ||
-    lluviaOpen
+    activeCombatEncounter ||
+    lluviaOpen ||
+    patronOpen
   );
 
   // Active play-time Workshop progress (only while actively playing, never real-hour offline waits)
   useEffect(() => {
-    if (!nimboTraining || workshopState.trainingSlot?.completed || anyModalOpen) {
+    if (!anyTraining || workshopState.trainingSlot?.completed || anyModalOpen) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -362,7 +412,7 @@ export function BabylonTechTestScreen({
     return () => window.clearInterval(timer);
   }, [
     anyModalOpen,
-    nimboTraining,
+    anyTraining,
     onUpdateWorkshopState,
     workshopState.trainingSlot?.completed,
   ]);
@@ -379,10 +429,12 @@ export function BabylonTechTestScreen({
         event.stopImmediatePropagation();
         if (activeDialogue) {
           closeDialogue();
-        } else if (combatOpen) {
-          setCombatOpen(false);
+        } else if (activeCombatEncounter) {
+          setActiveCombatEncounter(null);
         } else if (lluviaOpen) {
           setLluviaOpen(false);
+        } else if (patronOpen) {
+          setPatronOpen(false);
         } else if (companionSheetOpen) {
           setCompanionSheetOpen(false);
         } else if (workshopOpen) {
@@ -402,8 +454,9 @@ export function BabylonTechTestScreen({
         !event.metaKey &&
         !event.altKey &&
         !activeDialogue &&
-        !combatOpen &&
-        !lluviaOpen
+        !activeCombatEncounter &&
+        !lluviaOpen &&
+        !patronOpen
       ) {
         const target = event.target;
         if (
@@ -430,8 +483,9 @@ export function BabylonTechTestScreen({
         !event.metaKey &&
         !event.altKey &&
         !activeDialogue &&
-        !combatOpen &&
-        !lluviaOpen
+        !activeCombatEncounter &&
+        !lluviaOpen &&
+        !patronOpen
       ) {
         const target = event.target;
         if (
@@ -502,14 +556,15 @@ export function BabylonTechTestScreen({
     return () =>
       window.removeEventListener('keydown', handleModalKeys, { capture: true });
   }, [
+    activeCombatEncounter,
     activeDialogue,
     activeInspection,
     anyModalOpen,
     closeDialogue,
-    combatOpen,
     companionSheetOpen,
     journalOpen,
     lluviaOpen,
+    patronOpen,
     workshopOpen,
   ]);
 
@@ -582,7 +637,8 @@ export function BabylonTechTestScreen({
         storyFlagsRef.current,
         trackedQuest?.def.id ?? trackedQuestId,
         nimboState,
-        workshopState
+        workshopState,
+        syncedRoster
       );
       setSafePointNotice(
         t('interaction.safePointSaved', {
@@ -821,58 +877,97 @@ export function BabylonTechTestScreen({
         />
       ) : null}
 
-      {/* E19/E21 Companion Sheet Modal (hotkey C) */}
+      {/* E19/E21/E22 Team & Companion Sheet Modal (hotkey C) */}
       {companionSheetOpen ? (
         <CompanionSheetModal
-          companion={nimboState}
-          isFollowing={nimboJoined && !nimboTraining}
-          onApproveCertification={(tier) => {
-            const res = approveCertification(nimboState, tier);
-            if (res.ok) {
-              onUpdateNimboState(res.companion);
-            }
+          roster={syncedRoster}
+          workshop={workshopState}
+          nimboJoined={nimboJoined}
+          pixelJoined={pixelJoined}
+          onToggleActive={(agentId) => {
+            onUpdateTeamRoster((prev) => {
+              if (prev.activeTeamIds.includes(agentId)) {
+                return deactivateCompanion(prev, agentId);
+              }
+              return activateCompanion(prev, agentId, workshopState).roster;
+            });
           }}
-          onToggleFunction={(fnId) => {
-            onUpdateNimboState(toggleEquippedFunction(nimboState, fnId));
+          onApproveCertification={(agentId, tier) => {
+            onUpdateTeamRoster((prev) => {
+              const target = getCompanionFromRoster(prev, agentId);
+              const res = approveCertification(target, tier);
+              return res.ok ? updateCompanionInRoster(prev, res.companion) : prev;
+            });
+          }}
+          onToggleFunction={(agentId, fnId) => {
+            onUpdateTeamRoster((prev) => {
+              const target = getCompanionFromRoster(prev, agentId);
+              return updateCompanionInRoster(prev, toggleEquippedFunction(target, fnId));
+            });
           }}
           onOpenLluvia={() => {
             setCompanionSheetOpen(false);
             setLluviaOpen(true);
+          }}
+          onOpenPatron={() => {
+            setCompanionSheetOpen(false);
+            setPatronOpen(true);
           }}
           onClose={() => setCompanionSheetOpen(false)}
           t={t}
         />
       ) : null}
 
-      {/* E20 Workshop Modal (hotkey T) */}
+      {/* E20/E22 Multi-Agent Workshop Modal (hotkey T) */}
       {workshopOpen ? (
         <WorkshopModal
           workshop={workshopState}
-          nimbo={nimboState}
+          roster={syncedRoster}
           nimboJoined={nimboJoined}
-          onAssignTraining={() => {
-            onUpdateWorkshopState((prev) => {
-              const res = assignAgentToTraining(prev, ['nimbo'], 'nimbo');
-              return res.workshop;
-            });
+          onAssignTraining={(agentId) => {
+            const res = assignAgentToTraining(
+              workshopState,
+              syncedRoster.activeTeamIds,
+              agentId
+            );
+            onUpdateWorkshopState(res.workshop);
+            onUpdateTeamRoster((prev) => syncTeamRosterWithWorkshop(prev, res.workshop));
           }}
           onClaimTraining={() => {
-            const res = claimTrainingReward(workshopState, nimboState, []);
+            const slotAgentId = workshopState.trainingSlot?.agentId;
+            if (!slotAgentId) return;
+            const comp = getCompanionFromRoster(syncedRoster, slotAgentId);
+            const res = claimTrainingReward(
+              workshopState,
+              comp,
+              syncedRoster.activeTeamIds
+            );
             if (res.ok) {
               onUpdateWorkshopState(res.workshop);
-              onUpdateNimboState(res.companion);
+              onUpdateTeamRoster((prev) => {
+                const updated = updateCompanionInRoster(prev, res.companion);
+                return activateCompanion(updated, slotAgentId, res.workshop).roster;
+              });
             }
           }}
           onWithdrawTraining={() => {
-            onUpdateWorkshopState((prev) => {
-              const res = cancelTrainingWithoutLoss(prev, []);
-              return res.workshop;
-            });
-          }}
-          onRunRecovery={() => {
-            const res = runRecoveryStation(workshopState, nimboState);
+            const slotAgentId = workshopState.trainingSlot?.agentId;
+            const res = cancelTrainingWithoutLoss(
+              workshopState,
+              syncedRoster.activeTeamIds
+            );
             onUpdateWorkshopState(res.workshop);
-            onUpdateNimboState(res.companion);
+            if (slotAgentId) {
+              onUpdateTeamRoster(
+                (prev) => activateCompanion(prev, slotAgentId, res.workshop).roster
+              );
+            }
+          }}
+          onRunRecovery={(agentId) => {
+            const comp = getCompanionFromRoster(syncedRoster, agentId);
+            const res = runRecoveryStation(workshopState, comp);
+            onUpdateWorkshopState(res.workshop);
+            onUpdateTeamRoster((prev) => updateCompanionInRoster(prev, res.companion));
           }}
           onToggleModule={(moduleId) => {
             onUpdateWorkshopState((prev) => toggleWorkshopModule(prev, moduleId));
@@ -886,42 +981,96 @@ export function BabylonTechTestScreen({
         />
       ) : null}
 
-      {/* E19 Turn-Based First Eco Combat Overlay */}
-      {combatOpen ? (
+      {/* E19/E22 Turn-Based Multi-Agent Combat Overlay */}
+      {activeCombatEncounter && activeCombatTeam.length > 0 ? (
         <CombatEncounterOverlay
-          companion={nimboState}
-          onVictory={(updatedCompanion) => {
-            onUpdateNimboState(updatedCompanion);
-            dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_first_eco_cleared' });
-            setCombatOpen(false);
+          team={activeCombatTeam}
+          encounter={activeCombatEncounter}
+          onVictory={(updatedTeam) => {
+            onUpdateTeamRoster((prev) => {
+              let next = prev;
+              for (const member of updatedTeam) {
+                next = updateCompanionInRoster(next, member);
+              }
+              return next;
+            });
+            if (activeCombatEncounter.id === ECO_ESPEJISMO_DATOS.id) {
+              dispatchEvent({
+                kind: 'dialogue_flag',
+                flag: 'flag_bosque_datos_eco_cleared',
+              });
+            } else {
+              dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_first_eco_cleared' });
+            }
+            setActiveCombatEncounter(null);
           }}
-          onRecoverableDefeat={(recoveredCompanion, safePointId) => {
-            onUpdateNimboState(recoveredCompanion);
-            setCombatOpen(false);
-            void controllerRef.current?.loadZone('aldea_brisa_plaza', safePointId);
+          onRecoverableDefeat={(recoveredTeam, safePointId) => {
+            onUpdateTeamRoster((prev) => {
+              let next = prev;
+              for (const member of recoveredTeam) {
+                next = updateCompanionInRoster(next, member);
+              }
+              return next;
+            });
+            setActiveCombatEncounter(null);
+            const safeZone: WorldZoneId =
+              safePointId === 'bosque_datos_entrada'
+                ? 'bosque_datos'
+                : 'aldea_brisa_plaza';
+            void controllerRef.current?.loadZone(safeZone, safePointId);
           }}
-          onRetreat={(currentCompanion) => {
-            onUpdateNimboState(currentCompanion);
-            setCombatOpen(false);
+          onRetreat={(currentTeam) => {
+            onUpdateTeamRoster((prev) => {
+              let next = prev;
+              for (const member of currentTeam) {
+                next = updateCompanionInRoster(next, member);
+              }
+              return next;
+            });
+            setActiveCombatEncounter(null);
           }}
           t={t}
         />
       ) : null}
 
-      {/* E19 Minigame: Lluvia de datos */}
+      {/* E19 Minigame: Lluvia de datos (Nimbo) */}
       {lluviaOpen ? (
         <LluviaDeDatosOverlay
           reducedMotion={reducedMotion}
           onComplete={(result) => {
-            const leveled = awardCompanionXp(nimboState, result.xpReward);
-            onUpdateNimboState({
-              ...leveled,
-              bestLluviaScore: Math.max(nimboState.bestLluviaScore, result.score),
+            onUpdateTeamRoster((prev) => {
+              const current = getCompanionFromRoster(prev, 'nimbo');
+              const leveled = awardCompanionXp(current, result.xpReward);
+              return updateCompanionInRoster(prev, {
+                ...leveled,
+                bestLluviaScore: Math.max(current.bestLluviaScore, result.score),
+              });
             });
             onUpdateWorkshopState((prev) => advanceWorkshopByActivity(prev, 1));
             dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_lluvia_datos_done' });
           }}
           onClose={() => setLluviaOpen(false)}
+          t={t}
+        />
+      ) : null}
+
+      {/* E22 Minigame: Patrón perdido (Pixel) */}
+      {patronOpen ? (
+        <PatronPerdidoOverlay
+          reducedMotion={reducedMotion}
+          onComplete={(result) => {
+            onUpdateTeamRoster((prev) => {
+              const current = getCompanionFromRoster(prev, 'pixel');
+              const leveled = awardCompanionXp(current, result.xpReward);
+              return updateCompanionInRoster(prev, {
+                ...leveled,
+                bestLluviaScore: Math.max(current.bestLluviaScore, result.score),
+              });
+            });
+            onUpdateWorkshopState((prev) => advanceWorkshopByActivity(prev, 1));
+            dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_patron_perdido_done' });
+          }}
+          onClose={() => setPatronOpen(false)}
           t={t}
         />
       ) : null}
@@ -980,13 +1129,13 @@ export function BabylonTechTestScreen({
               {activeInspection.id === 'inspect_relay_arch' &&
               nimboJoined &&
               !firstEcoCleared ? (
-                nimboCanFight ? (
+                teamCanFight ? (
                   <button
                     type="button"
                     data-testid="start-first-eco-combat-cta"
                     onClick={() => {
                       setActiveInspection(null);
-                      setCombatOpen(true);
+                      setActiveCombatEncounter(FIRST_ECO_ENCOUNTER);
                     }}
                     className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
                   >
@@ -1006,6 +1155,62 @@ export function BabylonTechTestScreen({
                     {t('workshop.openWorkshopCta')}
                   </button>
                 )
+              ) : null}
+              {activeInspection.id === 'inspect_perception_ring' && !pixelJoined ? (
+                <button
+                  type="button"
+                  data-testid="awaken-pixel-cta"
+                  onClick={() => {
+                    onUpdateTeamRoster(
+                      (prev) => recruitCompanion(prev, 'pixel', workshopState).roster
+                    );
+                    dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_pixel_joined' });
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('e22.pixel.joinPrompt')}
+                </button>
+              ) : null}
+              {activeInspection.id === 'inspect_perception_ring' &&
+              pixelJoined &&
+              !bosqueEcoCleared ? (
+                teamCanFight ? (
+                  <button
+                    type="button"
+                    data-testid="start-espejismo-combat-cta"
+                    onClick={() => {
+                      setActiveInspection(null);
+                      setActiveCombatEncounter(ECO_ESPEJISMO_DATOS);
+                    }}
+                    className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {t('e22.combat.startEspejismo')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveInspection(null);
+                      setWorkshopOpen(true);
+                    }}
+                    className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {t('workshop.openWorkshopCta')}
+                  </button>
+                )
+              ) : null}
+              {activeInspection.id === 'inspect_pattern_terminal' ? (
+                <button
+                  type="button"
+                  data-testid="start-patron-minigame-cta"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setPatronOpen(true);
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('e22.minigame.patron.openButton')}
+                </button>
               ) : null}
               {activeInspection.id === 'inspect_windmill_terrace' ? (
                 <button
@@ -1163,7 +1368,13 @@ export function BabylonTechTestScreen({
                   }`}
                 >
                   <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{t('companion.hudButton')}</span>
+                  <span>
+                    {syncedRoster.recruitedIds.length > 1
+                      ? t('e22.team.hudButton', {
+                          active: syncedRoster.activeTeamIds.length,
+                        })
+                      : t('companion.hudButton')}
+                  </span>
                 </button>
 
                 <button

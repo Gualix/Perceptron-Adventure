@@ -562,6 +562,76 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           inspectTitleKey: 'interaction.inspect.stationConsole.title',
           inspectBodyKey: 'interaction.inspect.stationConsole.body',
         },
+        {
+          id: 'portal_sendero_to_bosque',
+          zoneId: 'sendero_cristales',
+          kind: 'portal',
+          x: -11.2,
+          z: 4.8,
+          radius: 2.1,
+          labelKey: 'e22.world.triggers.goToBosqueDatos.label',
+          actionKey: 'e22.world.triggers.goToBosqueDatos.action',
+          targetZoneId: 'bosque_datos',
+          targetSpawnPointId: 'data_trailhead',
+        },
+      ],
+    },
+    bosque_datos: {
+      zoneId: 'bosque_datos',
+      boundaryPadding: 0,
+      walkableRegions: [
+        // Bosque de Datos emerald-digital jungle island (radius 19.2 m)
+        { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
+      ],
+      obstacles: [
+        // Pattern Calibration Terminal monolith (NW: -9.8, -6.4)
+        { id: 'bosque_terminal_col', kind: 'circle', cx: -9.8, cz: -6.4, radius: 2.4 },
+        // Ancient Data Tree trunk (N: 0.0, -13.6)
+        { id: 'bosque_tree_col', kind: 'circle', cx: 0.0, cz: -13.6, radius: 2.1 },
+        // Perception Ring flanking monoliths (NE: +8.6, -5.8)
+        { id: 'bosque_ring_l', kind: 'circle', cx: 5.8, cz: -7.4, radius: 1.2 },
+        { id: 'bosque_ring_r', kind: 'circle', cx: 11.4, cz: -7.4, radius: 1.2 },
+        { id: 'bosque_ring_back', kind: 'circle', cx: 8.6, cz: -9.2, radius: 1.5 },
+        // Trailhead signpost (-2.6, +2.8)
+        { id: 'bosque_sign_col', kind: 'circle', cx: -2.6, cz: 2.8, radius: 0.42 },
+      ],
+      triggers: [
+        {
+          id: 'portal_bosque_to_sendero',
+          zoneId: 'bosque_datos',
+          kind: 'portal',
+          x: -5.2,
+          z: 12.6,
+          radius: 2.1,
+          labelKey: 'e22.world.triggers.returnToSendero.label',
+          actionKey: 'e22.world.triggers.returnToSendero.action',
+          targetZoneId: 'sendero_cristales',
+          targetSpawnPointId: 'from_bosque_datos',
+        },
+        {
+          id: 'inspect_perception_ring',
+          zoneId: 'bosque_datos',
+          kind: 'inspect',
+          x: 8.6,
+          z: -5.8,
+          radius: 2.3,
+          labelKey: 'e22.world.triggers.perceptionRing.label',
+          actionKey: 'e22.world.triggers.perceptionRing.action',
+          inspectTitleKey: 'e22.world.inspect.perceptionRing.title',
+          inspectBodyKey: 'e22.world.inspect.perceptionRing.body',
+        },
+        {
+          id: 'inspect_pattern_terminal',
+          zoneId: 'bosque_datos',
+          kind: 'inspect',
+          x: -7.4,
+          z: -4.6,
+          radius: 2.1,
+          labelKey: 'e22.world.triggers.patternTerminal.label',
+          actionKey: 'e22.world.triggers.patternTerminal.action',
+          inspectTitleKey: 'e22.world.inspect.patternTerminal.title',
+          inspectBodyKey: 'e22.world.inspect.patternTerminal.body',
+        },
       ],
     },
   };
@@ -610,6 +680,7 @@ export const ZONE_NAVIGATION_LAYOUTS: Readonly<
   sendero_cristales: mergeNarrativeNpcsIntoLayout(
     BASE_ZONE_NAVIGATION_LAYOUTS.sendero_cristales
   ),
+  bosque_datos: mergeNarrativeNpcsIntoLayout(BASE_ZONE_NAVIGATION_LAYOUTS.bosque_datos),
 };
 
 export function getZoneNavigationLayout(zoneId: WorldZoneId): ZoneNavigationLayout {

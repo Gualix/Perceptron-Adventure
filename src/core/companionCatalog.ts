@@ -188,6 +188,113 @@ export const NIMBO_FUNCTIONS_ALL: readonly CompanionFunctionDef[] = [
 export const NIMBO_FUNCTIONS_FORM_1: readonly CompanionFunctionDef[] =
   NIMBO_FUNCTIONS_ALL.filter((fn) => fn.unlockLevel === 1 && fn.requiredForm === 1);
 
+export const PIXEL_FUNCTIONS_ALL: readonly CompanionFunctionDef[] = [
+  {
+    id: 'destello_optico',
+    nameKey: 'e22.pixel.functions.destelloOptico.name',
+    descriptionKey: 'e22.pixel.functions.destelloOptico.description',
+    kind: 'attack_charge',
+    tokenCost: 0,
+    cooldownTurns: 0,
+    baseDamage: 17,
+    healAmount: 0,
+    tokenGain: 2,
+    shieldRatio: 0,
+    unlockLevel: 1,
+    requiredForm: 1,
+  },
+  {
+    id: 'enfoque_patron',
+    nameKey: 'e22.pixel.functions.enfoquePatron.name',
+    descriptionKey: 'e22.pixel.functions.enfoquePatron.description',
+    kind: 'attack_pierce',
+    tokenCost: 2,
+    cooldownTurns: 1,
+    baseDamage: 36,
+    healAmount: 0,
+    tokenGain: 0,
+    shieldRatio: 0,
+    unlockLevel: 1,
+    requiredForm: 1,
+  },
+  {
+    id: 'velo_prisma',
+    nameKey: 'e22.pixel.functions.veloPrisma.name',
+    descriptionKey: 'e22.pixel.functions.veloPrisma.description',
+    kind: 'defense_heal',
+    tokenCost: 2,
+    cooldownTurns: 2,
+    baseDamage: 0,
+    healAmount: 20,
+    tokenGain: 0,
+    shieldRatio: 0.5,
+    unlockLevel: 1,
+    requiredForm: 1,
+  },
+  {
+    id: 'barrido_matriz',
+    nameKey: 'e22.pixel.functions.barridoMatriz.name',
+    descriptionKey: 'e22.pixel.functions.barridoMatriz.description',
+    kind: 'attack_charge',
+    tokenCost: 1,
+    cooldownTurns: 1,
+    baseDamage: 25,
+    healAmount: 0,
+    tokenGain: 1,
+    shieldRatio: 0,
+    unlockLevel: 5,
+    requiredForm: 1,
+  },
+  {
+    id: 'lente_espectral',
+    nameKey: 'e22.pixel.functions.lenteEspectral.name',
+    descriptionKey: 'e22.pixel.functions.lenteEspectral.description',
+    kind: 'attack_pierce',
+    tokenCost: 3,
+    cooldownTurns: 2,
+    baseDamage: 48,
+    healAmount: 0,
+    tokenGain: 1,
+    shieldRatio: 0,
+    unlockLevel: 11,
+    requiredForm: 2,
+  },
+  {
+    id: 'mosaico_total',
+    nameKey: 'e22.pixel.functions.mosaicoTotal.name',
+    descriptionKey: 'e22.pixel.functions.mosaicoTotal.description',
+    kind: 'defense_heal',
+    tokenCost: 4,
+    cooldownTurns: 3,
+    baseDamage: 46,
+    healAmount: 26,
+    tokenGain: 0,
+    shieldRatio: 0.5,
+    unlockLevel: 21,
+    requiredForm: 3,
+  },
+] as const;
+
+export const PIXEL_FUNCTIONS_FORM_1: readonly CompanionFunctionDef[] =
+  PIXEL_FUNCTIONS_ALL.filter((fn) => fn.unlockLevel === 1 && fn.requiredForm === 1);
+
+export const PIXEL_SPECIES: CompanionSpeciesDef = {
+  id: 'pixel',
+  nameKey: 'e22.pixel.name',
+  domain: 'perception',
+  domainKey: 'e22.domains.perception',
+  titleKey: 'e22.pixel.title',
+  descriptionKey: 'e22.pixel.description',
+  minigameId: 'patron_perdido',
+  minigameNameKey: 'e22.minigame.patron.title',
+  baseIntegrity: 82,
+  integrityPerLevel: 5,
+  maxTokens: 6,
+  initialTokens: 3,
+  functions: PIXEL_FUNCTIONS_ALL,
+  form1Functions: PIXEL_FUNCTIONS_FORM_1,
+};
+
 export const NIMBO_SPECIES: CompanionSpeciesDef = {
   id: 'nimbo',
   nameKey: 'companion.nimbo.name',
@@ -209,6 +316,7 @@ export const COMPANION_CATALOG: Readonly<
   Partial<Record<PrimaryAgentSlug, CompanionSpeciesDef>>
 > = {
   nimbo: NIMBO_SPECIES,
+  pixel: PIXEL_SPECIES,
 };
 
 export function getCompanionSpecies(id: PrimaryAgentSlug): CompanionSpeciesDef {

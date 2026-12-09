@@ -1282,6 +1282,20 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   assetManager.trackInScope(scopeId, villageReturnPortal.group);
   root.add(villageReturnPortal.group);
 
+  // Portal leading west to Bosque de Datos (Stage E22)
+  const bosqueDatosPortal = buildThemedPortal({
+    id: 'sendero_to_bosque_datos',
+    theme: 'forest_crystal',
+    x: -11.2,
+    y: computeGroundHeight(-11.2, 4.8) - 0.04,
+    z: 4.8,
+    rotY: Math.PI * 0.5,
+    scale: 0.94,
+    groundHeightAt: computeGroundHeight,
+  });
+  assetManager.trackInScope(scopeId, bosqueDatosPortal.group);
+  root.add(bosqueDatosPortal.group);
+
   // 7. High-altitude clouds
   const skyClouds = buildHighAltitudeClouds(theme, 7721);
   assetManager.trackInScope(scopeId, skyClouds.group);
@@ -1314,6 +1328,7 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
       bosqueWater.uniforms.uTime.value = elapsed;
       updateWaterfallMist(elapsed);
       villageReturnPortal.update(elapsed, reducedMotion);
+      bosqueDatosPortal.update(elapsed, reducedMotion);
       floatingShards.forEach((shard, idx) => {
         shard.rotation.y = elapsed * (0.85 + idx * 0.18);
         shard.position.y = caveY + 2.35 + Math.sin(elapsed * 1.8 + idx * 1.3) * 0.16;

@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.22.0-e22] — Etapa E22: Pixel, Bosque de Datos y Equipos (P4)
+- Añadido el segundo Agente Primario **Pixel** (*Percepción*, 3 formas *Núcleo / Especialista / Maestro*, 6 funciones desbloqueables) con rig 3D procedural mate (`src/engine/pixelRigBuilder.ts`) y minijuego determinista **Patrón perdido** (`src/core/patronPerdido.ts` + `PatronPerdidoOverlay.tsx`).
+- Implementado el motor puro de equipos y sinergias (`src/core/teamEngine.ts` + `teamEngine.test.ts`): aislamiento de progresión por compañero, límite estricto de 3 activos (rechazo de 4.º activo), cero duplicados, exclusión de agentes en entrenamiento del Workshop y sinergia **Claridad Visual** (*Nimbo + Pixel*: `+1` token inicial y `+15 %` daño perforante).
+- Construida la cuarta zona 3D **Bosque de Datos** (`src/engine/zones/bosqueDatosZone.ts`, `3.2 KB` gzip lazy) bajo `ESTANDAR_ISLAS_Y_ZONAS.md`, conectada por portal temático desde `sendero_cristales`, con formación de seguimiento multi-compañero, combate con relevo contra el **Eco de Espejismo**, Workshop multi-agente, misión `quest_pixel_bosque_datos`, 5 idiomas (`e22PixelTeams.ts`) y `98/98` pruebas en verde.
+
 ## [0.21.0-e21] — Etapa E21: Progresión, certificaciones y 3 formas (P4)
 - Implementadas las reglas puras de progresión `1–30` en `src/core/companionCatalog.ts`, `companionState.ts` y `progression.test.ts`: puertas de certificación `10→11` (*Núcleo → Especialista*) y `20→21` (*Especialista → Maestro*) con acumulación de `pendingXp` sin pérdida y liberación automática al aprobar.
 - Ampliado el equipamiento dinámico de funciones (`3/4/5` ranuras según forma) con `eco_resonante`, `cascada_datos` y `horizonte_cristal` integrados en combate (`combatEngine.ts`) y migración retrocompatible para guardados E19/E20.

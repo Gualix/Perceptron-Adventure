@@ -50,6 +50,7 @@ import {
 import { ProceduralAssetManager } from './assetManager';
 import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
+import { buildPixelRig } from './pixelRigBuilder';
 import {
   createSkyDome,
   DIORAMA_PALETTE_THEMES,
@@ -98,6 +99,9 @@ export interface WorldSceneManagerOptions {
   readonly initialNimboFollowing?: boolean;
   readonly initialFirstEcoCleared?: boolean;
   readonly initialNimboForm?: 1 | 2 | 3;
+  readonly initialPixelFollowing?: boolean;
+  readonly initialPixelForm?: 1 | 2 | 3;
+  readonly initialBosqueEcoCleared?: boolean;
   readonly reducedMotion: boolean;
   readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
   readonly onContextLostChange: (lost: boolean) => void;
@@ -122,6 +126,9 @@ export interface WorldSceneManagerController {
     readonly nimboFollowing: boolean;
     readonly firstEcoCleared: boolean;
     readonly nimboForm?: 1 | 2 | 3;
+    readonly pixelFollowing?: boolean;
+    readonly pixelForm?: 1 | 2 | 3;
+    readonly bosqueEcoCleared?: boolean;
   }): void;
   setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
   interact(): Promise<ZoneTrigger | null>;
@@ -164,6 +171,14 @@ const ZONE_FOLLOW_FRAMING: Readonly<Record<WorldZoneId, FollowCameraFraming>> = 
     defaultYaw: 0.14,
   },
   sendero_cristales: {
+    distance: 9.6,
+    minDistance: 5.8,
+    maxDistance: 14.5,
+    heightOffset: 4.8,
+    lookHeight: 1.2,
+    defaultYaw: 0.08,
+  },
+  bosque_datos: {
     distance: 9.6,
     minDistance: 5.8,
     maxDistance: 14.5,
@@ -238,6 +253,10 @@ async function buildZoneLazily(
     const mod = await import('./zones/senderoCristalesZone');
     return mod.buildSenderoCristalesZone(ctx);
   }
+  if (zoneId === 'bosque_datos') {
+    const mod = await import('./zones/bosqueDatosZone');
+    return mod.buildBosqueDatosZone(ctx);
+  }
   const mod = await import('./zones/aldeaBrisaPlazaZone');
   return mod.buildAldeaBrisaPlazaZone(ctx);
 }
@@ -300,6 +319,8 @@ function buildZoneTriggerMarkers(
   const THEMED_3D_PORTAL_TRIGGER_IDS = new Set([
     'portal_plaza_to_sendero',
     'portal_sendero_to_plaza',
+    'portal_sendero_to_bosque',
+    'portal_bosque_to_sendero',
     'inspect_islet_lookout',
   ]);
 
@@ -517,9 +538,12 @@ export function createWorldSceneManager(
   mitoRig.root.add(contactShadow);
   scene.add(mitoRig.root);
 
-  // Persistent procedural Nimbo companion rig & Crystal Cave Eco rig (Stage E19, 0 zone leak)
+  // Persistent procedural Nimbo + Pixel companion rigs & Eco rig (Stages E19–E22, 0 zone leak)
   let nimboFollowing = options.initialNimboFollowing ?? false;
   let firstEcoCleared = options.initialFirstEcoCleared ?? false;
+  let pixelFollowing = options.initialPixelFollowing ?? false;
+  let bosqueEcoCleared = options.initialBosqueEcoCleared ?? false;
+
   const nimboRig = buildNimboRig();
   nimboRig.setForm(options.initialNimboForm ?? 1);
   nimboRig.root.visible = false;
@@ -528,6 +552,14 @@ export function createWorldSceneManager(
   let nimboPosZ = 0;
   let nimboInitialized = false;
 
+  const pixelRig = buildPixelRig();
+  pixelRig.setForm(options.initialPixelForm ?? 1);
+  pixelRig.root.visible = false;
+  scene.add(pixelRig.root);
+  let pixelPosX = 0;
+  let pixelPosZ = 0;
+  let pixelInitialized = false;
+
   const ecoRig = buildEcoRig();
   ecoRig.root.visible = false;
   scene.add(ecoRig.root);
@@ -535,6 +567,7 @@ export function createWorldSceneManager(
   const syncCompanionAndEcoVisuals = (dt: number, elapsedSec: number, snap = false) => {
     if (!activeZone) {
       nimboRig.root.visible = false;
+      pixelRig.root.visible = false;
       ecoRig.root.visible = false;
       return;
     }
@@ -576,10 +609,55 @@ export function createWorldSceneManager(
       nimboRig.root.visible = false;
     }
 
+    // Pixel staggered left-flank formation or Perception Ring staging in Bosque de Datos
+    if (pixelFollowing) {
+      pixelRig.root.visible = true;
+      const targetX =
+        playerState.x -
+        Math.sin(playerState.yaw) * 1.25 -
+        Math.cos(playerState.yaw) * 0.78;
+      const targetZ =
+        playerState.z -
+        Math.cos(playerState.yaw) * 1.25 +
+        Math.sin(playerState.yaw) * 0.78;
+      if (snap || !pixelInitialized) {
+        pixelPosX = targetX;
+        pixelPosZ = targetZ;
+        pixelInitialized = true;
+      } else {
+        pixelPosX = THREE.MathUtils.damp(pixelPosX, targetX, 4.0, dt);
+        pixelPosZ = THREE.MathUtils.damp(pixelPosZ, targetZ, 4.0, dt);
+      }
+      const pixelGroundY = activeZone.groundHeightAt(pixelPosX, pixelPosZ);
+      pixelRig.root.position.set(pixelPosX, pixelGroundY, pixelPosZ);
+      pixelRig.root.rotation.y = Math.atan2(
+        playerState.x - pixelPosX,
+        playerState.z - pixelPosZ
+      );
+      pixelRig.update(elapsedSec, currentReducedMotion);
+    } else if (activeZoneId === 'bosque_datos') {
+      pixelRig.root.visible = true;
+      const waitX = 8.1;
+      const waitZ = -5.6;
+      const waitY = activeZone.groundHeightAt(waitX, waitZ);
+      pixelRig.root.position.set(waitX, waitY, waitZ);
+      pixelRig.root.rotation.y = Math.atan2(playerState.x - waitX, playerState.z - waitZ);
+      pixelRig.update(elapsedSec, currentReducedMotion);
+    } else {
+      pixelRig.root.visible = false;
+    }
+
     if (activeZoneId === 'sendero_cristales' && !firstEcoCleared) {
       ecoRig.root.visible = true;
       const ecoX = 10.65;
       const ecoZ = -5.05;
+      const ecoY = activeZone.groundHeightAt(ecoX, ecoZ);
+      ecoRig.root.position.set(ecoX, ecoY, ecoZ);
+      ecoRig.update(elapsedSec, currentReducedMotion);
+    } else if (activeZoneId === 'bosque_datos' && !bosqueEcoCleared) {
+      ecoRig.root.visible = true;
+      const ecoX = 9.2;
+      const ecoZ = -6.0;
       const ecoY = activeZone.groundHeightAt(ecoX, ecoZ);
       ecoRig.root.position.set(ecoX, ecoY, ecoZ);
       ecoRig.update(elapsedSec, currentReducedMotion);
@@ -604,7 +682,7 @@ export function createWorldSceneManager(
     if (zoneId === 'aldea_brisa_plaza') {
       return classifyAldeaFootstepSurface(x, z);
     }
-    if (zoneId === 'sendero_cristales') {
+    if (zoneId === 'sendero_cristales' || zoneId === 'bosque_datos') {
       return 'path';
     }
     return null;
@@ -1586,16 +1664,29 @@ export function createWorldSceneManager(
       }
     },
     setCompanionState(state) {
-      const wasFollowing = nimboFollowing;
+      const wasNimbo = nimboFollowing;
+      const wasPixel = pixelFollowing;
       nimboFollowing = state.nimboFollowing;
       firstEcoCleared = state.firstEcoCleared;
       if (state.nimboForm) {
         nimboRig.setForm(state.nimboForm);
       }
-      if (nimboFollowing && !wasFollowing) {
+      if (state.pixelFollowing !== undefined) {
+        pixelFollowing = state.pixelFollowing;
+      }
+      if (state.pixelForm) {
+        pixelRig.setForm(state.pixelForm);
+      }
+      if (state.bosqueEcoCleared !== undefined) {
+        bosqueEcoCleared = state.bosqueEcoCleared;
+      }
+      if (nimboFollowing && !wasNimbo) {
         nimboInitialized = false;
       }
-      syncCompanionAndEcoVisuals(0.016, elapsedSeconds, !wasFollowing);
+      if (pixelFollowing && !wasPixel) {
+        pixelInitialized = false;
+      }
+      syncCompanionAndEcoVisuals(0.016, elapsedSeconds, !wasNimbo || !wasPixel);
     },
     setVirtualMovement(moveX, moveZ, sprint = false) {
       virtualMoveX = Math.max(-1, Math.min(1, moveX));
@@ -1649,6 +1740,8 @@ export function createWorldSceneManager(
       mitoRig.dispose();
       scene.remove(nimboRig.root);
       nimboRig.dispose();
+      scene.remove(pixelRig.root);
+      pixelRig.dispose();
       scene.remove(ecoRig.root);
       ecoRig.dispose();
       scene.remove(skyDome.mesh);

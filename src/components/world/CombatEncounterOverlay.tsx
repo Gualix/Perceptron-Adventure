@@ -1,30 +1,35 @@
 import { useState } from 'react';
-import { Cloud, RotateCcw, Shield, Sparkles, Zap } from 'lucide-react';
+import { Cloud, Eye, RotateCcw, Shield, Sparkles, Zap } from 'lucide-react';
 import {
   applyRecoverableDefeat,
   beginPlayerTurn,
   createCombatSession,
   executeTurnAction,
   FIRST_ECO_ENCOUNTER,
+  switchCombatCompanion,
   validateFunctionSelection,
   type CombatSessionState,
+  type EcoEncounterDef,
 } from '../../core/combatEngine';
+import { getCompanionSpecies } from '../../core/companionCatalog';
 import type { CompanionProgressState } from '../../core/companionState';
 
 interface CombatEncounterOverlayProps {
-  readonly companion: CompanionProgressState;
+  readonly team: readonly CompanionProgressState[];
+  readonly encounter?: EcoEncounterDef;
   readonly seed?: number;
-  readonly onVictory: (updatedCompanion: CompanionProgressState) => void;
+  readonly onVictory: (updatedTeam: readonly CompanionProgressState[]) => void;
   readonly onRecoverableDefeat: (
-    recoveredCompanion: CompanionProgressState,
+    recoveredTeam: readonly CompanionProgressState[],
     safePointId: string
   ) => void;
-  readonly onRetreat: (currentCompanion: CompanionProgressState) => void;
+  readonly onRetreat: (currentTeam: readonly CompanionProgressState[]) => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
 export function CombatEncounterOverlay({
-  companion,
+  team,
+  encounter = FIRST_ECO_ENCOUNTER,
   seed = 1901,
   onVictory,
   onRecoverableDefeat,
@@ -32,10 +37,11 @@ export function CombatEncounterOverlay({
   t,
 }: CombatEncounterOverlayProps) {
   const [session, setSession] = useState<CombatSessionState>(() =>
-    beginPlayerTurn(createCombatSession(companion, FIRST_ECO_ENCOUNTER, seed))
+    beginPlayerTurn(createCombatSession(team[0], encounter, seed, team))
   );
 
-  const nimboPct = Math.round(
+  const activeSpecies = getCompanionSpecies(session.companion.id);
+  const compPct = Math.round(
     (session.companion.currentIntegrity / Math.max(1, session.companion.maxIntegrity)) *
       100
   );
@@ -55,7 +61,7 @@ export function CombatEncounterOverlay({
       aria-modal="true"
       aria-label={t('combat.title')}
     >
-      <div className="w-full max-w-3xl rounded-3xl border border-slate-200 bg-[#f6f8fb] p-6 text-slate-800 shadow-[0_28px_72px_rgba(15,23,42,0.42)]">
+      <div className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-slate-200 bg-[#f6f8fb] p-6 text-slate-800 shadow-[0_28px_72px_rgba(15,23,42,0.42)]">
         {/* Top bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3.5">
           <div>
@@ -77,18 +83,73 @@ export function CombatEncounterOverlay({
           </div>
         </div>
 
+        {/* Active synergy + Team Relay Strip */}
+        {session.activeSynergies.length > 0 || session.team.length > 1 ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-teal-200 bg-teal-50/70 px-3.5 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2 text-teal-900">
+              {session.activeSynergies.map((syn) => (
+                <span key={syn.id} className="inline-flex items-center gap-1 font-bold">
+                  <Sparkles className="h-3.5 w-3.5 text-teal-700" />
+                  {t(syn.nameKey)}
+                </span>
+              ))}
+            </div>
+            {session.team.length > 1 && session.phase === 'seleccion_funcion' ? (
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  {t('e22.combat.switchLabel')}:
+                </span>
+                {session.team.map((member) => {
+                  const sp = getCompanionSpecies(member.id);
+                  const isCurrent = member.id === session.companion.id;
+                  const canSwitch = !isCurrent && member.currentIntegrity > 0;
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      disabled={!canSwitch}
+                      onClick={() =>
+                        setSession((prev) => switchCombatCompanion(prev, member.id))
+                      }
+                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                        isCurrent
+                          ? 'border-sky-400 bg-sky-100 text-sky-900'
+                          : canSwitch
+                            ? 'border-slate-300 bg-white text-slate-700 hover:border-sky-400'
+                            : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400'
+                      }`}
+                    >
+                      {t(sp.nameKey)} ({member.currentIntegrity})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
         {/* Combatants */}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {/* Nimbo Card */}
+          {/* Active Companion Card */}
           <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-sm">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-700">
-                  <Cloud className="h-5 w-5" />
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${
+                    session.companion.id === 'pixel'
+                      ? 'bg-teal-100 text-teal-700'
+                      : 'bg-sky-100 text-sky-700'
+                  }`}
+                >
+                  {session.companion.id === 'pixel' ? (
+                    <Eye className="h-5 w-5" />
+                  ) : (
+                    <Cloud className="h-5 w-5" />
+                  )}
                 </span>
                 <div>
                   <div className="text-sm font-bold text-slate-900">
-                    {t('companion.nimbo.name')}
+                    {t(activeSpecies.nameKey)}
                   </div>
                   <div className="text-[11px] text-slate-500">
                     {t('companion.levelLabel', { level: session.companion.level })} ·{' '}
@@ -115,7 +176,7 @@ export function CombatEncounterOverlay({
               <div className="mt-1.5 h-2.5 w-full overflow-hidden rounded-full bg-slate-200">
                 <div
                   className="h-full rounded-full bg-emerald-500 transition-all"
-                  style={{ width: `${nimboPct}%` }}
+                  style={{ width: `${compPct}%` }}
                 />
               </div>
             </div>
@@ -195,7 +256,7 @@ export function CombatEncounterOverlay({
             </p>
             <button
               type="button"
-              onClick={() => onVictory(session.companion)}
+              onClick={() => onVictory(session.team)}
               className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700"
             >
               {t('combat.continueExploration')}
@@ -210,7 +271,7 @@ export function CombatEncounterOverlay({
               type="button"
               onClick={() => {
                 const recovery = applyRecoverableDefeat(session);
-                onRecoverableDefeat(recovery.recoveredCompanion, recovery.safePointId);
+                onRecoverableDefeat(recovery.recoveredTeam, recovery.safePointId);
               }}
               className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-amber-700"
             >
@@ -280,7 +341,7 @@ export function CombatEncounterOverlay({
             <div className="mt-4 flex justify-end">
               <button
                 type="button"
-                onClick={() => onRetreat(session.companion)}
+                onClick={() => onRetreat(session.team)}
                 className="rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-600 transition hover:bg-slate-100"
               >
                 {t('combat.retreatSafe')}

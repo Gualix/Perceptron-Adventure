@@ -10,6 +10,7 @@
  */
 
 import {
+  COMPANION_CATALOG,
   EQUIPPED_FUNCTIONS_BY_FORM,
   getCompanionSpecies,
   getDefaultEquippedFunctionIds,
@@ -142,7 +143,10 @@ export function sanitizeCompanionState(
     return base;
   }
   const obj = raw as Record<string, unknown>;
-  const id: PrimaryAgentSlug = obj.id === 'nimbo' ? 'nimbo' : fallbackId;
+  const id: PrimaryAgentSlug =
+    typeof obj.id === 'string' && obj.id in COMPANION_CATALOG
+      ? (obj.id as PrimaryAgentSlug)
+      : fallbackId;
   const species = getCompanionSpecies(id);
 
   // Infer certifications if migrating a legacy pre-E21 snapshot that already had level > 10 or form > 1

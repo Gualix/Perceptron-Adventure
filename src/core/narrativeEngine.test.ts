@@ -266,6 +266,29 @@ test('E17 full Aldea Brisa main quest + side quest playthrough is deterministic 
   assert.deepEqual(afterLluvia.newlyCompletedQuestIds, ['quest_nimbo_awakening']);
   flags = afterLluvia.flags;
 
+  // Step 6 (E22): Visit Bosque de Datos -> Bind Pixel -> Purify Eco de Espejismo -> Calibrate Patrón perdido
+  const afterVisitBosque = dispatchNarrativeEvent(ALDEA_BRISA_NARRATIVE_CATALOG, flags, {
+    kind: 'visit_zone',
+    zoneId: 'bosque_datos',
+  });
+  const afterPixelJoin = dispatchNarrativeEvent(
+    ALDEA_BRISA_NARRATIVE_CATALOG,
+    afterVisitBosque.flags,
+    { kind: 'dialogue_flag', flag: 'flag_pixel_joined' }
+  );
+  const afterEspejismo = dispatchNarrativeEvent(
+    ALDEA_BRISA_NARRATIVE_CATALOG,
+    afterPixelJoin.flags,
+    { kind: 'dialogue_flag', flag: 'flag_bosque_datos_eco_cleared' }
+  );
+  const afterPatron = dispatchNarrativeEvent(
+    ALDEA_BRISA_NARRATIVE_CATALOG,
+    afterEspejismo.flags,
+    { kind: 'dialogue_flag', flag: 'flag_patron_perdido_done' }
+  );
+  assert.deepEqual(afterPatron.newlyCompletedQuestIds, ['quest_pixel_bosque_datos']);
+  flags = afterPatron.flags;
+
   const finalQuests = evaluateQuests(ALDEA_BRISA_NARRATIVE_CATALOG, flags);
   assert.equal(
     finalQuests.every((q) => q.status === 'completed'),

@@ -14,6 +14,8 @@ import {
   recoverCompanionAtSafePoint,
   type CompanionProgressState,
 } from './companionState';
+import type { PrimaryAgentSlug } from './saveMigrations';
+import { evaluateTeamSynergies, type TeamSynergyDef } from './teamEngine';
 
 export type CombatPhase =
   | 'inicio'
@@ -68,6 +70,29 @@ export const FIRST_ECO_ENCOUNTER: EcoEncounterDef = {
   ],
 };
 
+export const ECO_ESPEJISMO_DATOS: EcoEncounterDef = {
+  id: 'eco_espejismo_datos',
+  nameKey: 'e22.combat.ecoEspejismo.name',
+  subtitleKey: 'e22.combat.ecoEspejismo.subtitle',
+  maxIntegrity: 128,
+  xpReward: 55,
+  safePointOnDefeat: 'bosque_datos_entrada',
+  moves: [
+    {
+      id: 'eco_espejismo_reflejo',
+      nameKey: 'e22.combat.ecoMoves.mirrorGlare',
+      baseDamage: 16,
+      tokenDrain: 0,
+    },
+    {
+      id: 'eco_espejismo_fractura',
+      nameKey: 'e22.combat.ecoMoves.patternFracture',
+      baseDamage: 22,
+      tokenDrain: 1,
+    },
+  ],
+};
+
 export interface CombatLogEntry {
   readonly turn: number;
   readonly phase: CombatPhase;
@@ -83,6 +108,9 @@ export interface CombatSessionState {
   readonly rngState: number;
   readonly initialSeed: number;
   readonly companion: CompanionProgressState;
+  readonly team: readonly CompanionProgressState[];
+  readonly activeIndex: number;
+  readonly activeSynergies: readonly TeamSynergyDef[];
   readonly functions: readonly CompanionFunctionDef[];
   readonly cooldowns: Readonly<Record<string, number>>;
   readonly activeShieldRatio: number;
@@ -118,28 +146,43 @@ export function nextSeededRoll(rngState: number): {
 export function createCombatSession(
   companion: CompanionProgressState,
   encounter: EcoEncounterDef = FIRST_ECO_ENCOUNTER,
-  seed = 1901
+  seed = 1901,
+  teamCompanions?: readonly CompanionProgressState[]
 ): CombatSessionState {
   const normalizedSeed = Math.floor(seed) >>> 0 || 1901;
+  const rawTeam =
+    teamCompanions && teamCompanions.length > 0 ? teamCompanions : [companion];
+  const activeSynergies = evaluateTeamSynergies(rawTeam.map((c) => c.id));
+  const bonusStartTokens = activeSynergies.reduce(
+    (sum, s) => sum + s.bonusStartTokens,
+    0
+  );
+
+  const normalizedTeam: CompanionProgressState[] = rawTeam.map((member) => ({
+    ...member,
+    currentIntegrity: Math.max(1, Math.min(member.maxIntegrity, member.currentIntegrity)),
+    currentTokens: Math.max(
+      0,
+      Math.min(member.maxTokens, member.currentTokens + bonusStartTokens)
+    ),
+  }));
+
+  const activeIndex = Math.max(
+    0,
+    normalizedTeam.findIndex((m) => m.id === companion.id)
+  );
+  const combatCompanion = normalizedTeam[activeIndex] ?? normalizedTeam[0];
+
   const functions = resolveEquippedFunctions(
-    companion.id,
-    companion.level,
-    companion.form,
-    companion.equippedFunctionIds
+    combatCompanion.id,
+    combatCompanion.level,
+    combatCompanion.form,
+    combatCompanion.equippedFunctionIds
   );
   const cooldowns: Record<string, number> = {};
   for (const fn of functions) {
     cooldowns[fn.id] = 0;
   }
-
-  const combatCompanion: CompanionProgressState = {
-    ...companion,
-    currentIntegrity: Math.max(
-      1,
-      Math.min(companion.maxIntegrity, companion.currentIntegrity)
-    ),
-    currentTokens: Math.max(0, Math.min(companion.maxTokens, companion.currentTokens)),
-  };
 
   return {
     encounter,
@@ -148,6 +191,9 @@ export function createCombatSession(
     rngState: normalizedSeed,
     initialSeed: normalizedSeed,
     companion: combatCompanion,
+    team: normalizedTeam,
+    activeIndex,
+    activeSynergies,
     functions,
     cooldowns,
     activeShieldRatio: 0,
@@ -165,6 +211,50 @@ export function createCombatSession(
     ],
     recoverableSafePointId: null,
     xpAwarded: 0,
+  };
+}
+
+export function switchCombatCompanion(
+  session: CombatSessionState,
+  targetId: PrimaryAgentSlug
+): CombatSessionState {
+  if (session.phase !== 'seleccion_funcion') {
+    return session;
+  }
+  const nextIndex = session.team.findIndex(
+    (m) => m.id === targetId && m.currentIntegrity > 0
+  );
+  if (nextIndex < 0 || nextIndex === session.activeIndex) {
+    return session;
+  }
+  const nextCompanion = session.team[nextIndex];
+  const nextFunctions = resolveEquippedFunctions(
+    nextCompanion.id,
+    nextCompanion.level,
+    nextCompanion.form,
+    nextCompanion.equippedFunctionIds
+  );
+  const nextCooldowns: Record<string, number> = {};
+  for (const fn of nextFunctions) {
+    nextCooldowns[fn.id] = session.cooldowns[fn.id] ?? 0;
+  }
+
+  return {
+    ...session,
+    companion: nextCompanion,
+    activeIndex: nextIndex,
+    functions: nextFunctions,
+    cooldowns: nextCooldowns,
+    lastValidationError: null,
+    log: [
+      ...session.log,
+      {
+        turn: session.turnNumber,
+        phase: 'seleccion_funcion',
+        actor: 'system',
+        messageKey: 'e22.combat.log.relaySwitch',
+      },
+    ],
   };
 }
 
@@ -237,7 +327,17 @@ export function selectAndResolveCompanionFunction(
 
   if (fn.baseDamage > 0) {
     const levelBonus = (session.companion.level - 1) * 2;
-    const damage = Math.max(1, fn.baseDamage + levelBonus + variance);
+    const pierceMult =
+      fn.kind === 'attack_pierce'
+        ? session.activeSynergies.reduce(
+            (mult, syn) => mult * syn.pierceDamageMultiplier,
+            1
+          )
+        : 1;
+    const damage = Math.max(
+      1,
+      Math.round((fn.baseDamage + levelBonus + variance) * pierceMult)
+    );
     nextEcoIntegrity = Math.max(0, session.ecoIntegrity - damage);
     newLogEntries.push({
       turn: session.turnNumber,
@@ -286,10 +386,16 @@ export function selectAndResolveCompanionFunction(
     currentIntegrity: nextCompanionIntegrity,
     currentTokens: tokensAfterGain,
   };
+  let updatedTeam = session.team.map((member, idx) =>
+    idx === session.activeIndex ? updatedCompanion : member
+  );
 
   if (nextEcoIntegrity <= 0) {
     trace.push('exito');
-    updatedCompanion = awardCompanionXp(updatedCompanion, session.encounter.xpReward);
+    updatedTeam = updatedTeam.map((member) =>
+      awardCompanionXp(member, session.encounter.xpReward)
+    );
+    updatedCompanion = updatedTeam[session.activeIndex] ?? updatedCompanion;
     newLogEntries.push({
       turn: session.turnNumber,
       phase: 'exito',
@@ -302,6 +408,7 @@ export function selectAndResolveCompanionFunction(
       phase: 'exito',
       rngState: roll.nextState,
       companion: updatedCompanion,
+      team: updatedTeam,
       cooldowns: nextCooldowns,
       activeShieldRatio: 0,
       ecoIntegrity: 0,
@@ -318,6 +425,7 @@ export function selectAndResolveCompanionFunction(
     phase: 'reaccion_eco',
     rngState: roll.nextState,
     companion: updatedCompanion,
+    team: updatedTeam,
     cooldowns: nextCooldowns,
     activeShieldRatio: nextShieldRatio,
     ecoIntegrity: nextEcoIntegrity,
@@ -374,6 +482,51 @@ export function resolveEcoReactionAndEndTurn(
   ];
 
   if (nextCompanionIntegrity <= 0) {
+    const koCompanion: CompanionProgressState = {
+      ...session.companion,
+      currentIntegrity: 0,
+      currentTokens: tokensAfterDrain,
+    };
+    const teamAfterKo = session.team.map((m, idx) =>
+      idx === session.activeIndex ? koCompanion : m
+    );
+    const healthyBackupIdx = teamAfterKo.findIndex((m) => m.currentIntegrity > 0);
+
+    if (healthyBackupIdx >= 0) {
+      const backup = teamAfterKo[healthyBackupIdx];
+      const backupFunctions = resolveEquippedFunctions(
+        backup.id,
+        backup.level,
+        backup.form,
+        backup.equippedFunctionIds
+      );
+      const nextCooldowns: Record<string, number> = {};
+      for (const fn of backupFunctions) {
+        nextCooldowns[fn.id] = Math.max(0, (session.cooldowns[fn.id] ?? 0) - 1);
+      }
+      trace.push('fin_turno');
+      newEntries.push({
+        turn: session.turnNumber,
+        phase: 'fin_turno',
+        actor: 'system',
+        messageKey: 'e22.combat.log.relaySwitch',
+      });
+      return {
+        ...session,
+        phase: 'fin_turno',
+        turnNumber: session.turnNumber + 1,
+        rngState: dmgRoll.nextState,
+        companion: backup,
+        team: teamAfterKo,
+        activeIndex: healthyBackupIdx,
+        functions: backupFunctions,
+        cooldowns: nextCooldowns,
+        activeShieldRatio: 0,
+        lastPhaseTrace: trace,
+        log: [...session.log, ...newEntries],
+      };
+    }
+
     trace.push('fallo');
     newEntries.push({
       turn: session.turnNumber,
@@ -385,11 +538,8 @@ export function resolveEcoReactionAndEndTurn(
       ...session,
       phase: 'fallo',
       rngState: dmgRoll.nextState,
-      companion: {
-        ...session.companion,
-        currentIntegrity: 0,
-        currentTokens: tokensAfterDrain,
-      },
+      companion: koCompanion,
+      team: teamAfterKo,
       activeShieldRatio: 0,
       lastPhaseTrace: trace,
       log: [...session.log, ...newEntries],
@@ -404,17 +554,22 @@ export function resolveEcoReactionAndEndTurn(
     nextCooldowns[id] = Math.max(0, turns - 1);
   }
   const nextTokens = Math.min(session.companion.maxTokens, tokensAfterDrain + 1);
+  const nextActiveCompanion: CompanionProgressState = {
+    ...session.companion,
+    currentIntegrity: nextCompanionIntegrity,
+    currentTokens: nextTokens,
+  };
+  const nextTeam = session.team.map((m, idx) =>
+    idx === session.activeIndex ? nextActiveCompanion : m
+  );
 
   return {
     ...session,
     phase: 'fin_turno',
     turnNumber: session.turnNumber + 1,
     rngState: dmgRoll.nextState,
-    companion: {
-      ...session.companion,
-      currentIntegrity: nextCompanionIntegrity,
-      currentTokens: nextTokens,
-    },
+    companion: nextActiveCompanion,
+    team: nextTeam,
     cooldowns: nextCooldowns,
     activeShieldRatio: 0,
     lastPhaseTrace: trace,
@@ -454,9 +609,14 @@ export function executeTurnAction(
 export function applyRecoverableDefeat(session: CombatSessionState): {
   readonly safePointId: string;
   readonly recoveredCompanion: CompanionProgressState;
+  readonly recoveredTeam: readonly CompanionProgressState[];
 } {
+  const recoveredTeam = session.team.map((member) => recoverCompanionAtSafePoint(member));
   return {
     safePointId: session.recoverableSafePointId ?? session.encounter.safePointOnDefeat,
-    recoveredCompanion: recoverCompanionAtSafePoint(session.companion),
+    recoveredCompanion:
+      recoveredTeam[session.activeIndex] ??
+      recoverCompanionAtSafePoint(session.companion),
+    recoveredTeam,
   };
 }

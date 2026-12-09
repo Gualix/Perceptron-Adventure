@@ -11,7 +11,8 @@ import type { DioramaPalette } from './settings';
 
 export type TerritoryId = 'territorios_brisa';
 
-export type WorldZoneId = 'aldea_brisa_casa' | 'aldea_brisa_plaza' | 'sendero_cristales';
+export type WorldZoneId =
+  'aldea_brisa_casa' | 'aldea_brisa_plaza' | 'sendero_cristales' | 'bosque_datos';
 
 export type SceneTransitionState = 'idle' | 'loading' | 'active' | 'disposing' | 'error';
 
@@ -59,6 +60,7 @@ export const ALPHA_ZONE_IDS: readonly WorldZoneId[] = [
   'aldea_brisa_casa',
   'aldea_brisa_plaza',
   'sendero_cristales',
+  'bosque_datos',
 ] as const;
 
 export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry>> = {
@@ -163,7 +165,7 @@ export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry
     nameKey: 'sceneManager.zones.sendero_cristales.name',
     subtitleKey: 'sceneManager.zones.sendero_cristales.subtitle',
     defaultPalette: 'adventure',
-    connectedZones: ['aldea_brisa_plaza'],
+    connectedZones: ['aldea_brisa_plaza', 'bosque_datos'],
     requiredSlots: ['diorama.island', 'diorama.beacon', 'diorama.tree'],
     spawnPoints: [
       {
@@ -181,6 +183,13 @@ export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry
         position: [9.4, 0.65, -4.4],
         yawRadians: 0.4,
       },
+      {
+        id: 'from_bosque_datos',
+        safePointId: 'sendero_cristales_entrada',
+        labelKey: 'e22.world.spawns.fromBosqueDatos',
+        position: [-8.4, 0.52, 4.8],
+        yawRadians: Math.PI * 0.5,
+      },
     ],
     cameraPreset: {
       position: [22.0, 15.5, 24.0],
@@ -191,6 +200,46 @@ export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry
     },
     resourceBudget: {
       maxDrawCalls: 120,
+      maxTriangles: 120_000,
+      maxGeometries: 180,
+      maxTextures: 24,
+    },
+  },
+  bosque_datos: {
+    id: 'bosque_datos',
+    territoryId: 'territorios_brisa',
+    kind: 'trail',
+    nameKey: 'e22.world.bosqueDatos.name',
+    subtitleKey: 'e22.world.bosqueDatos.subtitle',
+    defaultPalette: 'adventure',
+    connectedZones: ['sendero_cristales'],
+    requiredSlots: ['diorama.island', 'diorama.beacon', 'diorama.tree'],
+    spawnPoints: [
+      {
+        id: 'data_trailhead',
+        safePointId: 'bosque_datos_entrada',
+        labelKey: 'e22.world.spawns.dataTrailhead',
+        position: [-4.8, 0.42, 10.6],
+        yawRadians: Math.PI,
+        isDefault: true,
+      },
+      {
+        id: 'perception_clearing',
+        safePointId: 'claro_pixel',
+        labelKey: 'e22.world.spawns.perceptionClearing',
+        position: [7.6, 0.68, -4.6],
+        yawRadians: 0.45,
+      },
+    ],
+    cameraPreset: {
+      position: [22.0, 15.5, 24.0],
+      target: [0, 1.8, -1.5],
+      minDistance: 10,
+      maxDistance: 58,
+      maxPolarAngle: Math.PI * 0.46,
+    },
+    resourceBudget: {
+      maxDrawCalls: 130,
       maxTriangles: 120_000,
       maxGeometries: 180,
       maxTextures: 24,
@@ -228,7 +277,8 @@ export function isWorldZoneId(value: unknown): value is WorldZoneId {
   return (
     value === 'aldea_brisa_casa' ||
     value === 'aldea_brisa_plaza' ||
-    value === 'sendero_cristales'
+    value === 'sendero_cristales' ||
+    value === 'bosque_datos'
   );
 }
 
