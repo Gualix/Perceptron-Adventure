@@ -1,9 +1,9 @@
 # Estado del Roadmap — PERCEPTRON
 
 Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md` §10.  
-Última sincronización: **E24 — Territorios (5 Territorios y 26 Ubicaciones) completado**.
+Última sincronización: **E25 — Campaña (42 capítulos, Ivo, Aster, NEXO y epílogo) completado**.
 
-## Etapas completadas y en curso (`E00–E24`)
+## Etapas completadas y en curso (`E00–E25`)
 
 | ID | Etapa | Hito | Estado | Evidencia clave |
 |---|---|---|---|---|
@@ -37,11 +37,11 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E22 | Pixel y equipos | P4 | **Completado en local y CI** | Segundo Primario **Pixel** (*Percepción*, 3 formas, 6 funciones, rig 3D mate `pixelRigBuilder.ts`), minijuego **Patrón perdido** (`patronPerdido.ts` + `PatronPerdidoOverlay.tsx`), nueva isla 3D **Bosque de Datos** (`bosqueDatosZone.ts` bajo `ESTANDAR_ISLAS_Y_ZONAS.md`, `3.2 KB` gzip lazy), motor de equipos (`teamEngine.ts` + `teamEngine.test.ts`: aislamiento total, máx. 3 activos, cero duplicados, sinergia *Claridad Visual*), combate con relevo y **Eco de Espejismo**, Workshop multi-agente, misión `quest_pixel_bosque_datos`, 5 idiomas (`e22PixelTeams.ts`) y `98/98` pruebas en verde |
 | E23 | Resto de Primarios | P4 | **Completado en local y CI** | Catálogo completo de los **7 Primarios** (*Nimbo, Pixel, Vector, Crono, Lumo, Nodo, Prisma*; **21 formas** y **42 funciones**), 5 nuevos minijuegos deterministas (`primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`), 4 sinergias de equipo (`teamEngine.ts`), fábrica 3D mate de 21 formas (`primaryRigFactory.ts`) y seguimiento 3D de hasta 3 activos (`sceneManager.ts`), 5 idiomas (`e23AllPrimaries.ts`), validación individual y en equipos (`allPrimaries.test.ts`) y `102/102` pruebas en verde |
 | E24 | Territorios | P4 | **Completado en local y CI** | **5 territorios y 26 ubicaciones canónicas** (`5+6+5+6+4 = 26`) en `territoryAtlas.ts` + `worldManifest.ts` + `worldCollision.ts` + `worldMinimap.ts` con grafo 100 % simétrico y conexo BFS desde `aldea_brisa_plaza` (`portal_plaza_to_ciencia`), constructor paramétrico 3D de 7 biomas bajo `ESTANDAR_ISLAS_Y_ZONAS.md` (`territoryIslandBuilder.ts`, `3.2 KB` gzip lazy, `< 150` DC, PBR mate estricto, 0 fugas), **Atlas del Archipiélago** (`WorldAtlasModal.tsx`, tecla `G`), reclutamiento/minijuegos en las 5 islas canónicas de Primarios, 5 idiomas (`e24Territories.ts`), `territoryAtlas.test.ts` + `sceneLifecycle.test.ts` y `105/105` pruebas en verde |
+| E25 | Campaña | P4 | **Completado en local y CI** | **42 capítulos canónicos** en 5 Actos cubriendo los 5 territorios y las 26 ubicaciones (`campaignCatalog.ts`, `campaignEngine.ts`, `campaignEngine.test.ts`), arcos completos de **Ivo, Darío, Aster y NEXO**, 3 encuentros de sincronización en `combatEngine.ts` (`ENCOUNTER_IVO_DUEL`, `ENCOUNTER_ASTER_THRESHOLD`, `ENCOUNTER_NEXO_CORE`), 2 resoluciones canónicas (*Sinfonía Distribuida* y *Pacto de Equilibrio*) y **Epílogo** preservando abiertos el origen de los 7 Primarios y el destino de Aster, **Crónica de la Campaña** (`CampaignChronicleModal.tsx`, tecla `K`), persistencia retrocompatible en `storyFlags`, 5 idiomas (`e25Campaign.ts`) y `109/109` pruebas en verde |
 
-## Hoja de ruta de continuación (`E25–E27`)
+## Hoja de ruta de continuación (`E26–E27`)
 
 | ID | Etapa | Hito | Estado | Alcance clave |
 |---|---|---|---|---|
-| E25 | Campaña | P4 | **Siguiente** | Adaptación de 42 capítulos, Ivo, Aster, NEXO y epílogo |
-| E26 | Hardening | P5 | Pendiente | FPS/p95 en GPU física, carga `k6`, accesibilidad `axe`, seguridad y traducciones |
+| E26 | Hardening | P5 | **Siguiente** | FPS/p95 en GPU física, carga `k6`, accesibilidad `axe`, seguridad y traducciones |
 | E27 | Beta, operación final y lanzamiento | P5 | Pendiente | Dominio + HTTPS/TLS, backups externos de PostgreSQL + prueba de restauración, monitoreo/alertas, rollback verificado, beta cerrada, feedback y publicación |

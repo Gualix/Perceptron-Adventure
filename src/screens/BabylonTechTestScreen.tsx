@@ -25,7 +25,19 @@ import { getCompanionSpecies } from '../core/companionCatalog';
 import { getLocationDossier } from '../core/territoryAtlas';
 import type { ProtagonistProfile } from '../core/avatar';
 import {
+  CAMPAIGN_ENDING_FLAGS,
+  type CampaignEncounterId,
+  type CampaignEndingId,
+} from '../core/campaignCatalog';
+import {
+  completeCampaignChapter,
+  getActiveChapterForEncounter,
+} from '../core/campaignEngine';
+import {
   ECO_ESPEJISMO_DATOS,
+  ENCOUNTER_ASTER_THRESHOLD,
+  ENCOUNTER_IVO_DUEL,
+  ENCOUNTER_NEXO_CORE,
   FIRST_ECO_ENCOUNTER,
   type EcoEncounterDef,
 } from '../core/combatEngine';
@@ -81,6 +93,7 @@ import { CompanionSheetModal } from '../components/world/CompanionSheetModal';
 import { LluviaDeDatosOverlay } from '../components/world/LluviaDeDatosOverlay';
 import { PatronPerdidoOverlay } from '../components/world/PatronPerdidoOverlay';
 import { PrimaryMinigameOverlay } from '../components/world/PrimaryMinigameOverlay';
+import { CampaignChronicleModal } from '../components/world/CampaignChronicleModal';
 import { WorldAtlasModal } from '../components/world/WorldAtlasModal';
 import { WorkshopModal } from '../components/world/WorkshopModal';
 import { useNarrative } from '../components/world/NarrativeContext';
@@ -194,6 +207,7 @@ export function BabylonTechTestScreen({
   const [companionSheetOpen, setCompanionSheetOpen] = useState(false);
   const [workshopOpen, setWorkshopOpen] = useState(false);
   const [atlasOpen, setAtlasOpen] = useState(false);
+  const [campaignOpen, setCampaignOpen] = useState(false);
   const [activeCombatEncounter, setActiveCombatEncounter] =
     useState<EcoEncounterDef | null>(null);
   const [lluviaOpen, setLluviaOpen] = useState(false);
@@ -420,6 +434,7 @@ export function BabylonTechTestScreen({
     companionSheetOpen ||
     workshopOpen ||
     atlasOpen ||
+    campaignOpen ||
     activeCombatEncounter ||
     lluviaOpen ||
     patronOpen ||
@@ -468,6 +483,8 @@ export function BabylonTechTestScreen({
           setWorkshopOpen(false);
         } else if (atlasOpen) {
           setAtlasOpen(false);
+        } else if (campaignOpen) {
+          setCampaignOpen(false);
         } else if (journalOpen) {
           setJournalOpen(false);
         } else if (activeInspection) {
@@ -561,7 +578,39 @@ export function BabylonTechTestScreen({
         setJournalOpen(false);
         setCompanionSheetOpen(false);
         setWorkshopOpen(false);
+        setCampaignOpen(false);
         setAtlasOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        event.code === 'KeyK' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue &&
+        !activeCombatEncounter &&
+        !lluviaOpen &&
+        !patronOpen
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setActiveInspection(null);
+        setJournalOpen(false);
+        setCompanionSheetOpen(false);
+        setWorkshopOpen(false);
+        setAtlasOpen(false);
+        setCampaignOpen((prev) => !prev);
         return;
       }
 
@@ -622,6 +671,7 @@ export function BabylonTechTestScreen({
     activePrimaryMinigame,
     anyModalOpen,
     atlasOpen,
+    campaignOpen,
     closeDialogue,
     companionSheetOpen,
     journalOpen,
@@ -1065,6 +1115,18 @@ export function BabylonTechTestScreen({
                 kind: 'dialogue_flag',
                 flag: 'flag_bosque_datos_eco_cleared',
               });
+            } else if (
+              activeCombatEncounter.id === ENCOUNTER_IVO_DUEL.id ||
+              activeCombatEncounter.id === ENCOUNTER_ASTER_THRESHOLD.id ||
+              activeCombatEncounter.id === ENCOUNTER_NEXO_CORE.id
+            ) {
+              const activeCh = getActiveChapterForEncounter(
+                activeCombatEncounter.id as CampaignEncounterId,
+                storyFlags
+              );
+              if (activeCh) {
+                dispatchEvent({ kind: 'dialogue_flag', flag: activeCh.flagKey });
+              }
             } else {
               dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_first_eco_cleared' });
             }
@@ -1170,6 +1232,45 @@ export function BabylonTechTestScreen({
             void controllerRef.current?.loadZone(targetZoneId);
           }}
           onClose={() => setAtlasOpen(false)}
+          t={t}
+        />
+      ) : null}
+
+      {/* E25 42-Chapter Campaign Chronicle & Epilogue Modal (hotkey K) */}
+      {campaignOpen ? (
+        <CampaignChronicleModal
+          storyFlags={storyFlags}
+          currentZoneId={activeZoneId}
+          onTravelToZone={(targetZoneId) => {
+            void controllerRef.current?.loadZone(targetZoneId);
+          }}
+          onCompleteChapter={(chapterId, endingChoice?: CampaignEndingId) => {
+            const nextFlags = completeCampaignChapter(
+              storyFlags,
+              chapterId,
+              endingChoice
+            );
+            for (const [flag, value] of Object.entries(nextFlags)) {
+              if (value && !storyFlags[flag]) {
+                dispatchEvent({ kind: 'dialogue_flag', flag });
+              }
+            }
+            if (endingChoice) {
+              dispatchEvent({
+                kind: 'dialogue_flag',
+                flag: CAMPAIGN_ENDING_FLAGS[endingChoice],
+              });
+            }
+          }}
+          onStartEncounter={(encounterId) => {
+            const encounterMap: Record<CampaignEncounterId, EcoEncounterDef> = {
+              encounter_ivo_duel: ENCOUNTER_IVO_DUEL,
+              encounter_aster_threshold: ENCOUNTER_ASTER_THRESHOLD,
+              encounter_nexo_core: ENCOUNTER_NEXO_CORE,
+            };
+            setActiveCombatEncounter(encounterMap[encounterId]);
+          }}
+          onClose={() => setCampaignOpen(false)}
           t={t}
         />
       ) : null}
@@ -1557,6 +1658,26 @@ export function BabylonTechTestScreen({
                 >
                   <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('e24.atlas.hudButton')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="open-campaign-btn"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setJournalOpen(false);
+                    setCompanionSheetOpen(false);
+                    setWorkshopOpen(false);
+                    setAtlasOpen(false);
+                    closeDialogue();
+                    setCampaignOpen((prev) => !prev);
+                  }}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    campaignOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  }`}
+                >
+                  <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('e25.ui.hudButton')}</span>
                 </button>
 
                 <button

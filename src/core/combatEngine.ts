@@ -93,6 +93,75 @@ export const ECO_ESPEJISMO_DATOS: EcoEncounterDef = {
   ],
 };
 
+export const ENCOUNTER_IVO_DUEL: EcoEncounterDef = {
+  id: 'encounter_ivo_duel',
+  nameKey: 'e25.encounters.ivoDuel.name',
+  subtitleKey: 'e25.encounters.ivoDuel.subtitle',
+  maxIntegrity: 145,
+  xpReward: 70,
+  safePointOnDefeat: 'puente_vectores_entrada',
+  moves: [
+    {
+      id: 'ivo_pulso_tactico',
+      nameKey: 'e25.encounters.moves.tacticalPulse',
+      baseDamage: 16,
+      tokenDrain: 0,
+    },
+    {
+      id: 'ivo_sobrecarga_vectorial',
+      nameKey: 'e25.encounters.moves.vectorOverload',
+      baseDamage: 21,
+      tokenDrain: 1,
+    },
+  ],
+};
+
+export const ENCOUNTER_ASTER_THRESHOLD: EcoEncounterDef = {
+  id: 'encounter_aster_threshold',
+  nameKey: 'e25.encounters.asterThreshold.name',
+  subtitleKey: 'e25.encounters.asterThreshold.subtitle',
+  maxIntegrity: 180,
+  xpReward: 95,
+  safePointOnDefeat: 'torre_resonancia_entrada',
+  moves: [
+    {
+      id: 'aster_armonico_control',
+      nameKey: 'e25.encounters.moves.controlHarmonic',
+      baseDamage: 18,
+      tokenDrain: 1,
+    },
+    {
+      id: 'aster_barrera_protocolo',
+      nameKey: 'e25.encounters.moves.protocolBarrier',
+      baseDamage: 24,
+      tokenDrain: 1,
+    },
+  ],
+};
+
+export const ENCOUNTER_NEXO_CORE: EcoEncounterDef = {
+  id: 'encounter_nexo_core',
+  nameKey: 'e25.encounters.nexoCore.name',
+  subtitleKey: 'e25.encounters.nexoCore.subtitle',
+  maxIntegrity: 220,
+  xpReward: 140,
+  safePointOnDefeat: 'nucleo_origen_entrada',
+  moves: [
+    {
+      id: 'nexo_cascada_ruido',
+      nameKey: 'e25.encounters.moves.noiseCascade',
+      baseDamage: 20,
+      tokenDrain: 1,
+    },
+    {
+      id: 'nexo_desfase_global',
+      nameKey: 'e25.encounters.moves.globalDesync',
+      baseDamage: 26,
+      tokenDrain: 1,
+    },
+  ],
+};
+
 export interface CombatLogEntry {
   readonly turn: number;
   readonly phase: CombatPhase;

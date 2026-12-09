@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.25.0-e25] — Etapa E25: Campaña — 42 Capítulos, Ivo, Aster, NEXO y Epílogo (P4)
+- Implementado el catálogo y motor puro de la campaña completa de **42 capítulos** repartidos en **5 Actos** (`src/core/campaignCatalog.ts`, `src/core/campaignEngine.ts`, `src/core/campaignEngine.test.ts`), cubriendo los **5 territorios y las 26 ubicaciones** de E24 con los arcos canónicos de **Ivo**, el destino de **Darío**, **Aster** y **NEXO**.
+- Añadidos los 3 encuentros climáticos de sincronización cooperativa en `src/core/combatEngine.ts` (`ENCOUNTER_IVO_DUEL`, `ENCOUNTER_ASTER_THRESHOLD` y `ENCOUNTER_NEXO_CORE`), las 2 resoluciones canónicas del Capítulo 41 (*Sinfonía Distribuida* y *Pacto de Equilibrio*) y el **Capítulo 42 — Epílogo** manteniendo parcialmente abiertos el origen de los 7 Primarios y el destino final de Aster.
+- Creada la **Crónica de la Campaña** (`src/components/world/CampaignChronicleModal.tsx`, tecla `K` y botón HUD en `BabylonTechTestScreen.tsx`), persistencia 100 % retrocompatible vía `storyFlags`, traducciones completas de los 42 capítulos en 5 idiomas (`src/content/locales/e25Campaign.ts`) y `109/109` pruebas en verde.
+
 ## [0.24.0-e24] — Etapa E24: Territorios — 5 Territorios y 26 Ubicaciones (P4)
 - Creado el atlas puro de dominio (`src/core/territoryAtlas.ts` + `territoryAtlas.test.ts`) con los **5 Territorios** y **26 ubicaciones canónicas** (`5 + 6 + 5 + 6 + 4 = 26`), 7 biomas y grafo 100 % simétrico y conexo BFS desde `aldea_brisa_plaza` (abriendo el portal sur hacia `plaza_ciencia`), propagado a `worldManifest.ts`, `worldCollision.ts` y `worldMinimap.ts`.
 - Construido el generador 3D paramétrico de islas por bioma (`src/engine/zones/territoryIslandBuilder.ts`, `3.2 KB` gzip lazy) conforme a `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`: terreno hex-equilátero de 14 anillos, color plano por triángulo, acantilado sellado 360°, monumento central, Primario residente en 3D (`montanas_vectoriales`, `valle_glacial`, `isla_termodinamica`, `isla_sinaptica`, `jardin_fractal`), portales temáticos (`buildThemedPortal`), PBR mate estricto, `< 150` draw calls y 0 fugas de memoria verificadas en `sceneLifecycle.test.ts`.
