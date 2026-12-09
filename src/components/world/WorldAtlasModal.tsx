@@ -44,7 +44,14 @@ export function WorldAtlasModal({
               <Compass className="h-6 w-6" />
             </span>
             <div>
-              <h2 className="text-xl font-bold text-slate-900">{t('e24.atlas.title')}</h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold text-slate-900">
+                  {t('e24.atlas.title')}
+                </h2>
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                  5 · 26
+                </span>
+              </div>
               <p className="text-xs text-slate-600">{t('e24.atlas.subtitle')}</p>
             </div>
           </div>
@@ -114,12 +121,17 @@ export function WorldAtlasModal({
                   <p className="mt-1 text-xs leading-snug text-slate-600">
                     {t(loc.subtitleKey)}
                   </p>
-                  {residentSpecies ? (
-                    <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
-                      <Sparkles className="h-3 w-3" />
-                      <span>{t(residentSpecies.nameKey)}</span>
-                    </div>
-                  ) : null}
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                      {loc.biome}
+                    </span>
+                    {residentSpecies ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900">
+                        <Sparkles className="h-3 w-3" />
+                        <span>{t(residentSpecies.nameKey)}</span>
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="mt-3 pt-2 border-t border-slate-100">

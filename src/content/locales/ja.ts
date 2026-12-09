@@ -11,7 +11,7 @@ export const jaCatalog = {
     returnToSplash: 'タイトル画面へ',
     languageLabel: '言語',
     languageAria: '表示言語を選択',
-    provisionalMarker: 'プロトタイプ E05 · デモセーブと管理モック',
+    provisionalMarker: 'PERCEPTRON v1.0.0-beta.1 · 5地域 · 26の島',
     pendingLabel: '未実装',
     demoDataLabel: '架空のサンプルデータ',
     close: '閉じる',
@@ -45,10 +45,10 @@ export const jaCatalog = {
       newAdventure: '導入物語の視聴と{{playerName}}のカスタマイズ',
       continue: 'ローカルデモ用スロットの読込・保存・削除（IndexedDB）',
       settings: '言語、アクセシビリティ、モーション軽減、パレット切替',
-      credits: '物語設定、アートディレクション、E05範囲および技術情報',
+      credits: '物語設定、アートディレクション、3D設計および技術情報',
     },
     mockLinks: {
-      techDemo3d: 'そよ風の村 3Dジオラマ',
+      techDemo3d: '3Dワールドを探索 · 26の島',
       accountMock: 'アカウント（DEMOモック）',
       adminMock: '管理パネル（モック）',
     },
@@ -56,7 +56,7 @@ export const jaCatalog = {
   },
   newAdventure: {
     heading: '新しい冒険',
-    subheading: 'ステージ E05 · 導入、アバター、ローカルデモセーブ',
+    subheading: 'プロシージャル3D RPG · そよ風の村、5地域・26の島',
     protagonistHeading: '設定済みの主人公',
     protagonistBio:
       '現在の探索者：{{playerName}}。父ダリオの記録帳と航海計器を携え、緑の窓の家から旅立つ。',
@@ -75,8 +75,7 @@ export const jaCatalog = {
     pendingHeading: '後続ステージで実装予定のモジュール',
     pendingSummary:
       'このプロトタイプでは実アカウント、パスワード認証、3D読み込みを模倣しません。以下は後続ステージの対象です：',
-    startBlockedNote:
-      '3Dのそよ風の村への出発は、3D技術検証（E08）および村シーン実装（E18）完了後に解放されます。',
+    startBlockedNote: 'ミトの家から出発し、アトラス（Gキー）で26の島を自由に旅できます。',
   },
   intro: {
     heading: 'プロローグ · 島々が歌うのをやめた日',
@@ -143,7 +142,7 @@ export const jaCatalog = {
     confirmCta: '確定してローカル保存',
     replayIntroCta: '導入をもう一度見る',
     confirmedBanner:
-      '{{playerName}} のプロフィールをローカル保存しました。再読み込み後も保持されます（3D本編は E18 予定）。',
+      '{{playerName}} のプロフィールをローカル保存しました。再読み込み後も保持され、そのまま3Dワールドへ出発できます。',
     tabs: {
       faceHair: '顔・髪',
       clothing: '服装',
@@ -282,7 +281,7 @@ export const jaCatalog = {
     heading: 'つづきから · デモセーブ',
     subheading: 'ローカルのデモ用3スロット（IndexedDB · オフライン）',
     pendingNotice:
-      'デモモード：これらのスロットは仮のサンプルデータとしてこのブラウザ内（IndexedDB、失敗時は互換領域）に保存されます。Linode同期と競合解決はステージ E11 で実装します。',
+      'ローカルモード：このブラウザ内（IndexedDB）に保存されます。アカウント画面からログインするとサーバー同期も利用できます。',
     slotTitle: 'スロット {{slot}}',
     occupiedStatus: 'デモ保存済み',
     emptyStatus: '空き',
@@ -322,7 +321,7 @@ export const jaCatalog = {
     heading: 'アカウント画面 · DEMOモック',
     subheading: 'UX導線プレビュー（実認証・パスワード保存なし）',
     demoBanner:
-      '非認証デモモック：この画面はアカウント作成、パスワード保存、実セッション発行を行いません。独自サーバーでの安全認証はステージ E10 で実装されます。',
+      'ローカルデモ表示：この画面はパスワード保存や実セッション発行を行いません。実アカウントタブで Argon2id 認証と MFA を利用できます。',
     tabs: {
       login: 'ログイン',
       register: '新規登録',
@@ -342,15 +341,15 @@ export const jaCatalog = {
     demoResultLogin:
       '架空アカウント「{{handle}}」の導線確認が完了しました。実セッションやCookieは発行されません。',
     demoResultRegister:
-      '「{{handle}}」の登録導線を確認しました。E10でサーバー検証と安全なハッシュ化を導入します。',
+      '「{{handle}}」のデモ登録導線を確認しました。実登録は実アカウントタブから行えます。',
     demoResultRecovery:
-      '復旧導線を確認しました。E10では認可済みメール送信基盤から使い捨てリンクを発行します。',
+      'デモ復旧導線を確認しました。実復旧は実アカウントタブから行えます。',
   },
   adminMock: {
     heading: '管理ダッシュボード · DEMOモック',
     subheading: '合成集計指標 · 3Dエンジン不使用 · 個人情報なし',
     demoBanner:
-      'デモモード · 100%合成データ：数値は実ユーザーではなくローカル保存データとも混在しません。RBACとMFAを備えた本番管理画面はステージ E13 で実装します。',
+      'デモモード · 100%合成データ：数値は実ユーザーと混在しません。実データには RBAC・MFA 対応の本番管理パネルをご利用ください。',
     breadcrumb: 'PERCEPTRON 管理 (DEMO) / 合成メトリクス',
     lastUpdatedLabel: '最終合成スナップショット：{{timestamp}}',
     exportCsvCta: 'CSVレポート出力 (DEMO)',
@@ -368,7 +367,7 @@ export const jaCatalog = {
       support:
         '仮名化された技術イベントの参照のみ。認証情報閲覧や進行データの直接変更は不可。',
       editor: '5地域の進行状況および7体のプライマリーの利用傾向を確認。',
-      admin: '監査モックの統合ビュー。本番ではサーバー側MFAが必須です（E10/E13）。',
+      admin: '監査モックの統合ビュー。本番管理パネルではサーバー側 TOTP MFA が必須です。',
     },
     filters: {
       rangeLabel: '期間',
@@ -499,9 +498,9 @@ export const jaCatalog = {
       art: 'アート指針：高密度ローポリ（面分割ジオメトリ、木・石・羊皮紙のUI）。',
       plan: '計画と規則：PLAN_MAESTRO_PERCEPTRON.md、AGENTS.md、ADR-001（軽量フォントと pnpm）。',
     },
-    prototypeSection: '現在の範囲（E02–E05 · P0プロトタイプ完了）',
+    prototypeSection: '現行エディション（v1.0.0-beta.1 · 100%プロシージャル）',
     prototypeBody:
-      '表紙、メニュー、5言語、導入、主人公クリエイター、IndexedDBによるローカルデモセーブ、およびアカウント・管理パネルの合成モック。表紙・管理画面での3D読込やAPIキーは不使用で、E06監査・出力の準備が整っています。',
+      '表紙、メニュー、5言語、導入、3D主人公クリエイター、7体のプライマリー、5地域（26の島）、全42章キャンペーン、ローカル・同期セーブ、RBAC・MFA対応バックエンドを搭載。',
     i18nSection: '多言語対応',
     i18nBody:
       'スペイン語を原典とし、英語・ポルトガル語（pt-BR）・日本語・ヒンディー語の整合性を自動テストで検証しています。',

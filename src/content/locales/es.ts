@@ -11,7 +11,7 @@ export const esCatalog = {
     returnToSplash: 'Pantalla de presentación',
     languageLabel: 'Idioma',
     languageAria: 'Seleccionar idioma de la interfaz',
-    provisionalMarker: 'Prototipo E05 · Guardado demo y admin mock',
+    provisionalMarker: 'PERCEPTRON v1.0.0-beta.1 · 5 Territorios · 26 Islas',
     pendingLabel: 'Pendiente',
     demoDataLabel: 'Datos ficticios de muestra',
     close: 'Cerrar',
@@ -45,10 +45,10 @@ export const esCatalog = {
       newAdventure: 'Ver introducción narrativa y personalizar a {{playerName}}',
       continue: 'Cargar, guardar o eliminar ranuras locales demo (IndexedDB)',
       settings: 'Idioma, accesibilidad, reducción de movimiento y vista previa de paleta',
-      credits: 'Canon narrativo, dirección de arte, alcance E05 y notas técnicas',
+      credits: 'Canon narrativo, dirección de arte, arquitectura 3D y notas técnicas',
     },
     mockLinks: {
-      techDemo3d: 'Diorama 3D de Aldea Brisa',
+      techDemo3d: 'Explorar Mundo 3D · 26 Islas',
       accountMock: 'Acceso (Maqueta DEMO)',
       adminMock: 'Panel Admin (Mock)',
     },
@@ -56,7 +56,7 @@ export const esCatalog = {
   },
   newAdventure: {
     heading: 'Nueva aventura',
-    subheading: 'Etapa E05 · Intro, avatar y ranuras locales de demostración',
+    subheading: 'RPG 3D procedural · Aldea Brisa, 5 territorios y 26 islas',
     protagonistHeading: 'Protagonista configurado',
     protagonistBio:
       'Explorador actual: {{playerName}}. Parte desde la Casa de las Ventanas Verdes con el cuaderno y el instrumento de navegación de su padre.',
@@ -74,9 +74,9 @@ export const esCatalog = {
       'Una mañana, los molinos sintéticos de las Colinas del Viento se detienen y la antigua terminal emite destellos naranjas procedentes del Sendero de los Cristales.',
     pendingHeading: 'Módulos aún pendientes de etapas posteriores',
     pendingSummary:
-      'Este prototipo no simula cuentas reales, contraseñas ni carga del mundo 3D. Cada módulo siguiente pertenece a una etapa posterior:',
+      'Todos los sistemas centrales están activos: mundo 3D procedural, 7 Primarios, 5 territorios (26 islas) y campaña de 42 capítulos.',
     startBlockedNote:
-      'La entrada jugable a la casa de Aldea Brisa en 3D se activará al completar las etapas de prueba técnica 3D (E08) y escena de Aldea Brisa (E18).',
+      'Inicia en la Casa de Mito y explora las 26 islas del archipiélago con el Atlas (tecla G).',
   },
   intro: {
     heading: 'Prólogo · Cuando las islas dejaron de cantar',
@@ -142,7 +142,7 @@ export const esCatalog = {
     confirmCta: 'Confirmar y guardar explorador',
     replayIntroCta: 'Repetir introducción',
     confirmedBanner:
-      'Perfil guardado localmente para {{playerName}}. La configuración se conserva al recargar; el acceso a Aldea Brisa 3D llegará en la etapa E18.',
+      'Perfil guardado localmente para {{playerName}}. La configuración se conserva al recargar y ya puedes entrar al mundo 3D.',
     tabs: {
       faceHair: 'Rostro y pelo',
       clothing: 'Vestuario',
@@ -283,7 +283,7 @@ export const esCatalog = {
     heading: 'Continuar · Guardado demo',
     subheading: 'Tres ranuras locales de demostración (IndexedDB · sin servidor)',
     pendingNotice:
-      'MODO DEMO: estas ranuras se guardan localmente en este navegador (IndexedDB con respaldo seguro) usando datos provisionales. La sincronización en Linode y resolución de conflictos llegan en la etapa E11.',
+      'MODO LOCAL: estas ranuras se guardan en este navegador (IndexedDB con respaldo seguro). Inicia sesión en Cuenta para sincronizar tus partidas con el servidor.',
     slotTitle: 'Ranura {{slot}}',
     occupiedStatus: 'Guardado demo',
     emptyStatus: 'Vacía',
@@ -324,7 +324,7 @@ export const esCatalog = {
     heading: 'Acceso de cuenta · Maqueta DEMO',
     subheading: 'Vista previa de flujo UX (sin autenticación real ni contraseñas)',
     demoBanner:
-      'MAQUETA DEMO SIN SEGURIDAD REAL: esta pantalla no crea cuentas, no almacena contraseñas ni inicia sesiones reales. La autenticación segura con servidor propio llega en la etapa E10.',
+      'VISTA DEMO LOCAL: esta vista previa no almacena contraseñas ni abre sesiones reales. Usa la pestaña Cuenta Real para autenticación Argon2id y MFA.',
     tabs: {
       login: 'Iniciar sesión',
       register: 'Crear cuenta',
@@ -335,7 +335,7 @@ export const esCatalog = {
     emailLabel: 'Correo de recuperación (solo maqueta)',
     emailPlaceholder: 'demo@ejemplo.invalido',
     passwordNotice:
-      'Campo de contraseña omitido deliberadamente en el prototipo P0 para evitar recoger credenciales reales.',
+      'Campo de contraseña omitido en esta vista demo; usa Cuenta Real para autenticación real.',
     submitLoginCta: 'Simular vista de sesión demo',
     submitRegisterCta: 'Simular alta demo',
     submitRecoveryCta: 'Simular solicitud de recuperación',
@@ -344,15 +344,15 @@ export const esCatalog = {
     demoResultLogin:
       'Vista previa completada para alias ficticio "{{handle}}". No se ha creado sesión real ni cookie.',
     demoResultRegister:
-      'Flujo de registro revisado para "{{handle}}". En E10 se validará en servidor con hash seguro.',
+      'Flujo demo revisado para "{{handle}}". Usa Cuenta Real para registro validado en servidor.',
     demoResultRecovery:
-      'Flujo de recuperación revisado. En E10 enviará enlace único mediante proveedor autorizado.',
+      'Flujo demo de recuperación revisado. Usa Cuenta Real para recuperación en servidor.',
   },
   adminMock: {
     heading: 'Panel de administración · Maqueta DEMO',
     subheading: 'Indicadores sintéticos agregados · Sin motor 3D · Sin datos personales',
     demoBanner:
-      'MODO DEMO · DATOS 100 % SINTÉTICOS: las cifras no representan jugadores reales ni se mezclan con partidas locales. El panel autorizado con RBAC y MFA se implementará en la etapa E13.',
+      'MODO DEMO · DATOS 100 % SINTÉTICOS: las cifras no representan jugadores reales ni se mezclan con partidas locales. Usa el panel Admin Real con RBAC y MFA para datos en vivo.',
     breadcrumb: 'PERCEPTRON Admin (DEMO) / Métricas sintéticas',
     lastUpdatedLabel: 'Última actualización sintética: {{timestamp}}',
     exportCsvCta: 'Exportar reporte CSV (DEMO)',
@@ -372,7 +372,7 @@ export const esCatalog = {
         'Consulta seudónima de eventos técnicos recientes; sin acceso a credenciales ni edición de progreso.',
       editor: 'Revisión de progreso por territorios y balance de los siete Primarios.',
       admin:
-        'Vista consolidada de auditoría simulada; en producción exige MFA obligatorio en servidor (E10/E13).',
+        'Vista consolidada de auditoría simulada; el panel Admin Real exige MFA TOTP obligatorio en servidor.',
     },
     filters: {
       rangeLabel: 'Rango',
@@ -450,7 +450,7 @@ export const esCatalog = {
   },
   settings: {
     heading: 'Configuración',
-    subheading: 'Preferencias locales del prototipo y accesibilidad',
+    subheading: 'Preferencias locales, calidad visual y accesibilidad',
     languageSection: 'Idioma de la interfaz',
     languageHelp:
       'Catálogos separados en cinco idiomas con carga diferida de fuentes japonesas y devanagari.',
@@ -507,9 +507,9 @@ export const esCatalog = {
       art: 'Dirección de arte: Low Poly de alto detalle (geometría facetada, madera, piedra y pergamino).',
       plan: 'Planificación: PLAN_MAESTRO_PERCEPTRON.md, AGENTS.md y ADR-001 (tipografías ligeras y pnpm).',
     },
-    prototypeSection: 'Alcance actual (E02–E05 · Prototipo P0 completo)',
+    prototypeSection: 'Edición actual (v1.0.0-beta.1 · 100 % procedural)',
     prototypeBody:
-      'Portada, menús, cinco idiomas, introducción omitible/repetible, creador de protagonista, ranuras locales demo en IndexedDB y maquetas de acceso y panel administrativo con datos sintéticos. Sin motor 3D en portada, sin claves API ni servicios externos; listo para auditoría y exportación E06.',
+      'Portada, menús, cinco idiomas, intro, creador 3D, 7 Primarios, 5 territorios (26 islas), campaña de 42 capítulos, guardados locales y sincronizados, y backend Fastify + PostgreSQL con RBAC y MFA.',
     i18nSection: 'Internacionalización',
     i18nBody:
       'Español como fuente narrativa base junto a inglés, portugués (pt-BR), japonés e hindi verificados automáticamente por paridad de claves y tokens.',

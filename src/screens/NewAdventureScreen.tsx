@@ -1,14 +1,5 @@
-import {
-  ArrowLeft,
-  Compass,
-  FolderOpen,
-  Lock,
-  Play,
-  RotateCcw,
-  Sliders,
-} from 'lucide-react';
+import { ArrowLeft, Compass, FolderOpen, Play, RotateCcw, Sliders } from 'lucide-react';
 import type { ProtagonistProfile } from '../core/avatar';
-import { PENDING_NEW_ADVENTURE_MODULES } from '../content/prototypeData';
 import { ProtagonistPortrait } from '../components/ui/ProtagonistPortrait';
 import {
   ParchmentPanel,
@@ -153,51 +144,31 @@ export function NewAdventureScreen({
               </p>
             </section>
 
-            {/* Remaining Pending Modules */}
+            {/* Ready to Explore 3D World */}
             <section
-              aria-labelledby="pending-modules-heading"
+              aria-labelledby="world-ready-heading"
               className="pt-5 border-t glass-divider space-y-4"
             >
               <div>
                 <h2
-                  id="pending-modules-heading"
+                  id="world-ready-heading"
                   className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-sky)]"
                 >
-                  {t('newAdventure.pendingHeading')}
+                  {t('menu.mockLinks.techDemo3d')}
                 </h2>
                 <p className="mt-1 text-sm text-[var(--ink-secondary)]">
                   {t('newAdventure.pendingSummary')}
                 </p>
               </div>
 
-              <ul className="glass-inset divide-y divide-[var(--panel-divider)] px-4">
-                {PENDING_NEW_ADVENTURE_MODULES.map((mod) => (
-                  <li
-                    key={mod.id}
-                    className="py-3.5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1.5"
-                  >
-                    <div>
-                      <span className="font-semibold text-sm text-[var(--ink-primary)]">
-                        {t(mod.titleKey)}
-                      </span>
-                      <p className="text-xs sm:text-sm text-[var(--ink-muted)] mt-0.5">
-                        {t(mod.detailKey, {
-                          playerName: profile.name,
-                        })}
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold text-[var(--accent-gold)] whitespace-nowrap shrink-0">
-                      {t('common.pendingLabel')} ·{' '}
-                      {t('common.stageTag', { stage: mod.stageCode })}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                <TactileButton variant="stone" disabled={true}>
-                  <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('common.pendingLabel')} · E08 / E18</span>
+                <TactileButton
+                  variant="primary"
+                  data-testid="new-adventure-enter-world-btn"
+                  onClick={onEnterWorld}
+                >
+                  <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('menu.mockLinks.techDemo3d')}</span>
                 </TactileButton>
                 <p className="text-xs text-[var(--ink-muted)] max-w-md">
                   {t('newAdventure.startBlockedNote')}

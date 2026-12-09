@@ -389,6 +389,7 @@ function AppContent() {
           profile={profile}
           reducedMotion={settings.reducedMotion}
           onSaveProfile={handleSaveProfile}
+          onEnterWorld={() => handleNavigate('tech-demo-3d')}
           onReplayIntro={() => handleNavigate('intro')}
           onBack={handleBack}
           t={t}

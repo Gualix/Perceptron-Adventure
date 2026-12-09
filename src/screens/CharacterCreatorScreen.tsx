@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowLeft,
   Check,
+  Compass,
   RotateCcw,
   Shuffle,
   Sparkles,
@@ -49,6 +50,7 @@ interface CharacterCreatorScreenProps {
   readonly profile: ProtagonistProfile;
   readonly reducedMotion?: boolean;
   readonly onSaveProfile: (profile: ProtagonistProfile) => void;
+  readonly onEnterWorld?: () => void;
   readonly onReplayIntro: () => void;
   readonly onBack: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -65,6 +67,7 @@ export function CharacterCreatorScreen({
   profile,
   reducedMotion = false,
   onSaveProfile,
+  onEnterWorld,
   onReplayIntro,
   onBack,
   t,
@@ -543,15 +546,30 @@ export function CharacterCreatorScreen({
 
               {/* Save / Confirm Footer */}
               <div className="pt-4 border-t glass-divider space-y-3">
-                <TactileButton
-                  type="submit"
-                  variant="primary"
-                  data-start="true"
-                  className="w-full sm:w-auto min-h-[50px] px-7 text-sm sm:text-base"
-                >
-                  <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{t('creator.confirmCta')}</span>
-                </TactileButton>
+                <div className="flex flex-wrap items-center gap-3">
+                  <TactileButton
+                    type="submit"
+                    variant="primary"
+                    data-start="true"
+                    className="w-full sm:w-auto min-h-[50px] px-7 text-sm sm:text-base"
+                  >
+                    <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{t('creator.confirmCta')}</span>
+                  </TactileButton>
+
+                  {onEnterWorld ? (
+                    <TactileButton
+                      type="button"
+                      variant="wood"
+                      data-testid="creator-enter-world-btn"
+                      onClick={onEnterWorld}
+                      className="w-full sm:w-auto min-h-[50px] px-6 text-sm sm:text-base"
+                    >
+                      <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>{t('menu.mockLinks.techDemo3d')}</span>
+                    </TactileButton>
+                  ) : null}
+                </div>
 
                 {justSaved ? (
                   <div

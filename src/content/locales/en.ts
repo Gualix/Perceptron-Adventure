@@ -11,7 +11,7 @@ export const enCatalog = {
     returnToSplash: 'Title Presentation',
     languageLabel: 'Language',
     languageAria: 'Select interface language',
-    provisionalMarker: 'Prototype E05 · Demo Saves & Mock Admin',
+    provisionalMarker: 'PERCEPTRON v1.0.0-beta.1 · 5 Territories · 26 Islands',
     pendingLabel: 'Pending',
     demoDataLabel: 'Fictional sample data',
     close: 'Close',
@@ -45,10 +45,10 @@ export const enCatalog = {
       newAdventure: 'Watch narrative intro and customize {{playerName}}',
       continue: 'Load, save, or delete local demo slots (IndexedDB)',
       settings: 'Language, accessibility, reduced motion, and palette preview',
-      credits: 'Narrative canon, art direction, E05 scope, and technical notes',
+      credits: 'Narrative canon, art direction, 3D architecture, and technical notes',
     },
     mockLinks: {
-      techDemo3d: 'Breeze Village 3D Diorama',
+      techDemo3d: 'Explore 3D World · 26 Islands',
       accountMock: 'Account (DEMO Mockup)',
       adminMock: 'Admin Panel (Mock)',
     },
@@ -56,7 +56,7 @@ export const enCatalog = {
   },
   newAdventure: {
     heading: 'New Adventure',
-    subheading: 'Stage E05 · Intro, avatar, and local demo save slots',
+    subheading: 'Procedural 3D RPG · Breeze Village, 5 territories & 26 islands',
     protagonistHeading: 'Configured Protagonist',
     protagonistBio:
       'Current explorer: {{playerName}}. Setting out from the House of Green Windows with Darío’s notebook and navigation instrument.',
@@ -76,7 +76,7 @@ export const enCatalog = {
     pendingSummary:
       'This prototype does not simulate real accounts, passwords, or 3D world loading. Each module below belongs to a later roadmap stage:',
     startBlockedNote:
-      'Playable 3D arrival at Breeze Village will unlock after the 3D technical test (E08) and Breeze Village scene (E18) stages.',
+      'Start at Mito’s House and explore all 26 archipelago islands via the Atlas (key G).',
   },
   intro: {
     heading: 'Prologue · When the Islands Stopped Singing',
@@ -142,7 +142,7 @@ export const enCatalog = {
     confirmCta: 'Confirm & Save Explorer',
     replayIntroCta: 'Replay Introduction',
     confirmedBanner:
-      'Profile saved locally for {{playerName}}. Settings persist across reloads; 3D Breeze Village arrives in stage E18.',
+      'Profile saved locally for {{playerName}}. Settings persist across reloads and you can enter the 3D world now.',
     tabs: {
       faceHair: 'Face & Hair',
       clothing: 'Wardrobe',
@@ -282,7 +282,7 @@ export const enCatalog = {
     heading: 'Continue · Demo Saves',
     subheading: 'Three local demonstration save slots (IndexedDB · offline)',
     pendingNotice:
-      'DEMO MODE: these slots persist locally in this browser (IndexedDB with safe fallback) using provisional sample data. Linode server sync and conflict resolution arrive in stage E11.',
+      'LOCAL MODE: these slots persist in this browser (IndexedDB with safe fallback). Sign in via Account to synchronize saves with the server.',
     slotTitle: 'Slot {{slot}}',
     occupiedStatus: 'Demo save',
     emptyStatus: 'Empty',
@@ -320,7 +320,7 @@ export const enCatalog = {
     heading: 'Account Access · DEMO Mockup',
     subheading: 'UX flow preview (no real authentication or passwords)',
     demoBanner:
-      'NON-FUNCTIONAL DEMO MOCKUP: this screen does not create accounts, store passwords, or open real sessions. Server-backed authentication arrives in stage E10.',
+      'LOCAL DEMO VIEW: this preview does not store passwords or open real sessions. Switch to Real Account for Argon2id authentication and MFA.',
     tabs: {
       login: 'Sign In',
       register: 'Create Account',
@@ -340,15 +340,15 @@ export const enCatalog = {
     demoResultLogin:
       'Preview completed for fictional handle "{{handle}}". No real session or cookie was created.',
     demoResultRegister:
-      'Registration flow previewed for "{{handle}}". Stage E10 will validate server-side with secure hashing.',
+      'Demo registration flow previewed for "{{handle}}". Use Real Account for server-backed signup.',
     demoResultRecovery:
-      'Recovery flow previewed. Stage E10 will send a one-time link via an approved email provider.',
+      'Demo recovery flow previewed. Use Real Account for server-backed recovery.',
   },
   adminMock: {
     heading: 'Admin Dashboard · DEMO Mockup',
     subheading: 'Synthetic aggregate metrics · No 3D engine · No personal data',
     demoBanner:
-      'DEMO MODE · 100% SYNTHETIC DATA: figures do not represent real players and never mix with local saves. Authorized RBAC + MFA administration arrives in stage E13.',
+      'DEMO MODE · 100% SYNTHETIC DATA: figures do not represent real players and never mix with local saves. Use Real Admin with RBAC + MFA for live metrics.',
     breadcrumb: 'PERCEPTRON Admin (DEMO) / Synthetic Metrics',
     lastUpdatedLabel: 'Last synthetic snapshot: {{timestamp}}',
     exportCsvCta: 'Export CSV Report (DEMO)',
@@ -369,7 +369,7 @@ export const enCatalog = {
       editor:
         'Review of territory progression and balance across the seven Primary Agents.',
       admin:
-        'Consolidated mock audit view; production requires mandatory server-side MFA (E10/E13).',
+        'Consolidated mock audit view; Real Admin enforces mandatory server-side TOTP MFA.',
     },
     filters: {
       rangeLabel: 'Range',
@@ -446,7 +446,7 @@ export const enCatalog = {
   },
   settings: {
     heading: 'Settings',
-    subheading: 'Local prototype preferences and accessibility',
+    subheading: 'Local preferences, visual quality, and accessibility',
     languageSection: 'Interface Language',
     languageHelp:
       'Externalized catalogs in five languages with on-demand loading for Japanese and Devanagari fonts.',
@@ -503,9 +503,9 @@ export const enCatalog = {
       art: 'Art direction: High-detail Low Poly (faceted geometry, wood, stone, and parchment UI).',
       plan: 'Roadmap & governance: PLAN_MAESTRO_PERCEPTRON.md, AGENTS.md, and ADR-001 (lightweight fonts & pnpm).',
     },
-    prototypeSection: 'Current Scope (E02–E05 · Complete P0 Prototype)',
+    prototypeSection: 'Current Edition (v1.0.0-beta.1 · 100% Procedural)',
     prototypeBody:
-      'Title screen, menus, five languages, skippable/replayable intro, protagonist creator, editable local IndexedDB demo slots, and synthetic account/admin mockups. No 3D engine on title/admin, no API keys, and no external services; ready for E06 audit and export.',
+      'Title screen, menus, five languages, intro, 3D protagonist creator, 7 Primaries, 5 territories (26 islands), 42-chapter campaign, local and synced saves, and Fastify + PostgreSQL backend with RBAC and MFA.',
     i18nSection: 'Internationalization',
     i18nBody:
       'Spanish serves as the narrative source alongside English, Brazilian Portuguese, Japanese, and Hindi verified automatically for key and token parity.',

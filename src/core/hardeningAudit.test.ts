@@ -38,6 +38,8 @@ test('E26 5-locale hardening audit: 100% key parity, zero placeholders, and matc
   );
 
   const forbiddenPlaceholder = /\b(TODO|FIXME|TBD|LOREM IPSUM)\b/;
+  const staleStageCopy =
+    /\b(E05|E08\s*\/\s*E18|etapa E18|stage E18|Prototipo E05|Prototype E05)\b/i;
 
   for (const locale of LOCALES) {
     const keys = Object.keys(flattened[locale]).sort();
@@ -49,6 +51,10 @@ test('E26 5-locale hardening audit: 100% key parity, zero placeholders, and matc
       assert.ok(
         !forbiddenPlaceholder.test(value),
         `Forbidden placeholder in ${locale}:${key}: "${value}"`
+      );
+      assert.ok(
+        !staleStageCopy.test(value),
+        `Stale pre-release stage copy in ${locale}:${key}: "${value}"`
       );
       assert.deepEqual(
         extractTokens(value),

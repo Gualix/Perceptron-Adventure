@@ -1649,15 +1649,19 @@ export function BabylonTechTestScreen({
                     setJournalOpen(false);
                     setCompanionSheetOpen(false);
                     setWorkshopOpen(false);
+                    setCampaignOpen(false);
                     closeDialogue();
                     setAtlasOpen((prev) => !prev);
                   }}
-                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
-                    atlasOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1 text-xs font-bold cursor-pointer ${
+                    atlasOpen ? 'pill-option pill-option-active' : 'btn-lime-cta'
                   }`}
                 >
                   <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('e24.atlas.hudButton')}</span>
+                  <span className="rounded-full bg-black/15 px-1.5 py-0.5 text-[10px] font-extrabold">
+                    26
+                  </span>
                 </button>
 
                 <button
@@ -1811,6 +1815,23 @@ export function BabylonTechTestScreen({
                         );
                       })}
                     </div>
+                    <button
+                      type="button"
+                      data-testid="open-atlas-from-zones-btn"
+                      onClick={() => {
+                        setActiveInspection(null);
+                        setJournalOpen(false);
+                        setCompanionSheetOpen(false);
+                        setWorkshopOpen(false);
+                        setCampaignOpen(false);
+                        closeDialogue();
+                        setAtlasOpen(true);
+                      }}
+                      className="btn-tactile btn-lime-cta mt-1.5 w-full inline-flex min-h-[38px] items-center justify-center gap-2 px-3 py-1.5 text-xs font-bold cursor-pointer"
+                    >
+                      <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{t('e24.atlas.title')} · 26 (G)</span>
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-3">

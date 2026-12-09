@@ -11,7 +11,7 @@ export const ptBrCatalog = {
     returnToSplash: 'Tela de apresentação',
     languageLabel: 'Idioma',
     languageAria: 'Selecionar idioma da interface',
-    provisionalMarker: 'Protótipo E05 · Salvamento demo e admin mock',
+    provisionalMarker: 'PERCEPTRON v1.0.0-beta.1 · 5 Territórios · 26 Ilhas',
     pendingLabel: 'Pendente',
     demoDataLabel: 'Dados fictícios de amostra',
     close: 'Fechar',
@@ -45,10 +45,10 @@ export const ptBrCatalog = {
       newAdventure: 'Ver introdução narrativa e personalizar {{playerName}}',
       continue: 'Carregar, salvar ou excluir espaços locais demo (IndexedDB)',
       settings: 'Idioma, acessibilidade, redução de movimento e prévia de paleta',
-      credits: 'Cânone narrativo, direção de arte, escopo E05 e notas técnicas',
+      credits: 'Cânone narrativo, direção de arte, arquitetura 3D e notas técnicas',
     },
     mockLinks: {
-      techDemo3d: 'Diorama 3D de Aldeia Brisa',
+      techDemo3d: 'Explorar Mundo 3D · 26 Ilhas',
       accountMock: 'Acesso (Maquete DEMO)',
       adminMock: 'Painel Admin (Mock)',
     },
@@ -56,7 +56,7 @@ export const ptBrCatalog = {
   },
   newAdventure: {
     heading: 'Nova aventura',
-    subheading: 'Etapa E05 · Intro, avatar e espaços locais de demonstração',
+    subheading: 'RPG 3D procedural · Aldeia Brisa, 5 territórios e 26 ilhas',
     protagonistHeading: 'Protagonista configurado',
     protagonistBio:
       'Explorador atual: {{playerName}}. Parte da Casa das Janelas Verdes com o caderno e o instrumento de navegação de Darío.',
@@ -76,7 +76,7 @@ export const ptBrCatalog = {
     pendingSummary:
       'Este protótipo não simula contas reais, senhas nem carregamento do mundo 3D. Cada módulo abaixo pertence a uma etapa futura:',
     startBlockedNote:
-      'A chegada jogável em 3D à Aldeia Brisa será habilitada após o teste técnico 3D (E08) e a cena de Aldeia Brisa (E18).',
+      'Comece na Casa de Mito e explore as 26 ilhas do arquipélago pelo Atlas (tecla G).',
   },
   intro: {
     heading: 'Prólogo · Quando as ilhas deixaram de cantar',
@@ -143,7 +143,7 @@ export const ptBrCatalog = {
     confirmCta: 'Confirmar e salvar explorador',
     replayIntroCta: 'Repetir introdução',
     confirmedBanner:
-      'Perfil salvo localmente para {{playerName}}. A configuração permanece ao recarregar; Aldeia Brisa 3D chegará na etapa E18.',
+      'Perfil salvo localmente para {{playerName}}. A configuração permanece ao recarregar e você já pode entrar no mundo 3D.',
     tabs: {
       faceHair: 'Rosto e cabelo',
       clothing: 'Vestuário',
@@ -284,7 +284,7 @@ export const ptBrCatalog = {
     heading: 'Continuar · Salvamento demo',
     subheading: 'Três espaços locais de demonstração (IndexedDB · sem servidor)',
     pendingNotice:
-      'MODO DEMO: estes espaços são salvos localmente neste navegador (IndexedDB com fallback seguro) usando dados provisórios. A sincronização em Linode e resolução de conflitos chegam na etapa E11.',
+      'MODO LOCAL: estes espaços são salvos neste navegador (IndexedDB com fallback seguro). Entre na Conta Real para sincronizar seus jogos com o servidor.',
     slotTitle: 'Espaço {{slot}}',
     occupiedStatus: 'Salvamento demo',
     emptyStatus: 'Vazio',
@@ -323,7 +323,7 @@ export const ptBrCatalog = {
     heading: 'Acesso à conta · Maquete DEMO',
     subheading: 'Prévia de fluxo UX (sem autenticação real nem senhas)',
     demoBanner:
-      'MAQUETE DEMO SEM SEGURANÇA REAL: esta tela não cria contas, não armazena senhas nem inicia sessões reais. A autenticação em servidor próprio chega na etapa E10.',
+      'VISTA DEMO LOCAL: esta prévia não armazena senhas nem inicia sessões reais. Use a aba Conta Real para autenticação Argon2id e MFA.',
     tabs: {
       login: 'Entrar',
       register: 'Criar conta',
@@ -343,15 +343,15 @@ export const ptBrCatalog = {
     demoResultLogin:
       'Prévia concluída para o apelido fictício "{{handle}}". Nenhuma sessão real ou cookie foi criado.',
     demoResultRegister:
-      'Fluxo de cadastro revisado para "{{handle}}". Na E10 será validado no servidor com hash seguro.',
+      'Fluxo demo revisado para "{{handle}}". Use Conta Real para cadastro validado no servidor.',
     demoResultRecovery:
-      'Fluxo de recuperação revisado. Na E10 enviará link único por provedor autorizado.',
+      'Fluxo demo de recuperação revisado. Use Conta Real para recuperação no servidor.',
   },
   adminMock: {
     heading: 'Painel administrativo · Maquete DEMO',
     subheading: 'Indicadores sintéticos agregados · Sem motor 3D · Sem dados pessoais',
     demoBanner:
-      'MODO DEMO · DADOS 100% SINTÉTICOS: os números não representam jogadores reais nem se misturam com partidas locais. O painel autorizado com RBAC e MFA chega na etapa E13.',
+      'MODO DEMO · DADOS 100% SINTÉTICOS: os números não representam jogadores reais nem se misturam com partidas locais. Use o painel Admin Real com RBAC e MFA para dados ao vivo.',
     breadcrumb: 'PERCEPTRON Admin (DEMO) / Métricas sintéticas',
     lastUpdatedLabel: 'Última atualização sintética: {{timestamp}}',
     exportCsvCta: 'Exportar relatório CSV (DEMO)',
@@ -370,7 +370,7 @@ export const ptBrCatalog = {
         'Consulta pseudônima de eventos técnicos recentes; sem credenciais nem edição direta de progresso.',
       editor: 'Revisão de progresso por territórios e equilíbrio dos sete Primários.',
       admin:
-        'Visão consolidada de auditoria simulada; em produção exige MFA obrigatório no servidor (E10/E13).',
+        'Visão consolidada de auditoria simulada; o Admin Real exige MFA TOTP obrigatório no servidor.',
     },
     filters: {
       rangeLabel: 'Período',
@@ -447,7 +447,7 @@ export const ptBrCatalog = {
   },
   settings: {
     heading: 'Configurações',
-    subheading: 'Preferências locais do protótipo e acessibilidade',
+    subheading: 'Preferências locais, qualidade visual e acessibilidade',
     languageSection: 'Idioma da interface',
     languageHelp:
       'Catálogos separados em cinco idiomas com carregamento sob demanda de fontes japonesas e devanagari.',
@@ -504,9 +504,9 @@ export const ptBrCatalog = {
       art: 'Direção de arte: Low Poly de alto detalhe (geometria facetada, madeira, pedra e pergaminho).',
       plan: 'Planejamento: PLAN_MAESTRO_PERCEPTRON.md, AGENTS.md e ADR-001 (fontes leves e pnpm).',
     },
-    prototypeSection: 'Escopo atual (E02–E05 · Protótipo P0 completo)',
+    prototypeSection: 'Edição atual (v1.0.0-beta.1 · 100% procedural)',
     prototypeBody:
-      'Capa, menus, cinco idiomas, introdução pulável/repetível, criador de protagonista, espaços locais demo em IndexedDB e maquetes de acesso e painel admin com dados sintéticos. Sem motor 3D na capa/admin, sem chaves de API nem serviços externos; pronto para auditoria e exportação E06.',
+      'Capa, menus, cinco idiomas, introdução, criador 3D, 7 Primários, 5 territórios (26 ilhas), campanha de 42 capítulos, salvamentos locais e sincronizados e backend Fastify + PostgreSQL com RBAC e MFA.',
     i18nSection: 'Internacionalização',
     i18nBody:
       'Espanhol como fonte narrativa base junto a inglês, português (pt-BR), japonês e hindi validados automaticamente por paridade de chaves e tokens.',
