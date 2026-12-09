@@ -12,6 +12,8 @@ import {
   validateProtagonistName,
   type ProtagonistProfile,
 } from './avatar';
+import { sanitizeCompanionState, type CompanionProgressState } from './companionState';
+import { sanitizeWorkshopState, type WorkshopState } from './workshopEngine';
 import { sanitizeStoryFlagsMap, type StoryFlagMap } from './narrativeEngine';
 import { CURRENT_SAVE_SCHEMA_VERSION, migrateSaveSnapshot } from './saveMigrations';
 import {
@@ -42,6 +44,8 @@ export interface WorldCheckpoint {
   readonly safePointId: string;
   readonly storyFlags?: StoryFlagMap;
   readonly trackedQuestId?: string | null;
+  readonly nimboState?: CompanionProgressState;
+  readonly workshopState?: WorkshopState;
 }
 
 export interface DemoSavePayload {
@@ -56,6 +60,8 @@ export interface DemoSavePayload {
   readonly introCompleted: boolean;
   readonly storyFlags?: StoryFlagMap;
   readonly trackedQuestId?: string | null;
+  readonly nimboState?: CompanionProgressState;
+  readonly workshopState?: WorkshopState;
 }
 
 export interface DemoSaveSlot {
@@ -186,6 +192,21 @@ export function saveProfileToDemoSlot(
           worldCheckpoint?.trackedQuestId !== undefined
             ? worldCheckpoint.trackedQuestId
             : (slot.payload?.trackedQuestId ?? null),
+        ...(worldCheckpoint?.nimboState || slot.payload?.nimboState
+          ? {
+              nimboState: sanitizeCompanionState(
+                worldCheckpoint?.nimboState ?? slot.payload?.nimboState,
+                'nimbo'
+              ),
+            }
+          : {}),
+        ...(worldCheckpoint?.workshopState || slot.payload?.workshopState
+          ? {
+              workshopState: sanitizeWorkshopState(
+                worldCheckpoint?.workshopState ?? slot.payload?.workshopState
+              ),
+            }
+          : {}),
       },
     };
   });
@@ -362,6 +383,12 @@ function sanitizePayload(raw: unknown, rawSchemaVersion: number): DemoSavePayloa
         r.trackedQuestId.length <= 64
           ? r.trackedQuestId.trim()
           : null,
+      ...(r.nimboState
+        ? { nimboState: sanitizeCompanionState(r.nimboState, 'nimbo') }
+        : {}),
+      ...(r.workshopState
+        ? { workshopState: sanitizeWorkshopState(r.workshopState) }
+        : {}),
     };
   }
 

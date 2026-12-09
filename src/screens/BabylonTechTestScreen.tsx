@@ -6,6 +6,7 @@ import {
   Box,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Compass,
   Eye,
   Play,
@@ -16,10 +17,24 @@ import {
   Sun,
   Sunset,
   Video,
+  Wrench,
   X,
 } from 'lucide-react';
 import { getNpcsForZone } from '../content/narrativeCatalog';
 import type { ProtagonistProfile } from '../core/avatar';
+import { awardCompanionXp, type CompanionProgressState } from '../core/companionState';
+import {
+  advanceWorkshopByActivity,
+  advanceWorkshopByPlaySeconds,
+  assignAgentToTraining,
+  canAgentEnterCombat,
+  cancelTrainingWithoutLoss,
+  claimTrainingReward,
+  isAgentTraining,
+  runRecoveryStation,
+  toggleWorkshopModule,
+  type WorkshopState,
+} from '../core/workshopEngine';
 import type { LocaleCode } from '../core/i18n';
 import type { StoryFlagMap } from '../core/narrativeEngine';
 import type { SaveSlotNumber } from '../core/saves';
@@ -37,6 +52,10 @@ import type {
   WorldSceneManagerController,
 } from '../engine/sceneManager';
 import { NPCInstance } from '../components/diorama/NPCInstance';
+import { CombatEncounterOverlay } from '../components/world/CombatEncounterOverlay';
+import { CompanionSheetModal } from '../components/world/CompanionSheetModal';
+import { LluviaDeDatosOverlay } from '../components/world/LluviaDeDatosOverlay';
+import { WorkshopModal } from '../components/world/WorkshopModal';
 import { useNarrative } from '../components/world/NarrativeContext';
 import {
   DialogueModal,
@@ -52,6 +71,12 @@ interface BabylonTechTestScreenProps {
   readonly initialZoneId?: WorldZoneId;
   readonly initialSpawnPointId?: string;
   readonly activeSlotNumber: SaveSlotNumber | null;
+  readonly nimboState: CompanionProgressState;
+  readonly onUpdateNimboState: (next: CompanionProgressState) => void;
+  readonly workshopState: WorkshopState;
+  readonly onUpdateWorkshopState: (
+    updater: WorkshopState | ((prev: WorkshopState) => WorkshopState)
+  ) => void;
   readonly palette: DioramaPalette;
   readonly reducedMotion: boolean;
   readonly onChangePalette: (palette: DioramaPalette) => void;
@@ -59,7 +84,9 @@ interface BabylonTechTestScreenProps {
     zoneId: WorldZoneId,
     safePointId: string,
     storyFlags: StoryFlagMap,
-    trackedQuestId: string | null
+    trackedQuestId: string | null,
+    nimboState?: CompanionProgressState,
+    workshopState?: WorkshopState
   ) => Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }>;
   readonly onBack: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -80,6 +107,10 @@ export function BabylonTechTestScreen({
   initialZoneId = 'aldea_brisa_plaza',
   initialSpawnPointId,
   activeSlotNumber,
+  nimboState,
+  onUpdateNimboState,
+  workshopState,
+  onUpdateWorkshopState,
   palette,
   reducedMotion,
   onChangePalette,
@@ -130,6 +161,10 @@ export function BabylonTechTestScreen({
   const [safePointNotice, setSafePointNotice] = useState<string | null>(null);
   const [activeInspection, setActiveInspection] = useState<ZoneTrigger | null>(null);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [companionSheetOpen, setCompanionSheetOpen] = useState(false);
+  const [workshopOpen, setWorkshopOpen] = useState(false);
+  const [combatOpen, setCombatOpen] = useState(false);
+  const [lluviaOpen, setLluviaOpen] = useState(false);
   const [minimapExpanded, setMinimapExpanded] = useState(true);
 
   useEffect(() => {
@@ -146,6 +181,10 @@ export function BabylonTechTestScreen({
   );
 
   const dispatchEventRef = useRef(dispatchEvent);
+  const onUpdateWorkshopStateRef = useRef(onUpdateWorkshopState);
+  useEffect(() => {
+    onUpdateWorkshopStateRef.current = onUpdateWorkshopState;
+  }, [onUpdateWorkshopState]);
   const handleOpenNpcDialogueRef = useRef(handleOpenNpcDialogue);
 
   useEffect(() => {
@@ -209,6 +248,8 @@ export function BabylonTechTestScreen({
           initialAppearance: initialAppearanceRef.current,
           initialCameraMode: 'follow',
           initialNpcIndicators: initialIndicatorsRef.current,
+          initialNimboFollowing: Boolean(storyFlagsRef.current.flag_nimbo_joined),
+          initialFirstEcoCleared: Boolean(storyFlagsRef.current.flag_first_eco_cleared),
           reducedMotion: initialReducedRef.current,
           onTelemetry: (snap) => {
             if (!cancelled) {
@@ -228,6 +269,9 @@ export function BabylonTechTestScreen({
                   kind: 'inspect',
                   triggerId: trigger.id,
                 });
+                onUpdateWorkshopStateRef.current((prev) =>
+                  advanceWorkshopByActivity(prev, 1)
+                );
               }
             }
           },
@@ -239,6 +283,9 @@ export function BabylonTechTestScreen({
           onZoneEntered: (zoneId) => {
             if (!cancelled) {
               dispatchEventRef.current({ kind: 'visit_zone', zoneId });
+              onUpdateWorkshopStateRef.current((prev) =>
+                advanceWorkshopByActivity(prev, 1)
+              );
             }
           },
         });
@@ -276,7 +323,43 @@ export function BabylonTechTestScreen({
     controllerRef.current?.setAppearance(profile.appearance);
   }, [profile.appearance]);
 
-  const anyModalOpen = Boolean(activeDialogue || journalOpen || activeInspection);
+  const nimboJoined = Boolean(storyFlags.flag_nimbo_joined);
+  const firstEcoCleared = Boolean(storyFlags.flag_first_eco_cleared);
+  const nimboTraining = isAgentTraining(workshopState, 'nimbo');
+  const nimboCanFight = canAgentEnterCombat('nimbo', workshopState);
+
+  useEffect(() => {
+    controllerRef.current?.setCompanionState({
+      nimboFollowing: nimboJoined && !nimboTraining,
+      firstEcoCleared,
+    });
+  }, [firstEcoCleared, nimboJoined, nimboTraining]);
+
+  const anyModalOpen = Boolean(
+    activeDialogue ||
+    journalOpen ||
+    activeInspection ||
+    companionSheetOpen ||
+    workshopOpen ||
+    combatOpen ||
+    lluviaOpen
+  );
+
+  // Active play-time Workshop progress (only while actively playing, never real-hour offline waits)
+  useEffect(() => {
+    if (!nimboTraining || workshopState.trainingSlot?.completed || anyModalOpen) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      onUpdateWorkshopState((prev) => advanceWorkshopByPlaySeconds(prev, 5));
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [
+    anyModalOpen,
+    nimboTraining,
+    onUpdateWorkshopState,
+    workshopState.trainingSlot?.completed,
+  ]);
 
   useEffect(() => {
     controllerRef.current?.setInputPaused(anyModalOpen);
@@ -290,11 +373,75 @@ export function BabylonTechTestScreen({
         event.stopImmediatePropagation();
         if (activeDialogue) {
           closeDialogue();
+        } else if (combatOpen) {
+          setCombatOpen(false);
+        } else if (lluviaOpen) {
+          setLluviaOpen(false);
+        } else if (companionSheetOpen) {
+          setCompanionSheetOpen(false);
+        } else if (workshopOpen) {
+          setWorkshopOpen(false);
         } else if (journalOpen) {
           setJournalOpen(false);
         } else if (activeInspection) {
           setActiveInspection(null);
         }
+        return;
+      }
+
+      if (
+        event.code === 'KeyC' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue &&
+        !combatOpen &&
+        !lluviaOpen
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setActiveInspection(null);
+        setJournalOpen(false);
+        setWorkshopOpen(false);
+        setCompanionSheetOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        event.code === 'KeyT' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue &&
+        !combatOpen &&
+        !lluviaOpen
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setActiveInspection(null);
+        setJournalOpen(false);
+        setCompanionSheetOpen(false);
+        setWorkshopOpen((prev) => !prev);
         return;
       }
 
@@ -348,7 +495,17 @@ export function BabylonTechTestScreen({
     window.addEventListener('keydown', handleModalKeys, { capture: true });
     return () =>
       window.removeEventListener('keydown', handleModalKeys, { capture: true });
-  }, [activeDialogue, activeInspection, anyModalOpen, closeDialogue, journalOpen]);
+  }, [
+    activeDialogue,
+    activeInspection,
+    anyModalOpen,
+    closeDialogue,
+    combatOpen,
+    companionSheetOpen,
+    journalOpen,
+    lluviaOpen,
+    workshopOpen,
+  ]);
 
   const handleSelectQuality = (nextQuality: RenderQualityPreset) => {
     setQuality(nextQuality);
@@ -417,7 +574,9 @@ export function BabylonTechTestScreen({
         zoneId,
         safePointId,
         storyFlagsRef.current,
-        trackedQuest?.def.id ?? trackedQuestId
+        trackedQuest?.def.id ?? trackedQuestId,
+        nimboState,
+        workshopState
       );
       setSafePointNotice(
         t('interaction.safePointSaved', {
@@ -656,6 +815,102 @@ export function BabylonTechTestScreen({
         />
       ) : null}
 
+      {/* E19 Companion Sheet Modal (hotkey C) */}
+      {companionSheetOpen ? (
+        <CompanionSheetModal
+          companion={nimboState}
+          isFollowing={nimboJoined && !nimboTraining}
+          onOpenLluvia={() => {
+            setCompanionSheetOpen(false);
+            setLluviaOpen(true);
+          }}
+          onClose={() => setCompanionSheetOpen(false)}
+          t={t}
+        />
+      ) : null}
+
+      {/* E20 Workshop Modal (hotkey T) */}
+      {workshopOpen ? (
+        <WorkshopModal
+          workshop={workshopState}
+          nimbo={nimboState}
+          nimboJoined={nimboJoined}
+          onAssignTraining={() => {
+            onUpdateWorkshopState((prev) => {
+              const res = assignAgentToTraining(prev, ['nimbo'], 'nimbo');
+              return res.workshop;
+            });
+          }}
+          onClaimTraining={() => {
+            const res = claimTrainingReward(workshopState, nimboState, []);
+            if (res.ok) {
+              onUpdateWorkshopState(res.workshop);
+              onUpdateNimboState(res.companion);
+            }
+          }}
+          onWithdrawTraining={() => {
+            onUpdateWorkshopState((prev) => {
+              const res = cancelTrainingWithoutLoss(prev, []);
+              return res.workshop;
+            });
+          }}
+          onRunRecovery={() => {
+            const res = runRecoveryStation(workshopState, nimboState);
+            onUpdateWorkshopState(res.workshop);
+            onUpdateNimboState(res.companion);
+          }}
+          onToggleModule={(moduleId) => {
+            onUpdateWorkshopState((prev) => toggleWorkshopModule(prev, moduleId));
+          }}
+          onOpenLluvia={() => {
+            setWorkshopOpen(false);
+            setLluviaOpen(true);
+          }}
+          onClose={() => setWorkshopOpen(false)}
+          t={t}
+        />
+      ) : null}
+
+      {/* E19 Turn-Based First Eco Combat Overlay */}
+      {combatOpen ? (
+        <CombatEncounterOverlay
+          companion={nimboState}
+          onVictory={(updatedCompanion) => {
+            onUpdateNimboState(updatedCompanion);
+            dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_first_eco_cleared' });
+            setCombatOpen(false);
+          }}
+          onRecoverableDefeat={(recoveredCompanion, safePointId) => {
+            onUpdateNimboState(recoveredCompanion);
+            setCombatOpen(false);
+            void controllerRef.current?.loadZone('aldea_brisa_plaza', safePointId);
+          }}
+          onRetreat={(currentCompanion) => {
+            onUpdateNimboState(currentCompanion);
+            setCombatOpen(false);
+          }}
+          t={t}
+        />
+      ) : null}
+
+      {/* E19 Minigame: Lluvia de datos */}
+      {lluviaOpen ? (
+        <LluviaDeDatosOverlay
+          reducedMotion={reducedMotion}
+          onComplete={(result) => {
+            const leveled = awardCompanionXp(nimboState, result.xpReward);
+            onUpdateNimboState({
+              ...leveled,
+              bestLluviaScore: Math.max(nimboState.bestLluviaScore, result.score),
+            });
+            onUpdateWorkshopState((prev) => advanceWorkshopByActivity(prev, 1));
+            dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_lluvia_datos_done' });
+          }}
+          onClose={() => setLluviaOpen(false)}
+          t={t}
+        />
+      ) : null}
+
       {/* E16 Inspection Modal (Matte Minimal Soft Neumorphism, Elevation 3) */}
       {activeInspection &&
       activeInspection.inspectTitleKey &&
@@ -694,11 +949,79 @@ export function BabylonTechTestScreen({
             <p className="text-xs sm:text-sm leading-relaxed text-[var(--ink-secondary)]">
               {t(activeInspection.inspectBodyKey)}
             </p>
-            <div className="flex justify-end pt-1">
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {activeInspection.id === 'inspect_relay_arch' && !nimboJoined ? (
+                <button
+                  type="button"
+                  data-testid="awaken-nimbo-cta"
+                  onClick={() => {
+                    dispatchEvent({ kind: 'dialogue_flag', flag: 'flag_nimbo_joined' });
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('companion.hudJoinPrompt')}
+                </button>
+              ) : null}
+              {activeInspection.id === 'inspect_relay_arch' &&
+              nimboJoined &&
+              !firstEcoCleared ? (
+                nimboCanFight ? (
+                  <button
+                    type="button"
+                    data-testid="start-first-eco-combat-cta"
+                    onClick={() => {
+                      setActiveInspection(null);
+                      setCombatOpen(true);
+                    }}
+                    className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    {t('combat.startEncounter')}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="open-workshop-from-eco-cta"
+                    onClick={() => {
+                      setActiveInspection(null);
+                      setWorkshopOpen(true);
+                    }}
+                    className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
+                    title={t('workshop.combatBlockedNotice')}
+                  >
+                    {t('workshop.openWorkshopCta')}
+                  </button>
+                )
+              ) : null}
+              {activeInspection.id === 'inspect_windmill_terrace' ? (
+                <button
+                  type="button"
+                  data-testid="open-workshop-from-mill-cta"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setWorkshopOpen(true);
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('workshop.openFromMillCta')}
+                </button>
+              ) : null}
+              {activeInspection.id === 'inspect_station_console' ? (
+                <button
+                  type="button"
+                  data-testid="start-lluvia-minigame-cta"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setLluviaOpen(true);
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('companion.openMinigame')}
+                </button>
+              ) : null}
               <button
                 type="button"
                 onClick={() => setActiveInspection(null)}
-                className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
               >
                 {t('interaction.closeInspectCta')}
               </button>
@@ -798,6 +1121,7 @@ export function BabylonTechTestScreen({
                   data-testid="open-journal-dock-btn"
                   onClick={() => {
                     setActiveInspection(null);
+                    setCompanionSheetOpen(false);
                     closeDialogue();
                     setJournalOpen((prev) => !prev);
                   }}
@@ -807,6 +1131,42 @@ export function BabylonTechTestScreen({
                 >
                   <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('narrative.ui.journalButton')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="open-companion-sheet-btn"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setJournalOpen(false);
+                    setWorkshopOpen(false);
+                    closeDialogue();
+                    setCompanionSheetOpen((prev) => !prev);
+                  }}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    companionSheetOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  }`}
+                >
+                  <Cloud className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('companion.hudButton')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="open-workshop-btn"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setJournalOpen(false);
+                    setCompanionSheetOpen(false);
+                    closeDialogue();
+                    setWorkshopOpen((prev) => !prev);
+                  }}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    workshopOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  }`}
+                >
+                  <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('workshop.hudButton')}</span>
                 </button>
 
                 <button

@@ -2,6 +2,16 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.20.0-e20] — Etapa E20: Workshop (P3+)
+- Implementado motor puro del Workshop (`src/core/workshopEngine.ts` + `workshopEngine.test.ts`): dos estaciones (**Entrenamiento** por actividades y tiempo activo de juego sin esperas de horas reales, y **Recuperación** de integridad/tokens), 3 módulos (`mod_signal_amp`, `mod_calm_core`, `mod_quick_sync`) y retiro anticipado sin pérdida para evitar bloqueos mientras Nimbo sea único.
+- Aplicada la invariante canónica obligatoria: un agente en entrenamiento no puede integrar el equipo activo, deja de seguir a Mito en la escena 3D y queda bloqueado para combate hasta reclamar o retirarlo.
+- Añadido `WorkshopModal.tsx` (tecla `T`, botón HUD y acceso desde la terraza del molino de Aldea Brisa), 5 idiomas en `src/content/locales/e20Workshop.ts`, persistencia retrocompatible de `workshopState` en `saves.ts` y `87/87` pruebas en verde.
+
+## [0.19.0-e19] — Etapa E19: Nimbo y primer Eco (Hito Alpha)
+- Implementado núcleo RPG puro y determinista (`src/core/companionCatalog.ts`, `companionState.ts`, `combatEngine.ts`, `lluviaDeDatos.ts`): **Nimbo (Forma 1)** con 3 funciones equipadas, máquina de estados canónica (`inicio → selección de función → validación → resolución → reacción del Eco → fin de turno → éxito/fallo`) con semilla RNG controlable, tokens de procesamiento nunca negativos, enfriamientos y derrota recuperable a punto seguro sin pérdida de compañeros.
+- Añadidos rigs 3D Low Poly 100 % procedurales con PBR mate estricto y limpieza determinista: `nimboRigBuilder.ts` (seguimiento suave tras despertar en la Cueva de Cristales) y `ecoRigBuilder.ts` (**Eco de Ruido** en `sendero_cristales`).
+- Añadida misión principal `quest_nimbo_awakening`, terminal de la Estación PERCEPTRON (`inspect_station_console`), UI Minimal Soft Neumorphism (`CompanionSheetModal` tecla `C`, `CombatEncounterOverlay`, `LluviaDeDatosOverlay`) en los 5 idiomas (`src/content/locales/e19Alpha.ts`), persistencia retrocompatible de `nimboState` en `saves.ts` y `83/83` pruebas en verde.
+
 ## [0.18.2-e18.2] — Reconstrucción del Bosque de Aldea Brisa (`sendero_cristales`)
 - Reconstruida la zona `sendero_cristales` bajo `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`: terreno hex-equilátero uniforme (`14` anillos, sin artefacto radial/pinwheel), borde verde y acantilado marrón sellados 360°, desniveles orgánicos y horizonte de mar de nubes (`buildScenicArenalHorizon`).
 - Añadidos y anclados al terreno: Estación de Investigación PERCEPTRON con cimiento profundo (`2,5 m`) y escalinata, Ceiba gigante con raíces tabulares, Cueva de Cristales, arroyo translúcido animado que nace dentro de la cueva, puente de piedra con estribos sólidos, cascada SE con neblina instanciada, 26 árboles, 7 palmas, 5 troncos caídos con musgo y flora tropical densa (`< 150` draw calls, `74/74` pruebas frontend).

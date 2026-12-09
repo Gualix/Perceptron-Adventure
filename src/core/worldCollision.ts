@@ -550,6 +550,18 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationL
           inspectTitleKey: 'interaction.inspect.relayArch.title',
           inspectBodyKey: 'interaction.inspect.relayArch.body',
         },
+        {
+          id: 'inspect_station_console',
+          zoneId: 'sendero_cristales',
+          kind: 'inspect',
+          x: -7.8,
+          z: -5.2,
+          radius: 2.1,
+          labelKey: 'interaction.triggers.stationConsole.label',
+          actionKey: 'interaction.triggers.stationConsole.action',
+          inspectTitleKey: 'interaction.inspect.stationConsole.title',
+          inspectBodyKey: 'interaction.inspect.stationConsole.body',
+        },
       ],
     },
   };

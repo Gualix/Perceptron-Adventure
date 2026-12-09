@@ -37,6 +37,8 @@ import {
 } from './flagstonePathGenerator';
 import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
+import { buildEcoRig } from './ecoRigBuilder';
+import { buildNimboRig } from './nimboRigBuilder';
 import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
 import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
@@ -2274,4 +2276,38 @@ test('E30 watertight 76-segment cliff, volumetric SW waterfall & soft foam, mite
   disposeObject3DTree(plaza.root);
   assetManager.disposeScope(scopeId);
   assetManager.disposeAll();
+});
+
+test('E19 procedural Nimbo Form 1 and Eco de Ruido rigs uphold strict matte PBR, low draw calls, reduced-motion, and clean disposal', () => {
+  const nimbo = buildNimboRig();
+  const eco = buildEcoRig();
+
+  assertStrictMatteTree(nimbo.root, 'nimbo_form1_rig');
+  assertStrictMatteTree(eco.root, 'eco_ruido_rig');
+
+  let nimboMeshes = 0;
+  nimbo.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) nimboMeshes += 1;
+  });
+  let ecoMeshes = 0;
+  eco.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) ecoMeshes += 1;
+  });
+
+  assert.ok(
+    nimboMeshes >= 4 && nimboMeshes <= 8,
+    `Expected 4..8 meshes for Nimbo, got ${nimboMeshes}`
+  );
+  assert.ok(
+    ecoMeshes >= 3 && ecoMeshes <= 6,
+    `Expected 3..6 meshes for Eco, got ${ecoMeshes}`
+  );
+
+  nimbo.update(1.25, false);
+  eco.update(1.25, false);
+  nimbo.update(2.5, true);
+  eco.update(2.5, true);
+
+  nimbo.dispose();
+  eco.dispose();
 });

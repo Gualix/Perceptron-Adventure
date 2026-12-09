@@ -48,6 +48,8 @@ import {
   type ZoneSpawnPoint,
 } from '../core/worldManifest';
 import { ProceduralAssetManager } from './assetManager';
+import { buildEcoRig } from './ecoRigBuilder';
+import { buildNimboRig } from './nimboRigBuilder';
 import {
   createSkyDome,
   DIORAMA_PALETTE_THEMES,
@@ -93,6 +95,8 @@ export interface WorldSceneManagerOptions {
   readonly initialAppearance?: AvatarAppearance;
   readonly initialCameraMode?: CameraControlMode;
   readonly initialNpcIndicators?: Readonly<Record<string, NpcIndicatorState>>;
+  readonly initialNimboFollowing?: boolean;
+  readonly initialFirstEcoCleared?: boolean;
   readonly reducedMotion: boolean;
   readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
   readonly onContextLostChange: (lost: boolean) => void;
@@ -113,6 +117,10 @@ export interface WorldSceneManagerController {
   setInputPaused(paused: boolean): void;
   setNpcIndicator(npcId: string, state: NpcIndicatorState): void;
   setNpcIndicators(indicators: Readonly<Record<string, NpcIndicatorState>>): void;
+  setCompanionState(state: {
+    readonly nimboFollowing: boolean;
+    readonly firstEcoCleared: boolean;
+  }): void;
   setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
   interact(): Promise<ZoneTrigger | null>;
   resetCamera(): void;
@@ -506,6 +514,76 @@ export function createWorldSceneManager(
   contactShadow.position.y = 0.025;
   mitoRig.root.add(contactShadow);
   scene.add(mitoRig.root);
+
+  // Persistent procedural Nimbo companion rig & Crystal Cave Eco rig (Stage E19, 0 zone leak)
+  let nimboFollowing = options.initialNimboFollowing ?? false;
+  let firstEcoCleared = options.initialFirstEcoCleared ?? false;
+  const nimboRig = buildNimboRig();
+  nimboRig.root.visible = false;
+  scene.add(nimboRig.root);
+  let nimboPosX = 0;
+  let nimboPosZ = 0;
+  let nimboInitialized = false;
+
+  const ecoRig = buildEcoRig();
+  ecoRig.root.visible = false;
+  scene.add(ecoRig.root);
+
+  const syncCompanionAndEcoVisuals = (dt: number, elapsedSec: number, snap = false) => {
+    if (!activeZone) {
+      nimboRig.root.visible = false;
+      ecoRig.root.visible = false;
+      return;
+    }
+
+    if (nimboFollowing) {
+      nimboRig.root.visible = true;
+      const targetX =
+        playerState.x -
+        Math.sin(playerState.yaw) * 1.15 +
+        Math.cos(playerState.yaw) * 0.72;
+      const targetZ =
+        playerState.z -
+        Math.cos(playerState.yaw) * 1.15 -
+        Math.sin(playerState.yaw) * 0.72;
+      if (snap || !nimboInitialized) {
+        nimboPosX = targetX;
+        nimboPosZ = targetZ;
+        nimboInitialized = true;
+      } else {
+        nimboPosX = THREE.MathUtils.damp(nimboPosX, targetX, 4.2, dt);
+        nimboPosZ = THREE.MathUtils.damp(nimboPosZ, targetZ, 4.2, dt);
+      }
+      const nimboGroundY = activeZone.groundHeightAt(nimboPosX, nimboPosZ);
+      nimboRig.root.position.set(nimboPosX, nimboGroundY, nimboPosZ);
+      nimboRig.root.rotation.y = Math.atan2(
+        playerState.x - nimboPosX,
+        playerState.z - nimboPosZ
+      );
+      nimboRig.update(elapsedSec, currentReducedMotion);
+    } else if (activeZoneId === 'sendero_cristales') {
+      nimboRig.root.visible = true;
+      const waitX = 9.35;
+      const waitZ = -5.35;
+      const waitY = activeZone.groundHeightAt(waitX, waitZ);
+      nimboRig.root.position.set(waitX, waitY, waitZ);
+      nimboRig.root.rotation.y = Math.atan2(playerState.x - waitX, playerState.z - waitZ);
+      nimboRig.update(elapsedSec, currentReducedMotion);
+    } else {
+      nimboRig.root.visible = false;
+    }
+
+    if (activeZoneId === 'sendero_cristales' && !firstEcoCleared) {
+      ecoRig.root.visible = true;
+      const ecoX = 10.65;
+      const ecoZ = -5.05;
+      const ecoY = activeZone.groundHeightAt(ecoX, ecoZ);
+      ecoRig.root.position.set(ecoX, ecoY, ecoZ);
+      ecoRig.update(elapsedSec, currentReducedMotion);
+    } else {
+      ecoRig.root.visible = false;
+    }
+  };
 
   // Persistent pooled Low Poly footstep dust & grass-blade particle system (+2 DC, 0 zone leak)
   const footstepParticles = createFootstepParticleSystem(activeTheme, currentQuality);
@@ -909,6 +987,7 @@ export function createWorldSceneManager(
         isSprinting: false,
       };
       syncMitoTransform();
+      syncCompanionAndEcoVisuals(0.016, elapsedSeconds, true);
       activeTrigger = findNearestActiveTrigger(zoneId, playerState.x, playerState.z);
 
       scene.add(nextZone.root);
@@ -1422,6 +1501,7 @@ export function createWorldSceneManager(
     }
 
     activeZone?.update(dt, elapsedSeconds, currentReducedMotion);
+    syncCompanionAndEcoVisuals(dt, elapsedSeconds, false);
 
     if (!contextLost) {
       renderer.render(scene, camera);
@@ -1502,6 +1582,15 @@ export function createWorldSceneManager(
         rig.setIndicatorState(indicators[rig.npcId] ?? 'dialogue');
       }
     },
+    setCompanionState(state) {
+      const wasFollowing = nimboFollowing;
+      nimboFollowing = state.nimboFollowing;
+      firstEcoCleared = state.firstEcoCleared;
+      if (nimboFollowing && !wasFollowing) {
+        nimboInitialized = false;
+      }
+      syncCompanionAndEcoVisuals(0.016, elapsedSeconds, !wasFollowing);
+    },
     setVirtualMovement(moveX, moveZ, sprint = false) {
       virtualMoveX = Math.max(-1, Math.min(1, moveX));
       virtualMoveZ = Math.max(-1, Math.min(1, moveZ));
@@ -1552,6 +1641,10 @@ export function createWorldSceneManager(
       footstepParticles.dispose();
       scene.remove(mitoRig.root);
       mitoRig.dispose();
+      scene.remove(nimboRig.root);
+      nimboRig.dispose();
+      scene.remove(ecoRig.root);
+      ecoRig.dispose();
       scene.remove(skyDome.mesh);
       disposeObject3DTree(skyDome.mesh);
       assetManager.disposeAll();

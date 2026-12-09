@@ -1,9 +1,9 @@
-# PERCEPTRON — Crónica de los Siete Dominios (E18.2 · Pre-Alpha)
+# PERCEPTRON — Crónica de los Siete Dominios (E20 · Alpha+)
 
 RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
-Etapas **E00–E18.2** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente hito: **E19 — Nimbo y primer Eco (cierre de Alpha)** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
+Etapas **E00–E20 (Hito Alpha + Workshop)** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente etapa de producto: **E21 — Progresión (niveles 1–30, certificaciones, 3 formas)** o cierre de operación Linode (**E14**) conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (`E00–E18.2`)
+## Estado actual (`E00–E20`)
 
 - **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
 - **Ingeniería, auditoría y CI/CD (E06–E07, E14 parcial):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
@@ -13,6 +13,11 @@ Etapas **E00–E18.2** completadas y verificadas; despliegue continuo activo en 
   - **Estándar obligatorio de islas:** Documentado en [`docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`](docs/design/ESTANDAR_ISLAS_Y_ZONAS.md) (terreno triangulado con color plano por cara, borde y acantilado sellados 360°, props nivelados con `groundHeightAt`, sombras estables `2048×2048`, `< 150` draw calls).
   - **3 zonas jugables:** `Casa de Mito`, `Plaza de Aldea Brisa` (estética Low Poly costarricense, 5 casas variadas, Capilla, ganado, 3 turbinas eólicas, Río Brisa, puente sur, horizonte Volcán Arenal y minimapa tecla `M`) y `Bosque de Aldea Brisa` (`sendero_cristales` con terreno hex-equilátero, Estación PERCEPTRON, Ceiba gigante, Cueva de Cristales, arroyo translúcido animado y cascada SE).
   - **Portales temáticos modulares:** `themedPortalBuilder.ts` (ruina abandonada, bosque cristalino y brisa de aldea).
+- **Nimbo, Primer Eco y Minijuego — Hito Alpha (E19):**
+  - **Núcleo RPG puro y determinista:** `companionCatalog.ts`, `companionState.ts`, `combatEngine.ts` (máquina de estados canónica con semilla RNG, tokens de procesamiento nunca negativos, enfriamientos y derrota recuperable a punto seguro sin borrar compañeros) y `lluviaDeDatos.ts`.
+  - **Compañero 3D y UI en 5 idiomas:** `nimboRigBuilder.ts` (seguimiento suave en todas las zonas) y `ecoRigBuilder.ts` (PBR mate estricto), misión `quest_nimbo_awakening`, Ficha de Nimbo (`C`), combate por turnos contra el **Eco de Ruido**, minijuego **Lluvia de datos** y persistencia retrocompatible (`83/83` pruebas en verde).
+- **Workshop (E20):**
+  - **Dos estaciones y módulos:** `workshopEngine.ts`, `WorkshopModal.tsx` (tecla `T` y terraza del molino), entrenamiento por actividades y tiempo activo de juego (sin esperas de horas reales), estación de recuperación, 3 módulos equipables, invariante de agente entrenando no activo reflejada en 3D/combate, 5 idiomas (`e20Workshop.ts`) y persistencia retrocompatible (`87/87` pruebas en verde).
 
 ## Comandos reproducibles en local
 

@@ -15,6 +15,16 @@ import {
 } from './core/navigation';
 import { createDefaultSettings, type AppSettings } from './core/settings';
 import type { ProtagonistProfile } from './core/avatar';
+import {
+  createInitialCompanionState,
+  sanitizeCompanionState,
+  type CompanionProgressState,
+} from './core/companionState';
+import {
+  createInitialWorkshopState,
+  sanitizeWorkshopState,
+  type WorkshopState,
+} from './core/workshopEngine';
 import type { StoryFlagMap } from './core/narrativeEngine';
 import { NarrativeProvider, useNarrative } from './components/world/NarrativeContext';
 import {
@@ -96,6 +106,12 @@ function AppContent() {
     readonly zoneId: WorldZoneId;
     readonly spawnPointId?: string;
   }>({ zoneId: 'aldea_brisa_plaza' });
+  const [nimboState, setNimboState] = useState<CompanionProgressState>(() =>
+    createInitialCompanionState('nimbo')
+  );
+  const [workshopState, setWorkshopState] = useState<WorkshopState>(() =>
+    createInitialWorkshopState()
+  );
   const [nav, setNav] = useState<NavigationState>(() =>
     createInitialNavigation(typeof window !== 'undefined' ? window.location.search : '')
   );
@@ -175,6 +191,16 @@ function AppContent() {
         slot.payload.storyFlags ?? {},
         slot.payload.trackedQuestId ?? null
       );
+      setNimboState(
+        slot.payload.nimboState
+          ? sanitizeCompanionState(slot.payload.nimboState, 'nimbo')
+          : createInitialCompanionState('nimbo')
+      );
+      setWorkshopState(
+        slot.payload.workshopState
+          ? sanitizeWorkshopState(slot.payload.workshopState)
+          : createInitialWorkshopState()
+      );
       setActiveWorldTarget({
         zoneId: resume.zoneId,
         spawnPointId: resume.safePointId,
@@ -188,12 +214,16 @@ function AppContent() {
       zoneId: WorldZoneId,
       safePointId: string,
       nextStoryFlags?: StoryFlagMap,
-      nextTrackedQuestId?: string | null
+      nextTrackedQuestId?: string | null,
+      nextNimboState?: CompanionProgressState,
+      nextWorkshopState?: WorkshopState
     ): Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }> => {
       const targetSlot: SaveSlotNumber = activeSlotNumber ?? 1;
       const flagsToSave = nextStoryFlags ?? storyFlags;
       const trackedToSave =
         nextTrackedQuestId !== undefined ? nextTrackedQuestId : trackedQuestId;
+      const companionToSave = nextNimboState ?? nimboState;
+      const workshopToSave = nextWorkshopState ?? workshopState;
       const loaded = await demoSaveRepository.loadAll();
       const updatedSlots = saveProfileToDemoSlot(
         loaded.slots,
@@ -207,6 +237,8 @@ function AppContent() {
           safePointId,
           storyFlags: flagsToSave,
           trackedQuestId: trackedToSave,
+          nimboState: companionToSave,
+          workshopState: workshopToSave,
         }
       );
       await demoSaveRepository.saveAll(updatedSlots);
@@ -218,7 +250,15 @@ function AppContent() {
         revision: savedSlot?.revision ?? 1,
       };
     },
-    [activeSlotNumber, introCompleted, profile, storyFlags, trackedQuestId]
+    [
+      activeSlotNumber,
+      introCompleted,
+      nimboState,
+      profile,
+      storyFlags,
+      trackedQuestId,
+      workshopState,
+    ]
   );
 
   const handleNavigate = useCallback((target: ScreenId) => {
@@ -392,6 +432,10 @@ function AppContent() {
           initialZoneId={activeWorldTarget.zoneId}
           initialSpawnPointId={activeWorldTarget.spawnPointId}
           activeSlotNumber={activeSlotNumber}
+          nimboState={nimboState}
+          onUpdateNimboState={setNimboState}
+          workshopState={workshopState}
+          onUpdateWorkshopState={setWorkshopState}
           palette={settings.dioramaPalette}
           reducedMotion={settings.reducedMotion}
           onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}

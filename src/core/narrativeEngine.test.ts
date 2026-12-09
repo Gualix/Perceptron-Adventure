@@ -220,13 +220,51 @@ test('E17 full Aldea Brisa main quest + side quest playthrough is deterministic 
   assert.deepEqual(elaraTurnIn.newlyCompletedQuestIds, ['quest_wind_survey']);
   flags = elaraTurnIn.flags;
 
-  // Step 4: Inspect Sendero Relay Arch -> completes main quest
+  // Step 4: Inspect Sendero Relay Arch -> completes E17 main quest and unlocks E19 Nimbo Awakening
   const afterRelay = dispatchNarrativeEvent(ALDEA_BRISA_NARRATIVE_CATALOG, flags, {
     kind: 'inspect',
     triggerId: 'inspect_relay_arch',
   });
   assert.deepEqual(afterRelay.newlyCompletedQuestIds, ['quest_aldea_signal']);
   flags = afterRelay.flags;
+
+  const afterE17Quests = evaluateQuests(ALDEA_BRISA_NARRATIVE_CATALOG, flags);
+  assert.equal(
+    afterE17Quests.find((q) => q.def.id === 'quest_aldea_signal')?.status,
+    'completed'
+  );
+  assert.equal(
+    afterE17Quests.find((q) => q.def.id === 'quest_wind_survey')?.status,
+    'completed'
+  );
+  assert.equal(
+    afterE17Quests.find((q) => q.def.id === 'quest_nimbo_awakening')?.status,
+    'active'
+  );
+
+  // Step 5 (E19): Bind Nimbo -> Purify First Eco -> Calibrate Lluvia de datos
+  const afterBind = dispatchNarrativeEvent(ALDEA_BRISA_NARRATIVE_CATALOG, flags, {
+    kind: 'dialogue_flag',
+    flag: 'flag_nimbo_joined',
+  });
+  const afterEco = dispatchNarrativeEvent(
+    ALDEA_BRISA_NARRATIVE_CATALOG,
+    afterBind.flags,
+    {
+      kind: 'dialogue_flag',
+      flag: 'flag_first_eco_cleared',
+    }
+  );
+  const afterLluvia = dispatchNarrativeEvent(
+    ALDEA_BRISA_NARRATIVE_CATALOG,
+    afterEco.flags,
+    {
+      kind: 'dialogue_flag',
+      flag: 'flag_lluvia_datos_done',
+    }
+  );
+  assert.deepEqual(afterLluvia.newlyCompletedQuestIds, ['quest_nimbo_awakening']);
+  flags = afterLluvia.flags;
 
   const finalQuests = evaluateQuests(ALDEA_BRISA_NARRATIVE_CATALOG, flags);
   assert.equal(

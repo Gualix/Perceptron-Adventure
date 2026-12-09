@@ -1,9 +1,9 @@
 # Estado del Roadmap — PERCEPTRON
 
 Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md` §10.  
-Última sincronización: **E18.2** (commit base `21388a9`).
+Última sincronización: **E20 — Workshop completado**.
 
-## Etapas completadas y en curso (`E00–E18.2`)
+## Etapas completadas y en curso (`E00–E20`)
 
 | ID | Etapa | Hito | Estado | Evidencia clave |
 |---|---|---|---|---|
@@ -31,15 +31,15 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E18 | Aldea Brisa | P3 | Completado en local y CI | Props optimizados por fusión e instanciado GPU, minimapa/brújula (`worldMinimap.ts` + `WorldMinimapHud.tsx`, tecla `M`), `< 150` draw calls y `ADR-012` |
 | E18.1 | Estandarización visual de Aldea Brisa y portales | P3 | Completado y desplegado | Rediseño costarricense Low Poly de Aldea Brisa (`aldeaTerrainMath.ts`, `solarCycle.ts`, `aldeaCowHerd.ts`, `aldeaHouseVariants.ts`, `aldeaPerimeterWall.ts`, `aldeaTreeVariety.ts`, `flagstonePathGenerator.ts`, `facetedGrassPatchGenerator.ts`, `footstepParticleSystem.ts`), sombras estables `2048×2048`, NPCs Alma y Elara al estándar de Mito, portales temáticos modulares (`themedPortalBuilder.ts`) y norma obligatoria en `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md` |
 | E18.2 | Reconstrucción del Bosque de Aldea Brisa (`sendero_cristales`) | P3 | Completado y desplegado | Terreno hex-equilátero uniforme (`14` anillos, sin pinwheel), borde y acantilado sellados 360°, Estación PERCEPTRON anclada, Ceiba gigante, Cueva de Cristales, arroyo translúcido animado + puente con estribos + cascada SE, flora densa y horizonte de mar de nubes (`buildScenicArenalHorizon`), `< 150` DC y `74/74` pruebas frontend en verde |
+| E19 | Primer compañero (Nimbo) y primer Eco | P3 (**Alpha**) | **Completado en local y CI** | `companionCatalog.ts`, `companionState.ts`, `combatEngine.ts` (máquina de estados canónica determinista con semilla, tokens nunca negativos, enfriamientos y derrota recuperable a punto seguro), `lluviaDeDatos.ts`, rigs 3D mate `nimboRigBuilder.ts` (seguimiento suave) y `ecoRigBuilder.ts`, misión `quest_nimbo_awakening`, UI (`CompanionSheetModal` tecla `C`, `CombatEncounterOverlay`, `LluviaDeDatosOverlay`) en 5 idiomas (`e19Alpha.ts`), persistencia `nimboState` retrocompatible y `83/83` pruebas en verde |
+| E20 | Workshop | P3+ | **Completado en local y CI** | `workshopEngine.ts` + `workshopEngine.test.ts`: dos estaciones (Entrenamiento por actividades/tiempo activo de juego sin esperas de horas reales y Recuperación), 3 módulos (`mod_signal_amp`, `mod_calm_core`, `mod_quick_sync`), invariante estricta de agente entrenando no activo (reflejado en 3D y combate), `WorkshopModal.tsx` (tecla `T` y terraza del molino), 5 idiomas (`e20Workshop.ts`), persistencia `workshopState` retrocompatible y `87/87` pruebas en verde |
 
-## Hoja de ruta de continuación (`E19–E27`)
+## Hoja de ruta de continuación (`E14 cierre · E21–E27`)
 
 | ID | Etapa | Hito | Estado | Alcance clave |
 |---|---|---|---|---|
-| E19 | Primer compañero (Nimbo) y primer Eco | P3 (**Alpha**) | **Siguiente** | Ficha y seguimiento 3D de Nimbo, combate determinista por turnos (integridad, tokens, enfriamiento, semilla), minijuego *Lluvia de datos*, derrota recuperable y **cierre del hito Alpha** |
-| E14 (cierre) | Operación Linode completa | P2 | Pendiente de cierre | Dominio + HTTPS/TLS, backups externos de PostgreSQL + restauración probada, monitoreo y prueba de rollback |
-| E20 | Workshop | P3+ | Pendiente | Dos estaciones de entrenamiento, recuperación y módulos; agente entrenando no puede estar activo |
-| E21 | Progresión | P4 | Pendiente | Niveles `1–30`, certificaciones (`10→11`, `20→21`), 3 formas y desbloqueo de habilidades (`3/4/5`) |
+| E14 (cierre) | Operación Linode completa | P2 | **Pendiente de cierre** | Dominio + HTTPS/TLS, backups externos de PostgreSQL + restauración probada, monitoreo y prueba de rollback |
+| E21 | Progresión | P4 | **Siguiente (producto)** | Niveles `1–30`, certificaciones (`10→11`, `20→21`), 3 formas y desbloqueo de habilidades (`3/4/5`) |
 | E22 | Pixel y equipos | P4 | Pendiente | Segundo Primario (*Percepción* / *Patrón perdido*), Bosque de Datos bajo `ESTANDAR_ISLAS_Y_ZONAS.md` y límite de 3 activos |
 | E23 | Resto de Primarios | P4 | Pendiente | Vector, Crono, Lumo, Nodo y Prisma (21 formas y 5 minijuegos) |
 | E24 | Territorios | P4 | Pendiente | 5 territorios y 26 ubicaciones por paquetes (iniciando por Plaza de la Ciencia desde el portal sur de Aldea Brisa) |
