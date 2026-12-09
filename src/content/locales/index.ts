@@ -1,6 +1,7 @@
 import type { LocaleCode, TranslationCatalog, TranslationNode } from '../../core/i18n';
 import { E19_LOCALE_ADDITIONS } from './e19Alpha';
 import { E20_WORKSHOP_LOCALE_ADDITIONS } from './e20Workshop';
+import { E21_PROGRESSION_LOCALE_ADDITIONS } from './e21Progression';
 import { enCatalog } from './en';
 import { esCatalog } from './es';
 import { hiCatalog } from './hi';
@@ -28,23 +29,38 @@ function deepMergeCatalog(
 
 export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> = {
   es: deepMergeCatalog(
-    deepMergeCatalog(esCatalog, E19_LOCALE_ADDITIONS.es),
-    E20_WORKSHOP_LOCALE_ADDITIONS.es
+    deepMergeCatalog(
+      deepMergeCatalog(esCatalog, E19_LOCALE_ADDITIONS.es),
+      E20_WORKSHOP_LOCALE_ADDITIONS.es
+    ),
+    E21_PROGRESSION_LOCALE_ADDITIONS.es
   ),
   en: deepMergeCatalog(
-    deepMergeCatalog(enCatalog, E19_LOCALE_ADDITIONS.en),
-    E20_WORKSHOP_LOCALE_ADDITIONS.en
+    deepMergeCatalog(
+      deepMergeCatalog(enCatalog, E19_LOCALE_ADDITIONS.en),
+      E20_WORKSHOP_LOCALE_ADDITIONS.en
+    ),
+    E21_PROGRESSION_LOCALE_ADDITIONS.en
   ),
   'pt-BR': deepMergeCatalog(
-    deepMergeCatalog(ptBrCatalog, E19_LOCALE_ADDITIONS['pt-BR']),
-    E20_WORKSHOP_LOCALE_ADDITIONS['pt-BR']
+    deepMergeCatalog(
+      deepMergeCatalog(ptBrCatalog, E19_LOCALE_ADDITIONS['pt-BR']),
+      E20_WORKSHOP_LOCALE_ADDITIONS['pt-BR']
+    ),
+    E21_PROGRESSION_LOCALE_ADDITIONS['pt-BR']
   ),
   ja: deepMergeCatalog(
-    deepMergeCatalog(jaCatalog, E19_LOCALE_ADDITIONS.ja),
-    E20_WORKSHOP_LOCALE_ADDITIONS.ja
+    deepMergeCatalog(
+      deepMergeCatalog(jaCatalog, E19_LOCALE_ADDITIONS.ja),
+      E20_WORKSHOP_LOCALE_ADDITIONS.ja
+    ),
+    E21_PROGRESSION_LOCALE_ADDITIONS.ja
   ),
   hi: deepMergeCatalog(
-    deepMergeCatalog(hiCatalog, E19_LOCALE_ADDITIONS.hi),
-    E20_WORKSHOP_LOCALE_ADDITIONS.hi
+    deepMergeCatalog(
+      deepMergeCatalog(hiCatalog, E19_LOCALE_ADDITIONS.hi),
+      E20_WORKSHOP_LOCALE_ADDITIONS.hi
+    ),
+    E21_PROGRESSION_LOCALE_ADDITIONS.hi
   ),
 };

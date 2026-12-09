@@ -8,10 +8,7 @@
  * Defeat is always recoverable: returns player to safe point and never deletes companions.
  */
 
-import {
-  getEquippedFunctionsForCompanion,
-  type CompanionFunctionDef,
-} from './companionCatalog';
+import { resolveEquippedFunctions, type CompanionFunctionDef } from './companionCatalog';
 import {
   awardCompanionXp,
   recoverCompanionAtSafePoint,
@@ -124,7 +121,12 @@ export function createCombatSession(
   seed = 1901
 ): CombatSessionState {
   const normalizedSeed = Math.floor(seed) >>> 0 || 1901;
-  const functions = getEquippedFunctionsForCompanion(companion.id, companion.form);
+  const functions = resolveEquippedFunctions(
+    companion.id,
+    companion.level,
+    companion.form,
+    companion.equippedFunctionIds
+  );
   const cooldowns: Record<string, number> = {};
   for (const fn of functions) {
     cooldowns[fn.id] = 0;

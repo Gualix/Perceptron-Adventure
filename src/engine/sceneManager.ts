@@ -97,6 +97,7 @@ export interface WorldSceneManagerOptions {
   readonly initialNpcIndicators?: Readonly<Record<string, NpcIndicatorState>>;
   readonly initialNimboFollowing?: boolean;
   readonly initialFirstEcoCleared?: boolean;
+  readonly initialNimboForm?: 1 | 2 | 3;
   readonly reducedMotion: boolean;
   readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
   readonly onContextLostChange: (lost: boolean) => void;
@@ -120,6 +121,7 @@ export interface WorldSceneManagerController {
   setCompanionState(state: {
     readonly nimboFollowing: boolean;
     readonly firstEcoCleared: boolean;
+    readonly nimboForm?: 1 | 2 | 3;
   }): void;
   setVirtualMovement(moveX: number, moveZ: number, sprint?: boolean): void;
   interact(): Promise<ZoneTrigger | null>;
@@ -519,6 +521,7 @@ export function createWorldSceneManager(
   let nimboFollowing = options.initialNimboFollowing ?? false;
   let firstEcoCleared = options.initialFirstEcoCleared ?? false;
   const nimboRig = buildNimboRig();
+  nimboRig.setForm(options.initialNimboForm ?? 1);
   nimboRig.root.visible = false;
   scene.add(nimboRig.root);
   let nimboPosX = 0;
@@ -1586,6 +1589,9 @@ export function createWorldSceneManager(
       const wasFollowing = nimboFollowing;
       nimboFollowing = state.nimboFollowing;
       firstEcoCleared = state.firstEcoCleared;
+      if (state.nimboForm) {
+        nimboRig.setForm(state.nimboForm);
+      }
       if (nimboFollowing && !wasFollowing) {
         nimboInitialized = false;
       }

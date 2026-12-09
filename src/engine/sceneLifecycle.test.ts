@@ -2295,15 +2295,20 @@ test('E19 procedural Nimbo Form 1 and Eco de Ruido rigs uphold strict matte PBR,
   });
 
   assert.ok(
-    nimboMeshes >= 4 && nimboMeshes <= 8,
-    `Expected 4..8 meshes for Nimbo, got ${nimboMeshes}`
+    nimboMeshes >= 4 && nimboMeshes <= 10,
+    `Expected 4..10 meshes for Nimbo (3 forms), got ${nimboMeshes}`
   );
   assert.ok(
     ecoMeshes >= 3 && ecoMeshes <= 6,
     `Expected 3..6 meshes for Eco, got ${ecoMeshes}`
   );
 
+  nimbo.setForm(1);
   nimbo.update(1.25, false);
+  nimbo.setForm(2);
+  nimbo.update(1.75, false);
+  nimbo.setForm(3);
+  nimbo.update(2.25, false);
   eco.update(1.25, false);
   nimbo.update(2.5, true);
   eco.update(2.5, true);

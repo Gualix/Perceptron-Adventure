@@ -1,9 +1,9 @@
-# PERCEPTRON — Crónica de los Siete Dominios (E20 · Alpha+)
+# PERCEPTRON — Crónica de los Siete Dominios (E21 · Progresión P4)
 
 RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
-Etapas **E00–E20 (Hito Alpha + Workshop)** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente etapa de producto: **E21 — Progresión (niveles 1–30, certificaciones, 3 formas)** o cierre de operación Linode (**E14**) conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
+Etapas **E00–E21 (Alpha + Workshop + Progresión 1–30)** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente etapa de producto: **E22 — Pixel y equipos** (o cierre de operación Linode **E14**) conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (`E00–E20`)
+## Estado actual (`E00–E21`)
 
 - **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
 - **Ingeniería, auditoría y CI/CD (E06–E07, E14 parcial):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
@@ -18,6 +18,8 @@ Etapas **E00–E20 (Hito Alpha + Workshop)** completadas y verificadas; desplieg
   - **Compañero 3D y UI en 5 idiomas:** `nimboRigBuilder.ts` (seguimiento suave en todas las zonas) y `ecoRigBuilder.ts` (PBR mate estricto), misión `quest_nimbo_awakening`, Ficha de Nimbo (`C`), combate por turnos contra el **Eco de Ruido**, minijuego **Lluvia de datos** y persistencia retrocompatible (`83/83` pruebas en verde).
 - **Workshop (E20):**
   - **Dos estaciones y módulos:** `workshopEngine.ts`, `WorkshopModal.tsx` (tecla `T` y terraza del molino), entrenamiento por actividades y tiempo activo de juego (sin esperas de horas reales), estación de recuperación, 3 módulos equipables, invariante de agente entrenando no activo reflejada en 3D/combate, 5 idiomas (`e20Workshop.ts`) y persistencia retrocompatible (`87/87` pruebas en verde).
+- **Progresión 1–30, Certificaciones y 3 Formas (E21):**
+  - **Núcleo / Especialista / Maestro:** niveles `1–30`, puertas de certificación `10→11` y `20→21` con `pendingXp` sin pérdida, equipamiento dinámico de `3/4/5` funciones, evolución visual 3D mate en `nimboRigBuilder.ts`, migraciones retrocompatibles desde E19/E20, 5 idiomas (`e21Progression.ts`) y `90/90` pruebas en verde.
 
 ## Comandos reproducibles en local
 

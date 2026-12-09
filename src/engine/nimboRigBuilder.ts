@@ -9,6 +9,7 @@ import { mergeStaticGeometries } from './dioramaProps';
 
 export interface NimboRigHandle {
   readonly root: THREE.Group;
+  setForm(form: 1 | 2 | 3): void;
   update(elapsedSec: number, reducedMotion: boolean): void;
   dispose(): void;
 }
@@ -139,6 +140,55 @@ export function buildNimboRig(): NimboRigHandle {
   geometries.push(sparksGeo);
   materials.push(sparksMat);
 
+  // 4b. Form 2 (Especialista) Faceted Information Crystal Halo (1 merged matte draw call)
+  const haloPivot = new THREE.Group();
+  const haloNodes: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 4; i += 1) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const prism = new THREE.OctahedronGeometry(0.085, 0);
+    prism.scale(0.8, 1.4, 0.8);
+    prism.translate(Math.cos(a) * 0.62, 0.16, Math.sin(a) * 0.62);
+    haloNodes.push(prism);
+  }
+  const haloGeo = mergeStaticGeometries(haloNodes);
+  const haloMat = new THREE.MeshStandardMaterial({
+    color: '#38bdf8',
+    roughness: 0.78,
+    metalness: 0.08,
+    flatShading: true,
+  });
+  const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+  haloMesh.castShadow = true;
+  haloPivot.add(haloMesh);
+  haloPivot.visible = false;
+  bodyPivot.add(haloPivot);
+  geometries.push(haloGeo);
+  materials.push(haloMat);
+
+  // 4c. Form 3 (Maestro) Golden-Sky Geometric Crown (1 merged matte draw call)
+  const crownPivot = new THREE.Group();
+  const crownNodes: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const a = (i / 6) * Math.PI * 2;
+    const spire = new THREE.ConeGeometry(0.075, 0.24, 4);
+    spire.translate(Math.cos(a) * 0.36, 0.44, Math.sin(a) * 0.36);
+    crownNodes.push(spire);
+  }
+  const crownGeo = mergeStaticGeometries(crownNodes);
+  const crownMat = new THREE.MeshStandardMaterial({
+    color: '#eab308',
+    roughness: 0.8,
+    metalness: 0.1,
+    flatShading: true,
+  });
+  const crownMesh = new THREE.Mesh(crownGeo, crownMat);
+  crownMesh.castShadow = true;
+  crownPivot.add(crownMesh);
+  crownPivot.visible = false;
+  bodyPivot.add(crownPivot);
+  geometries.push(crownGeo);
+  materials.push(crownMat);
+
   // 5. Soft Ground Contact Shadow
   const shadowGeo = new THREE.CircleGeometry(0.32, 12);
   shadowGeo.rotateX(-Math.PI / 2);
@@ -158,16 +208,30 @@ export function buildNimboRig(): NimboRigHandle {
 
   return {
     root,
+    setForm(form: 1 | 2 | 3): void {
+      const scale = form === 3 ? 1.24 : form === 2 ? 1.12 : 1.0;
+      bodyPivot.scale.setScalar(scale);
+      haloPivot.visible = form >= 2;
+      crownPivot.visible = form >= 3;
+    },
     update(elapsedSec: number, reducedMotion: boolean): void {
       if (reducedMotion) {
         bodyPivot.position.y = 0.92;
         bodyPivot.rotation.z = 0;
         sparkPivot.rotation.y = 0;
+        haloPivot.rotation.y = 0;
+        crownPivot.rotation.y = 0;
         return;
       }
       bodyPivot.position.y = 0.92 + Math.sin(elapsedSec * 2.7) * 0.11;
       bodyPivot.rotation.z = Math.sin(elapsedSec * 1.6) * 0.06;
       sparkPivot.rotation.y = elapsedSec * 1.35;
+      if (haloPivot.visible) {
+        haloPivot.rotation.y = -elapsedSec * 0.95;
+      }
+      if (crownPivot.visible) {
+        crownPivot.rotation.y = elapsedSec * 0.65;
+      }
     },
     dispose(): void {
       for (const geo of geometries) {

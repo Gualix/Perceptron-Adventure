@@ -1,9 +1,9 @@
 # Estado del Roadmap — PERCEPTRON
 
 Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md` §10.  
-Última sincronización: **E20 — Workshop completado**.
+Última sincronización: **E21 — Progresión completada**.
 
-## Etapas completadas y en curso (`E00–E20`)
+## Etapas completadas y en curso (`E00–E21`)
 
 | ID | Etapa | Hito | Estado | Evidencia clave |
 |---|---|---|---|---|
@@ -33,14 +33,14 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E18.2 | Reconstrucción del Bosque de Aldea Brisa (`sendero_cristales`) | P3 | Completado y desplegado | Terreno hex-equilátero uniforme (`14` anillos, sin pinwheel), borde y acantilado sellados 360°, Estación PERCEPTRON anclada, Ceiba gigante, Cueva de Cristales, arroyo translúcido animado + puente con estribos + cascada SE, flora densa y horizonte de mar de nubes (`buildScenicArenalHorizon`), `< 150` DC y `74/74` pruebas frontend en verde |
 | E19 | Primer compañero (Nimbo) y primer Eco | P3 (**Alpha**) | **Completado en local y CI** | `companionCatalog.ts`, `companionState.ts`, `combatEngine.ts` (máquina de estados canónica determinista con semilla, tokens nunca negativos, enfriamientos y derrota recuperable a punto seguro), `lluviaDeDatos.ts`, rigs 3D mate `nimboRigBuilder.ts` (seguimiento suave) y `ecoRigBuilder.ts`, misión `quest_nimbo_awakening`, UI (`CompanionSheetModal` tecla `C`, `CombatEncounterOverlay`, `LluviaDeDatosOverlay`) en 5 idiomas (`e19Alpha.ts`), persistencia `nimboState` retrocompatible y `83/83` pruebas en verde |
 | E20 | Workshop | P3+ | **Completado en local y CI** | `workshopEngine.ts` + `workshopEngine.test.ts`: dos estaciones (Entrenamiento por actividades/tiempo activo de juego sin esperas de horas reales y Recuperación), 3 módulos (`mod_signal_amp`, `mod_calm_core`, `mod_quick_sync`), invariante estricta de agente entrenando no activo (reflejado en 3D y combate), `WorkshopModal.tsx` (tecla `T` y terraza del molino), 5 idiomas (`e20Workshop.ts`), persistencia `workshopState` retrocompatible y `87/87` pruebas en verde |
+| E21 | Progresión | P4 | **Completado en local y CI** | `companionCatalog.ts`, `companionState.ts`, `progression.test.ts`: niveles `1–30`, certificaciones `10→11` y `20→21` con acumulación de `pendingXp` sin pérdida, 3 formas canónicas (*Núcleo / Especialista / Maestro*) con reflejo 3D mate en `nimboRigBuilder.ts`, equipamiento dinámico de `3/4/5` funciones (`cascada_datos`, `horizonte_cristal`, `eco_resonante`), migración retrocompatible desde E19/E20, 5 idiomas (`e21Progression.ts`) y `90/90` pruebas en verde |
 
-## Hoja de ruta de continuación (`E14 cierre · E21–E27`)
+## Hoja de ruta de continuación (`E14 cierre · E22–E27`)
 
 | ID | Etapa | Hito | Estado | Alcance clave |
 |---|---|---|---|---|
 | E14 (cierre) | Operación Linode completa | P2 | **Pendiente de cierre** | Dominio + HTTPS/TLS, backups externos de PostgreSQL + restauración probada, monitoreo y prueba de rollback |
-| E21 | Progresión | P4 | **Siguiente (producto)** | Niveles `1–30`, certificaciones (`10→11`, `20→21`), 3 formas y desbloqueo de habilidades (`3/4/5`) |
-| E22 | Pixel y equipos | P4 | Pendiente | Segundo Primario (*Percepción* / *Patrón perdido*), Bosque de Datos bajo `ESTANDAR_ISLAS_Y_ZONAS.md` y límite de 3 activos |
+| E22 | Pixel y equipos | P4 | **Siguiente (producto)** | Segundo Primario (*Percepción* / *Patrón perdido*), Bosque de Datos bajo `ESTANDAR_ISLAS_Y_ZONAS.md` y límite de 3 activos |
 | E23 | Resto de Primarios | P4 | Pendiente | Vector, Crono, Lumo, Nodo y Prisma (21 formas y 5 minijuegos) |
 | E24 | Territorios | P4 | Pendiente | 5 territorios y 26 ubicaciones por paquetes (iniciando por Plaza de la Ciencia desde el portal sur de Aldea Brisa) |
 | E25 | Campaña | P4 | Pendiente | Adaptación de 42 capítulos, Ivo, Aster, NEXO y epílogo |

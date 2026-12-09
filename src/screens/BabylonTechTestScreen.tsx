@@ -22,7 +22,12 @@ import {
 } from 'lucide-react';
 import { getNpcsForZone } from '../content/narrativeCatalog';
 import type { ProtagonistProfile } from '../core/avatar';
-import { awardCompanionXp, type CompanionProgressState } from '../core/companionState';
+import {
+  approveCertification,
+  awardCompanionXp,
+  toggleEquippedFunction,
+  type CompanionProgressState,
+} from '../core/companionState';
 import {
   advanceWorkshopByActivity,
   advanceWorkshopByPlaySeconds,
@@ -332,8 +337,9 @@ export function BabylonTechTestScreen({
     controllerRef.current?.setCompanionState({
       nimboFollowing: nimboJoined && !nimboTraining,
       firstEcoCleared,
+      nimboForm: nimboState.form,
     });
-  }, [firstEcoCleared, nimboJoined, nimboTraining]);
+  }, [firstEcoCleared, nimboJoined, nimboState.form, nimboTraining]);
 
   const anyModalOpen = Boolean(
     activeDialogue ||
@@ -815,11 +821,20 @@ export function BabylonTechTestScreen({
         />
       ) : null}
 
-      {/* E19 Companion Sheet Modal (hotkey C) */}
+      {/* E19/E21 Companion Sheet Modal (hotkey C) */}
       {companionSheetOpen ? (
         <CompanionSheetModal
           companion={nimboState}
           isFollowing={nimboJoined && !nimboTraining}
+          onApproveCertification={(tier) => {
+            const res = approveCertification(nimboState, tier);
+            if (res.ok) {
+              onUpdateNimboState(res.companion);
+            }
+          }}
+          onToggleFunction={(fnId) => {
+            onUpdateNimboState(toggleEquippedFunction(nimboState, fnId));
+          }}
           onOpenLluvia={() => {
             setCompanionSheetOpen(false);
             setLluviaOpen(true);

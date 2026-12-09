@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.21.0-e21] — Etapa E21: Progresión, certificaciones y 3 formas (P4)
+- Implementadas las reglas puras de progresión `1–30` en `src/core/companionCatalog.ts`, `companionState.ts` y `progression.test.ts`: puertas de certificación `10→11` (*Núcleo → Especialista*) y `20→21` (*Especialista → Maestro*) con acumulación de `pendingXp` sin pérdida y liberación automática al aprobar.
+- Ampliado el equipamiento dinámico de funciones (`3/4/5` ranuras según forma) con `eco_resonante`, `cascada_datos` y `horizonte_cristal` integrados en combate (`combatEngine.ts`) y migración retrocompatible para guardados E19/E20.
+- Añadido reflejo 3D mate de las 3 formas de Nimbo en `nimboRigBuilder.ts` (`setForm(1 | 2 | 3)`), controles de certificación y equipamiento en `CompanionSheetModal.tsx`, 5 idiomas en `src/content/locales/e21Progression.ts` y `90/90` pruebas en verde.
+
 ## [0.20.0-e20] — Etapa E20: Workshop (P3+)
 - Implementado motor puro del Workshop (`src/core/workshopEngine.ts` + `workshopEngine.test.ts`): dos estaciones (**Entrenamiento** por actividades y tiempo activo de juego sin esperas de horas reales, y **Recuperación** de integridad/tokens), 3 módulos (`mod_signal_amp`, `mod_calm_core`, `mod_quick_sync`) y retiro anticipado sin pérdida para evitar bloqueos mientras Nimbo sea único.
 - Aplicada la invariante canónica obligatoria: un agente en entrenamiento no puede integrar el equipo activo, deja de seguir a Mito en la escena 3D y queda bloqueado para combate hasta reclamar o retirarlo.
