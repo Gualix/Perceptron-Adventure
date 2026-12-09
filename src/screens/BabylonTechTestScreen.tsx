@@ -21,6 +21,8 @@ import {
   X,
 } from 'lucide-react';
 import { getNpcsForZone } from '../content/narrativeCatalog';
+import { getCompanionSpecies } from '../core/companionCatalog';
+import { getLocationDossier } from '../core/territoryAtlas';
 import type { ProtagonistProfile } from '../core/avatar';
 import {
   ECO_ESPEJISMO_DATOS,
@@ -79,6 +81,7 @@ import { CompanionSheetModal } from '../components/world/CompanionSheetModal';
 import { LluviaDeDatosOverlay } from '../components/world/LluviaDeDatosOverlay';
 import { PatronPerdidoOverlay } from '../components/world/PatronPerdidoOverlay';
 import { PrimaryMinigameOverlay } from '../components/world/PrimaryMinigameOverlay';
+import { WorldAtlasModal } from '../components/world/WorldAtlasModal';
 import { WorkshopModal } from '../components/world/WorkshopModal';
 import { useNarrative } from '../components/world/NarrativeContext';
 import {
@@ -190,6 +193,7 @@ export function BabylonTechTestScreen({
   const [journalOpen, setJournalOpen] = useState(false);
   const [companionSheetOpen, setCompanionSheetOpen] = useState(false);
   const [workshopOpen, setWorkshopOpen] = useState(false);
+  const [atlasOpen, setAtlasOpen] = useState(false);
   const [activeCombatEncounter, setActiveCombatEncounter] =
     useState<EcoEncounterDef | null>(null);
   const [lluviaOpen, setLluviaOpen] = useState(false);
@@ -415,6 +419,7 @@ export function BabylonTechTestScreen({
     activeInspection ||
     companionSheetOpen ||
     workshopOpen ||
+    atlasOpen ||
     activeCombatEncounter ||
     lluviaOpen ||
     patronOpen ||
@@ -461,6 +466,8 @@ export function BabylonTechTestScreen({
           setCompanionSheetOpen(false);
         } else if (workshopOpen) {
           setWorkshopOpen(false);
+        } else if (atlasOpen) {
+          setAtlasOpen(false);
         } else if (journalOpen) {
           setJournalOpen(false);
         } else if (activeInspection) {
@@ -523,7 +530,38 @@ export function BabylonTechTestScreen({
         setActiveInspection(null);
         setJournalOpen(false);
         setCompanionSheetOpen(false);
+        setAtlasOpen(false);
         setWorkshopOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        event.code === 'KeyG' &&
+        !event.repeat &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !activeDialogue &&
+        !activeCombatEncounter &&
+        !lluviaOpen &&
+        !patronOpen
+      ) {
+        const target = event.target;
+        if (
+          target instanceof HTMLElement &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable)
+        ) {
+          return;
+        }
+        event.preventDefault();
+        setActiveInspection(null);
+        setJournalOpen(false);
+        setCompanionSheetOpen(false);
+        setWorkshopOpen(false);
+        setAtlasOpen((prev) => !prev);
         return;
       }
 
@@ -583,6 +621,7 @@ export function BabylonTechTestScreen({
     activeInspection,
     activePrimaryMinigame,
     anyModalOpen,
+    atlasOpen,
     closeDialogue,
     companionSheetOpen,
     journalOpen,
@@ -1123,6 +1162,18 @@ export function BabylonTechTestScreen({
         />
       ) : null}
 
+      {/* E24 World Archipelago Atlas Modal (hotkey G) */}
+      {atlasOpen ? (
+        <WorldAtlasModal
+          currentZoneId={activeZoneId}
+          onTravelToZone={(targetZoneId) => {
+            void controllerRef.current?.loadZone(targetZoneId);
+          }}
+          onClose={() => setAtlasOpen(false)}
+          t={t}
+        />
+      ) : null}
+
       {/* E16 Inspection Modal (Matte Minimal Soft Neumorphism, Elevation 3) */}
       {activeInspection &&
       activeInspection.inspectTitleKey &&
@@ -1286,6 +1337,52 @@ export function BabylonTechTestScreen({
                   {t('companion.openMinigame')}
                 </button>
               ) : null}
+              {activeInspection.id.startsWith('inspect_monument_')
+                ? (() => {
+                    const dossier = getLocationDossier(activeInspection.zoneId);
+                    const residentId = dossier.primaryEncounterId;
+                    const alreadyRecruited = residentId
+                      ? syncedRoster.recruitedIds.includes(residentId)
+                      : true;
+                    return (
+                      <>
+                        {residentId && !alreadyRecruited ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateTeamRoster(
+                                (prev) =>
+                                  recruitCompanion(prev, residentId, workshopState).roster
+                              );
+                            }}
+                            className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                          >
+                            {t('e24.atlas.recruitPrimary', {
+                              name: t(getCompanionSpecies(residentId).nameKey),
+                            })}
+                          </button>
+                        ) : null}
+                        {residentId && dossier.minigameId ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const mgId = dossier.minigameId;
+                              if (!mgId) return;
+                              setActiveInspection(null);
+                              setActivePrimaryMinigame({
+                                agentId: residentId,
+                                minigameId: mgId,
+                              });
+                            }}
+                            className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
+                          >
+                            {t(`e23.minigames.${dossier.minigameId}.title`)}
+                          </button>
+                        ) : null}
+                      </>
+                    );
+                  })()
+                : null}
               <button
                 type="button"
                 onClick={() => setActiveInspection(null)}
@@ -1441,6 +1538,25 @@ export function BabylonTechTestScreen({
                 >
                   <Wrench className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{t('workshop.hudButton')}</span>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="open-atlas-btn"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setJournalOpen(false);
+                    setCompanionSheetOpen(false);
+                    setWorkshopOpen(false);
+                    closeDialogue();
+                    setAtlasOpen((prev) => !prev);
+                  }}
+                  className={`btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1 text-xs font-bold cursor-pointer ${
+                    atlasOpen ? 'pill-option pill-option-active' : 'pill-option'
+                  }`}
+                >
+                  <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('e24.atlas.hudButton')}</span>
                 </button>
 
                 <button

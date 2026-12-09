@@ -157,7 +157,16 @@ interface FollowCameraFraming {
   readonly maxYaw?: number;
 }
 
-const ZONE_FOLLOW_FRAMING: Readonly<Record<WorldZoneId, FollowCameraFraming>> = {
+const DEFAULT_ISLAND_FOLLOW_FRAMING: FollowCameraFraming = {
+  distance: 9.6,
+  minDistance: 5.8,
+  maxDistance: 14.5,
+  heightOffset: 4.8,
+  lookHeight: 1.2,
+  defaultYaw: 0.08,
+};
+
+const ZONE_FOLLOW_FRAMING: Readonly<Partial<Record<WorldZoneId, FollowCameraFraming>>> = {
   aldea_brisa_casa: {
     distance: 5.7,
     minDistance: 4.2,
@@ -176,23 +185,13 @@ const ZONE_FOLLOW_FRAMING: Readonly<Record<WorldZoneId, FollowCameraFraming>> = 
     lookHeight: 1.2,
     defaultYaw: 0.14,
   },
-  sendero_cristales: {
-    distance: 9.6,
-    minDistance: 5.8,
-    maxDistance: 14.5,
-    heightOffset: 4.8,
-    lookHeight: 1.2,
-    defaultYaw: 0.08,
-  },
-  bosque_datos: {
-    distance: 9.6,
-    minDistance: 5.8,
-    maxDistance: 14.5,
-    heightOffset: 4.8,
-    lookHeight: 1.2,
-    defaultYaw: 0.08,
-  },
+  sendero_cristales: DEFAULT_ISLAND_FOLLOW_FRAMING,
+  bosque_datos: DEFAULT_ISLAND_FOLLOW_FRAMING,
 };
+
+function getFollowFraming(zoneId: WorldZoneId): FollowCameraFraming {
+  return ZONE_FOLLOW_FRAMING[zoneId] ?? DEFAULT_ISLAND_FOLLOW_FRAMING;
+}
 
 // Reusable scratch helpers (zero per-frame GC allocation)
 const _targetCamPos = new THREE.Vector3();
@@ -255,6 +254,10 @@ async function buildZoneLazily(
     const mod = await import('./zones/aldeaBrisaCasaZone');
     return mod.buildAldeaBrisaCasaZone(ctx);
   }
+  if (zoneId === 'aldea_brisa_plaza') {
+    const mod = await import('./zones/aldeaBrisaPlazaZone');
+    return mod.buildAldeaBrisaPlazaZone(ctx);
+  }
   if (zoneId === 'sendero_cristales') {
     const mod = await import('./zones/senderoCristalesZone');
     return mod.buildSenderoCristalesZone(ctx);
@@ -263,8 +266,8 @@ async function buildZoneLazily(
     const mod = await import('./zones/bosqueDatosZone');
     return mod.buildBosqueDatosZone(ctx);
   }
-  const mod = await import('./zones/aldeaBrisaPlazaZone');
-  return mod.buildAldeaBrisaPlazaZone(ctx);
+  const mod = await import('./zones/territoryIslandBuilder');
+  return mod.buildTerritoryIslandZone(zoneId, ctx);
 }
 
 /**
@@ -332,7 +335,15 @@ function buildZoneTriggerMarkers(
 
   for (const trigger of layout.triggers) {
     // Procedural 3D NPCs and full 3D themed portals carry their own diegetic silhouettes
-    if (trigger.kind === 'npc' || THEMED_3D_PORTAL_TRIGGER_IDS.has(trigger.id)) {
+    if (
+      trigger.kind === 'npc' ||
+      THEMED_3D_PORTAL_TRIGGER_IDS.has(trigger.id) ||
+      (trigger.kind === 'portal' &&
+        zoneId !== 'aldea_brisa_casa' &&
+        zoneId !== 'aldea_brisa_plaza' &&
+        zoneId !== 'sendero_cristales' &&
+        zoneId !== 'bosque_datos')
+    ) {
       continue;
     }
     const baseGroundY = groundHeightAt(trigger.x, trigger.z);
@@ -443,8 +454,8 @@ export function createWorldSceneManager(
   let lastInteractionId: string | null = null;
 
   // Follow camera spherical offset
-  let followYaw = ZONE_FOLLOW_FRAMING[activeZoneId].defaultYaw;
-  let followDistance = ZONE_FOLLOW_FRAMING[activeZoneId].distance;
+  let followYaw = getFollowFraming(activeZoneId).defaultYaw;
+  let followDistance = getFollowFraming(activeZoneId).distance;
   let pointerDraggingFollow = false;
   let lastPointerX = 0;
 
@@ -716,7 +727,7 @@ export function createWorldSceneManager(
     if (zoneId === 'aldea_brisa_plaza') {
       return classifyAldeaFootstepSurface(x, z);
     }
-    if (zoneId === 'sendero_cristales' || zoneId === 'bosque_datos') {
+    if (zoneId !== 'aldea_brisa_casa') {
       return 'path';
     }
     return null;
@@ -845,7 +856,7 @@ export function createWorldSceneManager(
   let contextLost = false;
 
   const clampFollowYaw = (zoneId: WorldZoneId, yaw: number): number => {
-    const framing = ZONE_FOLLOW_FRAMING[zoneId];
+    const framing = getFollowFraming(zoneId);
     if (framing.minYaw !== undefined && framing.maxYaw !== undefined) {
       return Math.max(framing.minYaw, Math.min(framing.maxYaw, yaw));
     }
@@ -884,7 +895,7 @@ export function createWorldSceneManager(
   };
 
   const computeFollowCameraTargets = () => {
-    const framing = ZONE_FOLLOW_FRAMING[activeZoneId];
+    const framing = getFollowFraming(activeZoneId);
     const camX = playerState.x + Math.sin(followYaw) * followDistance;
     const camZ = playerState.z + Math.cos(followYaw) * followDistance;
     const groundAtCam = activeZone
@@ -925,7 +936,7 @@ export function createWorldSceneManager(
   };
 
   const applyCameraPreset = (zoneId: WorldZoneId, immediate: boolean) => {
-    const framing = ZONE_FOLLOW_FRAMING[zoneId];
+    const framing = getFollowFraming(zoneId);
     followYaw = framing.defaultYaw;
     followDistance = framing.distance;
 
@@ -1326,7 +1337,7 @@ export function createWorldSceneManager(
     if (cameraMode !== 'follow') {
       return;
     }
-    const framing = ZONE_FOLLOW_FRAMING[activeZoneId];
+    const framing = getFollowFraming(activeZoneId);
     followDistance = Math.max(
       framing.minDistance,
       Math.min(framing.maxDistance, followDistance + Math.sign(event.deltaY) * 0.55)

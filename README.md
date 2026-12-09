@@ -1,9 +1,9 @@
-# PERCEPTRON — Crónica de los Siete Dominios (E23 · 7 Primarios / 21 Formas)
+# PERCEPTRON — Crónica de los Siete Dominios (E24 · 5 Territorios / 26 Ubicaciones)
 
 RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
-Etapas **E00–E23 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas)** completadas y verificadas, incluyendo despliegue continuo en Linode (**E14** cerrado en alcance staging; dominio/HTTPS y backups externos agendados en **E27**). Siguiente etapa: **E24 — Territorios** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
+Etapas **E00–E24 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas + 5 Territorios / 26 Ubicaciones)** completadas y verificadas, incluyendo despliegue continuo en Linode (**E14** cerrado en alcance staging; dominio/HTTPS y backups externos agendados en **E27**). Siguiente etapa: **E25 — Campaña (42 capítulos)** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (`E00–E23`)
+## Estado actual (`E00–E24`)
 
 - **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
 - **Ingeniería, auditoría y CI/CD (E06–E07, E14):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) (dominio/HTTPS y backups externos programados en **E27**).
@@ -24,6 +24,8 @@ Etapas **E00–E23 (Alpha + Workshop + Progresión + 7 Primarios / 21 Formas)** 
   - **4 zonas jugables + 2 Primarios:** nueva isla 3D **Bosque de Datos** (`bosqueDatosZone.ts` bajo `ESTANDAR_ISLAS_Y_ZONAS.md`), **Pixel** (*Percepción*, 3 formas, `pixelRigBuilder.ts`, minijuego **Patrón perdido**), `teamEngine.ts` (aislamiento total, máx. 3 activos, cero duplicados, sinergia *Claridad Visual*), combate con relevo contra **Eco de Espejismo**, Workshop multi-agente, 5 idiomas (`e22PixelTeams.ts`) y `98/98` pruebas en verde.
 - **Resto de Primarios — 7 Primarios / 21 Formas (E23):**
   - **Catálogo completo:** **Vector, Crono, Lumo, Nodo y Prisma** (`42` funciones totales, `4` sinergias de equipo, `7` minijuegos deterministas con `primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`), fábrica 3D mate de `21` formas (`primaryRigFactory.ts`), seguimiento 3D de hasta 3 activos cualquiera, 5 idiomas (`e23AllPrimaries.ts`) y `102/102` pruebas en verde.
+- **Territorios — 5 Territorios / 26 Ubicaciones (E24):**
+  - **Archipiélago completo:** `territoryAtlas.ts` (`5` territorios, `26` ubicaciones conectadas simétricamente por BFS desde `aldea_brisa_plaza` vía `plaza_ciencia`), constructor 3D paramétrico de `7` biomas bajo `ESTANDAR_ISLAS_Y_ZONAS.md` (`territoryIslandBuilder.ts`, `3.2 KB` gzip lazy, `< 150` DC, 0 fugas), **Atlas del Archipiélago** (`WorldAtlasModal.tsx`, tecla `G`), reclutamiento/minijuegos en islas canónicas de Primarios, 5 idiomas (`e24Territories.ts`) y `105/105` pruebas en verde.
 
 ## Comandos reproducibles en local
 

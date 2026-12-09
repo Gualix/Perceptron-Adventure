@@ -43,6 +43,7 @@ import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
 import { buildPixelRig } from './pixelRigBuilder';
 import { buildBosqueDatosZone } from './zones/bosqueDatosZone';
+import { buildTerritoryIslandZone } from './zones/territoryIslandBuilder';
 import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
 import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
@@ -2379,4 +2380,42 @@ test('E23 all 7 Primary 3D rigs x 3 forms (21 canonical forms) uphold strict mat
     rig.dispose();
   }
   assert.equal(formsVerified, 21);
+});
+
+test('E24 all 7 procedural Territory biome archetypes uphold ESTANDAR_ISLAS_Y_ZONAS matte PBR, <150 DC, and zero leaks', () => {
+  const sampleZones: readonly WorldZoneId[] = [
+    'plaza_ciencia',
+    'montanas_vectoriales',
+    'valle_glacial',
+    'isla_termodinamica',
+    'isla_sinaptica',
+    'jardin_fractal',
+    'ciudadela_nexo',
+  ];
+  const assetManager = new ProceduralAssetManager();
+  for (const zoneId of sampleZones) {
+    const scopeId = `zone:e24:${zoneId}`;
+    const zone = buildTerritoryIslandZone(zoneId, {
+      assetManager,
+      scopeId,
+      theme: DIORAMA_PALETTE_THEMES.adventure,
+      quality: 'medium',
+      isSoftwareWebGL: false,
+    });
+    assertStrictMatteTree(zone.root, `e24_biome_${zoneId}`);
+    let dc = 0;
+    zone.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) dc += 1;
+    });
+    assert.ok(dc > 0 && dc < 150, `Expected <150 DC for ${zoneId}, got ${dc}`);
+    assert.ok(Number.isFinite(zone.groundHeightAt(0, 0)));
+    zone.update(0.016, 1.0, false);
+    zone.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+    zone.applyQuality('high');
+    zone.dispose();
+    disposeObject3DTree(zone.root);
+    assetManager.disposeScope(scopeId);
+    assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
+  }
+  assetManager.disposeAll();
 });

@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [0.24.0-e24] — Etapa E24: Territorios — 5 Territorios y 26 Ubicaciones (P4)
+- Creado el atlas puro de dominio (`src/core/territoryAtlas.ts` + `territoryAtlas.test.ts`) con los **5 Territorios** y **26 ubicaciones canónicas** (`5 + 6 + 5 + 6 + 4 = 26`), 7 biomas y grafo 100 % simétrico y conexo BFS desde `aldea_brisa_plaza` (abriendo el portal sur hacia `plaza_ciencia`), propagado a `worldManifest.ts`, `worldCollision.ts` y `worldMinimap.ts`.
+- Construido el generador 3D paramétrico de islas por bioma (`src/engine/zones/territoryIslandBuilder.ts`, `3.2 KB` gzip lazy) conforme a `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`: terreno hex-equilátero de 14 anillos, color plano por triángulo, acantilado sellado 360°, monumento central, Primario residente en 3D (`montanas_vectoriales`, `valle_glacial`, `isla_termodinamica`, `isla_sinaptica`, `jardin_fractal`), portales temáticos (`buildThemedPortal`), PBR mate estricto, `< 150` draw calls y 0 fugas de memoria verificadas en `sceneLifecycle.test.ts`.
+- Añadido el **Atlas del Archipiélago** interactivo (`src/components/world/WorldAtlasModal.tsx`, tecla `G` y dock HUD), interacciones de monumento para reclutar Primarios y lanzar sus minijuegos en territorio, traducciones completas en los 5 idiomas (`src/content/locales/e24Territories.ts`) y `105/105` pruebas en verde.
+
 ## [0.23.0-e23] — Etapa E23: Resto de Primarios — 7 Primarios y 21 Formas (P4)
 - Completado el catálogo canónico de los **7 Primarios** en `src/core/companionCatalog.ts` añadiendo **Vector** (*Acción*), **Crono** (*Memoria/Predicción*), **Lumo** (*Energía/Cómputo*), **Nodo** (*Razonamiento*) y **Prisma** (*Aprendizaje*) con **21 formas** (`7 × 3`) y **42 funciones** (`6` por agente).
 - Implementados los 5 minijuegos deterministas restantes (`src/core/primaryMinigames.ts` + `PrimaryMinigameOverlay.tsx`: *Laboratorio de trayectorias*, *El siguiente instante*, *Equilibrio de recursos*, *Red lógica* y *Descenso del error*) y 3 nuevas sinergias de equipo (`impulso_predictivo`, `circuito_razonado`, `sintesis_aprendizaje`).

@@ -13,6 +13,7 @@ import {
   buildRioBrisaCollisionBlockers,
   getAldeaPerimeterWallInnerRadius,
 } from './aldeaTerrainMath';
+import { TERRITORY_LOCATION_DOSSIERS, type LocationDossier } from './territoryAtlas';
 import type { WorldZoneId } from './worldManifest';
 
 export interface WalkableBoxRegion {
@@ -192,449 +193,465 @@ function buildWalkableKioskColliders(): readonly CircleObstacle[] {
   return obs;
 }
 
-const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<Record<WorldZoneId, ZoneNavigationLayout>> =
-  {
-    aldea_brisa_casa: {
-      zoneId: 'aldea_brisa_casa',
-      // Full collider radius (0.42m) + 0.08m silhouette cushion = 0.50m from inner baseboards & railings
-      boundaryPadding: 0.08,
-      walkableRegions: [
-        {
-          kind: 'box',
-          // Exact inner baseboard faces (x = ±4.25, z = -3.55) to veranda front railing/posts (z = +4.04)
-          minX: -4.25,
-          maxX: 4.25,
-          minZ: -3.55,
-          maxZ: 4.04,
-        },
-      ],
-      obstacles: [
-        // Bed + headboard sealed past left & back walls so MTV always pushes cleanly into open room
-        { id: 'casa_bed', kind: 'box', minX: -6.0, maxX: -2.1, minZ: -6.0, maxZ: -0.17 },
-        // Bookshelf sealed past back wall, bridging seamlessly from bed to desk to close the 75cm slit
-        {
-          id: 'casa_bookshelf',
-          kind: 'box',
-          minX: -2.15,
-          maxX: 0.25,
-          minZ: -6.0,
-          maxZ: -2.98,
-        },
-        // Study desk sealed past back wall so Mito cannot squeeze behind into the window sill
-        { id: 'casa_desk', kind: 'box', minX: 0.2, maxX: 2.8, minZ: -6.0, maxZ: -1.88 },
-        // Desk stool tucked against front of desk (1.35, -1.78)
-        { id: 'casa_stool', kind: 'circle', cx: 1.35, cz: -1.78, radius: 0.32 },
-        // Explorer supply chest + brass clasp sealed past right wall
-        { id: 'casa_chest', kind: 'box', minX: 3.32, maxX: 6.0, minZ: -0.36, maxZ: 1.06 },
-        // Front interior doorway wall piers + timber jambs flanking the wide 3.88m center passage
-        {
-          id: 'casa_pier_left',
-          kind: 'box',
-          minX: -6.0,
-          maxX: -1.94,
-          minZ: 2.13,
-          maxZ: 2.51,
-        },
-        {
-          id: 'casa_pier_right',
-          kind: 'box',
-          minX: 1.94,
-          maxX: 6.0,
-          minZ: 2.13,
-          maxZ: 2.51,
-        },
-      ],
-      cameraContainment: {
-        // Solid plaster walls, timber door piers, and overhead doorway lintel expanded by ~0.36m camera near-plane margin
-        wallBlockers: [
-          {
-            id: 'wall_back',
-            minX: -4.9,
-            maxX: 4.9,
-            minY: 0,
-            maxY: 4.2,
-            minZ: -4.2,
-            maxZ: -3.24,
-          },
-          {
-            id: 'wall_left',
-            minX: -4.9,
-            maxX: -3.94,
-            minY: 0,
-            maxY: 4.2,
-            minZ: -4.2,
-            maxZ: 2.7,
-          },
-          {
-            id: 'wall_right',
-            minX: 3.94,
-            maxX: 4.9,
-            minY: 0,
-            maxY: 4.2,
-            minZ: -4.2,
-            maxZ: 2.7,
-          },
-          {
-            id: 'pier_left',
-            minX: -4.9,
-            maxX: -1.62,
-            minY: 0,
-            maxY: 4.2,
-            minZ: 1.8,
-            maxZ: 2.84,
-          },
-          {
-            id: 'pier_right',
-            minX: 1.62,
-            maxX: 4.9,
-            minY: 0,
-            maxY: 4.2,
-            minZ: 1.8,
-            maxZ: 2.84,
-          },
-          {
-            id: 'door_lintel',
-            minX: -2.4,
-            maxX: 2.4,
-            minY: 2.95,
-            maxY: 4.2,
-            minZ: 1.85,
-            maxZ: 2.78,
-          },
-        ],
-        interiorMaxZ: 2.5,
-        minInteriorY: 0.75,
-        maxInteriorY: 3.35,
-        cutawayRoofClearY: 4.4,
-        minDistanceFromTarget: 1.65,
+const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
+  Record<
+    'aldea_brisa_casa' | 'aldea_brisa_plaza' | 'sendero_cristales' | 'bosque_datos',
+    ZoneNavigationLayout
+  >
+> = {
+  aldea_brisa_casa: {
+    zoneId: 'aldea_brisa_casa',
+    // Full collider radius (0.42m) + 0.08m silhouette cushion = 0.50m from inner baseboards & railings
+    boundaryPadding: 0.08,
+    walkableRegions: [
+      {
+        kind: 'box',
+        // Exact inner baseboard faces (x = ±4.25, z = -3.55) to veranda front railing/posts (z = +4.04)
+        minX: -4.25,
+        maxX: 4.25,
+        minZ: -3.55,
+        maxZ: 4.04,
       },
-      triggers: [
+    ],
+    obstacles: [
+      // Bed + headboard sealed past left & back walls so MTV always pushes cleanly into open room
+      { id: 'casa_bed', kind: 'box', minX: -6.0, maxX: -2.1, minZ: -6.0, maxZ: -0.17 },
+      // Bookshelf sealed past back wall, bridging seamlessly from bed to desk to close the 75cm slit
+      {
+        id: 'casa_bookshelf',
+        kind: 'box',
+        minX: -2.15,
+        maxX: 0.25,
+        minZ: -6.0,
+        maxZ: -2.98,
+      },
+      // Study desk sealed past back wall so Mito cannot squeeze behind into the window sill
+      { id: 'casa_desk', kind: 'box', minX: 0.2, maxX: 2.8, minZ: -6.0, maxZ: -1.88 },
+      // Desk stool tucked against front of desk (1.35, -1.78)
+      { id: 'casa_stool', kind: 'circle', cx: 1.35, cz: -1.78, radius: 0.32 },
+      // Explorer supply chest + brass clasp sealed past right wall
+      { id: 'casa_chest', kind: 'box', minX: 3.32, maxX: 6.0, minZ: -0.36, maxZ: 1.06 },
+      // Front interior doorway wall piers + timber jambs flanking the wide 3.88m center passage
+      {
+        id: 'casa_pier_left',
+        kind: 'box',
+        minX: -6.0,
+        maxX: -1.94,
+        minZ: 2.13,
+        maxZ: 2.51,
+      },
+      {
+        id: 'casa_pier_right',
+        kind: 'box',
+        minX: 1.94,
+        maxX: 6.0,
+        minZ: 2.13,
+        maxZ: 2.51,
+      },
+    ],
+    cameraContainment: {
+      // Solid plaster walls, timber door piers, and overhead doorway lintel expanded by ~0.36m camera near-plane margin
+      wallBlockers: [
         {
-          id: 'portal_casa_to_plaza',
-          zoneId: 'aldea_brisa_casa',
-          kind: 'portal',
-          x: 0.0,
-          z: 3.35,
-          radius: 1.45,
-          labelKey: 'interaction.triggers.exitToPlaza.label',
-          actionKey: 'interaction.triggers.exitToPlaza.action',
-          targetZoneId: 'aldea_brisa_plaza',
-          targetSpawnPointId: 'from_casa',
+          id: 'wall_back',
+          minX: -4.9,
+          maxX: 4.9,
+          minY: 0,
+          maxY: 4.2,
+          minZ: -4.2,
+          maxZ: -3.24,
         },
         {
-          id: 'inspect_dario_desk',
-          zoneId: 'aldea_brisa_casa',
-          kind: 'inspect',
-          x: 1.5,
-          z: -0.95,
-          radius: 1.65,
-          labelKey: 'interaction.triggers.darioDesk.label',
-          actionKey: 'interaction.triggers.darioDesk.action',
-          inspectTitleKey: 'interaction.inspect.darioDesk.title',
-          inspectBodyKey: 'interaction.inspect.darioDesk.body',
+          id: 'wall_left',
+          minX: -4.9,
+          maxX: -3.94,
+          minY: 0,
+          maxY: 4.2,
+          minZ: -4.2,
+          maxZ: 2.7,
+        },
+        {
+          id: 'wall_right',
+          minX: 3.94,
+          maxX: 4.9,
+          minY: 0,
+          maxY: 4.2,
+          minZ: -4.2,
+          maxZ: 2.7,
+        },
+        {
+          id: 'pier_left',
+          minX: -4.9,
+          maxX: -1.62,
+          minY: 0,
+          maxY: 4.2,
+          minZ: 1.8,
+          maxZ: 2.84,
+        },
+        {
+          id: 'pier_right',
+          minX: 1.62,
+          maxX: 4.9,
+          minY: 0,
+          maxY: 4.2,
+          minZ: 1.8,
+          maxZ: 2.84,
+        },
+        {
+          id: 'door_lintel',
+          minX: -2.4,
+          maxX: 2.4,
+          minY: 2.95,
+          maxY: 4.2,
+          minZ: 1.85,
+          maxZ: 2.78,
         },
       ],
+      interiorMaxZ: 2.5,
+      minInteriorY: 0.75,
+      maxInteriorY: 3.35,
+      cutawayRoofClearY: 4.4,
+      minDistanceFromTarget: 1.65,
     },
-    aldea_brisa_plaza: {
-      zoneId: 'aldea_brisa_plaza',
-      boundaryPadding: 0,
-      walkableRegions: [
-        // Main expanded Aldea Brisa meadow synced directly to the inner face of the stone perimeter wall
-        {
-          kind: 'island_perimeter',
-          cx: 0.0,
-          cz: 0.0,
-        },
-        // Generous walkable arched timber bridge corridor over Río Brisa (x in [-3.52, -0.48], z in [12.9, 18.2])
-        {
-          kind: 'box',
-          minX: -3.52,
-          maxX: -0.48,
-          minZ: 12.9,
-          maxZ: 18.2,
-        },
-        // South landing beyond the bridge (framed cleanly by the stone perimeter wall behind it)
-        {
-          kind: 'circle',
-          cx: -2.0,
-          cz: 20.4,
-          radius: 3.1,
-        },
-      ],
-      obstacles: [
-        // Walkable Central Plaza hexagonal kiosk (compact crystal plinth + 6 columns + 4 balustraded sides; North & South stairs open!)
-        ...buildWalkableKioskColliders(),
-        // Casa de Mito (-12.2, -2.0)
-        { id: 'plaza_cottage_mito', kind: 'circle', cx: -12.2, cz: -2.0, radius: 2.35 },
-        // Capilla blanca (+4.6, -10.4)
-        { id: 'plaza_cottage_capilla', kind: 'circle', cx: 4.6, cz: -10.4, radius: 2.55 },
-        // Distinct village houses tuned snugly to their real footprints
-        { id: 'plaza_cottage_nw', kind: 'circle', cx: -5.8, cz: -8.8, radius: 1.98 },
-        { id: 'plaza_cottage_e', kind: 'circle', cx: 8.4, cz: -1.6, radius: 2.08 },
-        { id: 'plaza_cottage_ne', kind: 'circle', cx: 13.8, cz: -7.4, radius: 1.96 },
-        { id: 'plaza_cottage_se', kind: 'circle', cx: 2.8, cz: 9.6, radius: 2.05 },
-        // 3 Modern Wind Turbines (Eólicas) on the NE hill
-        { id: 'plaza_turbine_1', kind: 'circle', cx: 12.0, cz: -13.6, radius: 0.9 },
-        { id: 'plaza_turbine_2', kind: 'circle', cx: 15.4, cz: -15.6, radius: 0.98 },
-        { id: 'plaza_turbine_3', kind: 'circle', cx: 18.2, cz: -12.8, radius: 0.85 },
-        // Campo Ganadero hay shelter & cows (-11.2, +8.8)
-        {
-          id: 'plaza_hay_shelter',
-          kind: 'box',
-          minX: -15.25,
-          maxX: -13.15,
-          minZ: 6.55,
-          maxZ: 8.65,
-        },
-        { id: 'plaza_cow_1', kind: 'circle', cx: -11.4, cz: 9.4, radius: 0.8 },
-        { id: 'plaza_cow_2', kind: 'circle', cx: -9.2, cz: 8.0, radius: 0.76 },
-        { id: 'plaza_cow_3', kind: 'circle', cx: -8.6, cz: 10.6, radius: 0.74 },
-        // East pasture cows
-        { id: 'plaza_cow_e1', kind: 'circle', cx: 14.8, cz: -0.4, radius: 0.78 },
-        { id: 'plaza_cow_e2', kind: 'circle', cx: 17.0, cz: 1.2, radius: 0.75 },
-        // Campos de cultivo fenced plot (+8.4..+14.2, +5.2..+10.4)
-        {
-          id: 'plaza_campos_plot',
-          kind: 'box',
-          minX: 8.45,
-          maxX: 14.15,
-          minZ: 5.25,
-          maxZ: 10.35,
-        },
-        // Spaciously set Plaza benches & stylized colonial lamp posts opening a wide promenade ring
-        { id: 'plaza_bench_w', kind: 'circle', cx: -2.65, cz: 4.45, radius: 0.58 },
-        { id: 'plaza_bench_e', kind: 'circle', cx: 2.65, cz: 4.45, radius: 0.58 },
-        { id: 'plaza_lamp_w', kind: 'circle', cx: -4.45, cz: 0.35, radius: 0.28 },
-        { id: 'plaza_lamp_e', kind: 'circle', cx: 4.45, cz: 0.35, radius: 0.28 },
-        // 4 dressed-stone bridge corner piers flanking the north & south bridge ramps
-        {
-          id: 'plaza_bridge_pier_nw',
-          kind: 'circle',
-          cx: -3.72,
-          cz: 13.18,
-          radius: 0.32,
-        },
-        {
-          id: 'plaza_bridge_pier_ne',
-          kind: 'circle',
-          cx: -0.28,
-          cz: 13.18,
-          radius: 0.32,
-        },
-        {
-          id: 'plaza_bridge_pier_sw',
-          kind: 'circle',
-          cx: -3.72,
-          cz: 17.62,
-          radius: 0.32,
-        },
-        {
-          id: 'plaza_bridge_pier_se',
-          kind: 'circle',
-          cx: -0.28,
-          cz: 17.62,
-          radius: 0.32,
-        },
-        // Continuous curve-derived Río Brisa & Remanso lagoon water blockers
-        // (bridge corridor at x=-2.0 and wooden pier at x=5.4, z<=14.65 stay cleanly walkable)
-        ...buildRioBrisaCollisionBlockers(),
-      ],
-      triggers: [
-        {
-          id: 'portal_plaza_to_casa',
-          zoneId: 'aldea_brisa_plaza',
-          kind: 'portal',
-          x: -9.3,
-          z: -1.6,
-          radius: 1.95,
-          labelKey: 'interaction.triggers.enterCasa.label',
-          actionKey: 'interaction.triggers.enterCasa.action',
-          targetZoneId: 'aldea_brisa_casa',
-          targetSpawnPointId: 'from_plaza',
-        },
-        {
-          id: 'portal_plaza_to_sendero',
-          zoneId: 'aldea_brisa_plaza',
-          kind: 'portal',
-          x: -9.2,
-          z: -13.2,
-          radius: 2.1,
-          labelKey: 'interaction.triggers.goToSendero.label',
-          actionKey: 'interaction.triggers.goToSendero.action',
-          targetZoneId: 'sendero_cristales',
-          targetSpawnPointId: 'trailhead',
-        },
-        {
-          id: 'inspect_plaza_beacon',
-          zoneId: 'aldea_brisa_plaza',
-          kind: 'inspect',
-          x: 0.0,
-          z: 1.55,
-          radius: 2.35,
-          labelKey: 'interaction.triggers.plazaBeacon.label',
-          actionKey: 'interaction.triggers.plazaBeacon.action',
-          inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
-          inspectBodyKey: 'interaction.inspect.plazaBeacon.body',
-        },
-        {
-          id: 'inspect_windmill_terrace',
-          zoneId: 'aldea_brisa_plaza',
-          kind: 'inspect',
-          x: 11.6,
-          z: -10.2,
-          radius: 2.0,
-          labelKey: 'interaction.triggers.windmillTerrace.label',
-          actionKey: 'interaction.triggers.windmillTerrace.action',
-          inspectTitleKey: 'interaction.inspect.windmillTerrace.title',
-          inspectBodyKey: 'interaction.inspect.windmillTerrace.body',
-        },
-        {
-          id: 'inspect_islet_lookout',
-          zoneId: 'aldea_brisa_plaza',
-          kind: 'inspect',
-          x: -2.0,
-          z: 19.6,
-          radius: 2.1,
-          labelKey: 'interaction.triggers.isletLookout.label',
-          actionKey: 'interaction.triggers.isletLookout.action',
-          inspectTitleKey: 'interaction.inspect.isletLookout.title',
-          inspectBodyKey: 'interaction.inspect.isletLookout.body',
-        },
-      ],
-    },
-    sendero_cristales: {
-      zoneId: 'sendero_cristales',
-      boundaryPadding: 0,
-      walkableRegions: [
-        // Wide Bosque de Aldea Brisa jungle island (radius 19.2 m)
-        { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
-      ],
-      obstacles: [
-        // PERCEPTRON Research Station (NW: -11.0, -7.2)
-        { id: 'sendero_station_col', kind: 'circle', cx: -11.0, cz: -7.2, radius: 3.3 },
-        // Giant Ceiba Tree trunk (N: 0.0, -14.2)
-        { id: 'sendero_ceiba_col', kind: 'circle', cx: 0.0, cz: -14.2, radius: 2.2 },
-        // Crystal Cave back & flanking rocks (NE: +10.4, -7.4)
-        { id: 'sendero_pillar_l', kind: 'circle', cx: 7.4, cz: -7.2, radius: 1.6 },
-        { id: 'sendero_pillar_r', kind: 'circle', cx: 13.4, cz: -7.2, radius: 1.6 },
-        { id: 'sendero_cave_back', kind: 'circle', cx: 10.4, cz: -9.8, radius: 2.2 },
-        // Wooden PERCEPTRON signpost (-3.2, +2.0)
-        { id: 'sendero_sign_trailhead', kind: 'circle', cx: -3.2, cz: 2.0, radius: 0.42 },
-        // Crystal stream channel blockers (north & south of the walkable stone bridge at z = 6.0)
-        { id: 'sendero_stream_n', kind: 'circle', cx: 7.0, cz: 1.2, radius: 1.45 },
-        { id: 'sendero_stream_s1', kind: 'circle', cx: 8.2, cz: 11.4, radius: 1.95 },
-        { id: 'sendero_stream_s2', kind: 'circle', cx: 9.8, cz: 15.6, radius: 1.95 },
-      ],
-      triggers: [
-        {
-          id: 'portal_sendero_to_plaza',
-          zoneId: 'sendero_cristales',
-          kind: 'portal',
-          x: -5.0,
-          z: 12.6,
-          radius: 2.1,
-          labelKey: 'interaction.triggers.returnToPlaza.label',
-          actionKey: 'interaction.triggers.returnToPlaza.action',
-          targetZoneId: 'aldea_brisa_plaza',
-          targetSpawnPointId: 'from_sendero',
-        },
-        {
-          id: 'inspect_relay_arch',
-          zoneId: 'sendero_cristales',
-          kind: 'inspect',
-          x: 10.2,
-          z: -5.0,
-          radius: 2.2,
-          labelKey: 'interaction.triggers.relayArch.label',
-          actionKey: 'interaction.triggers.relayArch.action',
-          inspectTitleKey: 'interaction.inspect.relayArch.title',
-          inspectBodyKey: 'interaction.inspect.relayArch.body',
-        },
-        {
-          id: 'inspect_station_console',
-          zoneId: 'sendero_cristales',
-          kind: 'inspect',
-          x: -7.8,
-          z: -5.2,
-          radius: 2.1,
-          labelKey: 'interaction.triggers.stationConsole.label',
-          actionKey: 'interaction.triggers.stationConsole.action',
-          inspectTitleKey: 'interaction.inspect.stationConsole.title',
-          inspectBodyKey: 'interaction.inspect.stationConsole.body',
-        },
-        {
-          id: 'portal_sendero_to_bosque',
-          zoneId: 'sendero_cristales',
-          kind: 'portal',
-          x: -11.2,
-          z: 4.8,
-          radius: 2.1,
-          labelKey: 'e22.world.triggers.goToBosqueDatos.label',
-          actionKey: 'e22.world.triggers.goToBosqueDatos.action',
-          targetZoneId: 'bosque_datos',
-          targetSpawnPointId: 'data_trailhead',
-        },
-      ],
-    },
-    bosque_datos: {
-      zoneId: 'bosque_datos',
-      boundaryPadding: 0,
-      walkableRegions: [
-        // Bosque de Datos emerald-digital jungle island (radius 19.2 m)
-        { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
-      ],
-      obstacles: [
-        // Pattern Calibration Terminal monolith (NW: -9.8, -6.4)
-        { id: 'bosque_terminal_col', kind: 'circle', cx: -9.8, cz: -6.4, radius: 2.4 },
-        // Ancient Data Tree trunk (N: 0.0, -13.6)
-        { id: 'bosque_tree_col', kind: 'circle', cx: 0.0, cz: -13.6, radius: 2.1 },
-        // Perception Ring flanking monoliths (NE: +8.6, -5.8)
-        { id: 'bosque_ring_l', kind: 'circle', cx: 5.8, cz: -7.4, radius: 1.2 },
-        { id: 'bosque_ring_r', kind: 'circle', cx: 11.4, cz: -7.4, radius: 1.2 },
-        { id: 'bosque_ring_back', kind: 'circle', cx: 8.6, cz: -9.2, radius: 1.5 },
-        // Trailhead signpost (-2.6, +2.8)
-        { id: 'bosque_sign_col', kind: 'circle', cx: -2.6, cz: 2.8, radius: 0.42 },
-      ],
-      triggers: [
-        {
-          id: 'portal_bosque_to_sendero',
-          zoneId: 'bosque_datos',
-          kind: 'portal',
-          x: -5.2,
-          z: 12.6,
-          radius: 2.1,
-          labelKey: 'e22.world.triggers.returnToSendero.label',
-          actionKey: 'e22.world.triggers.returnToSendero.action',
-          targetZoneId: 'sendero_cristales',
-          targetSpawnPointId: 'from_bosque_datos',
-        },
-        {
-          id: 'inspect_perception_ring',
-          zoneId: 'bosque_datos',
-          kind: 'inspect',
-          x: 8.6,
-          z: -5.8,
-          radius: 2.3,
-          labelKey: 'e22.world.triggers.perceptionRing.label',
-          actionKey: 'e22.world.triggers.perceptionRing.action',
-          inspectTitleKey: 'e22.world.inspect.perceptionRing.title',
-          inspectBodyKey: 'e22.world.inspect.perceptionRing.body',
-        },
-        {
-          id: 'inspect_pattern_terminal',
-          zoneId: 'bosque_datos',
-          kind: 'inspect',
-          x: -7.4,
-          z: -4.6,
-          radius: 2.1,
-          labelKey: 'e22.world.triggers.patternTerminal.label',
-          actionKey: 'e22.world.triggers.patternTerminal.action',
-          inspectTitleKey: 'e22.world.inspect.patternTerminal.title',
-          inspectBodyKey: 'e22.world.inspect.patternTerminal.body',
-        },
-      ],
-    },
-  };
+    triggers: [
+      {
+        id: 'portal_casa_to_plaza',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'portal',
+        x: 0.0,
+        z: 3.35,
+        radius: 1.45,
+        labelKey: 'interaction.triggers.exitToPlaza.label',
+        actionKey: 'interaction.triggers.exitToPlaza.action',
+        targetZoneId: 'aldea_brisa_plaza',
+        targetSpawnPointId: 'from_casa',
+      },
+      {
+        id: 'inspect_dario_desk',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'inspect',
+        x: 1.5,
+        z: -0.95,
+        radius: 1.65,
+        labelKey: 'interaction.triggers.darioDesk.label',
+        actionKey: 'interaction.triggers.darioDesk.action',
+        inspectTitleKey: 'interaction.inspect.darioDesk.title',
+        inspectBodyKey: 'interaction.inspect.darioDesk.body',
+      },
+    ],
+  },
+  aldea_brisa_plaza: {
+    zoneId: 'aldea_brisa_plaza',
+    boundaryPadding: 0,
+    walkableRegions: [
+      // Main expanded Aldea Brisa meadow synced directly to the inner face of the stone perimeter wall
+      {
+        kind: 'island_perimeter',
+        cx: 0.0,
+        cz: 0.0,
+      },
+      // Generous walkable arched timber bridge corridor over Río Brisa (x in [-3.52, -0.48], z in [12.9, 18.2])
+      {
+        kind: 'box',
+        minX: -3.52,
+        maxX: -0.48,
+        minZ: 12.9,
+        maxZ: 18.2,
+      },
+      // South landing beyond the bridge (framed cleanly by the stone perimeter wall behind it)
+      {
+        kind: 'circle',
+        cx: -2.0,
+        cz: 20.4,
+        radius: 3.1,
+      },
+    ],
+    obstacles: [
+      // Walkable Central Plaza hexagonal kiosk (compact crystal plinth + 6 columns + 4 balustraded sides; North & South stairs open!)
+      ...buildWalkableKioskColliders(),
+      // Casa de Mito (-12.2, -2.0)
+      { id: 'plaza_cottage_mito', kind: 'circle', cx: -12.2, cz: -2.0, radius: 2.35 },
+      // Capilla blanca (+4.6, -10.4)
+      { id: 'plaza_cottage_capilla', kind: 'circle', cx: 4.6, cz: -10.4, radius: 2.55 },
+      // Distinct village houses tuned snugly to their real footprints
+      { id: 'plaza_cottage_nw', kind: 'circle', cx: -5.8, cz: -8.8, radius: 1.98 },
+      { id: 'plaza_cottage_e', kind: 'circle', cx: 8.4, cz: -1.6, radius: 2.08 },
+      { id: 'plaza_cottage_ne', kind: 'circle', cx: 13.8, cz: -7.4, radius: 1.96 },
+      { id: 'plaza_cottage_se', kind: 'circle', cx: 2.8, cz: 9.6, radius: 2.05 },
+      // 3 Modern Wind Turbines (Eólicas) on the NE hill
+      { id: 'plaza_turbine_1', kind: 'circle', cx: 12.0, cz: -13.6, radius: 0.9 },
+      { id: 'plaza_turbine_2', kind: 'circle', cx: 15.4, cz: -15.6, radius: 0.98 },
+      { id: 'plaza_turbine_3', kind: 'circle', cx: 18.2, cz: -12.8, radius: 0.85 },
+      // Campo Ganadero hay shelter & cows (-11.2, +8.8)
+      {
+        id: 'plaza_hay_shelter',
+        kind: 'box',
+        minX: -15.25,
+        maxX: -13.15,
+        minZ: 6.55,
+        maxZ: 8.65,
+      },
+      { id: 'plaza_cow_1', kind: 'circle', cx: -11.4, cz: 9.4, radius: 0.8 },
+      { id: 'plaza_cow_2', kind: 'circle', cx: -9.2, cz: 8.0, radius: 0.76 },
+      { id: 'plaza_cow_3', kind: 'circle', cx: -8.6, cz: 10.6, radius: 0.74 },
+      // East pasture cows
+      { id: 'plaza_cow_e1', kind: 'circle', cx: 14.8, cz: -0.4, radius: 0.78 },
+      { id: 'plaza_cow_e2', kind: 'circle', cx: 17.0, cz: 1.2, radius: 0.75 },
+      // Campos de cultivo fenced plot (+8.4..+14.2, +5.2..+10.4)
+      {
+        id: 'plaza_campos_plot',
+        kind: 'box',
+        minX: 8.45,
+        maxX: 14.15,
+        minZ: 5.25,
+        maxZ: 10.35,
+      },
+      // Spaciously set Plaza benches & stylized colonial lamp posts opening a wide promenade ring
+      { id: 'plaza_bench_w', kind: 'circle', cx: -2.65, cz: 4.45, radius: 0.58 },
+      { id: 'plaza_bench_e', kind: 'circle', cx: 2.65, cz: 4.45, radius: 0.58 },
+      { id: 'plaza_lamp_w', kind: 'circle', cx: -4.45, cz: 0.35, radius: 0.28 },
+      { id: 'plaza_lamp_e', kind: 'circle', cx: 4.45, cz: 0.35, radius: 0.28 },
+      // 4 dressed-stone bridge corner piers flanking the north & south bridge ramps
+      {
+        id: 'plaza_bridge_pier_nw',
+        kind: 'circle',
+        cx: -3.72,
+        cz: 13.18,
+        radius: 0.32,
+      },
+      {
+        id: 'plaza_bridge_pier_ne',
+        kind: 'circle',
+        cx: -0.28,
+        cz: 13.18,
+        radius: 0.32,
+      },
+      {
+        id: 'plaza_bridge_pier_sw',
+        kind: 'circle',
+        cx: -3.72,
+        cz: 17.62,
+        radius: 0.32,
+      },
+      {
+        id: 'plaza_bridge_pier_se',
+        kind: 'circle',
+        cx: -0.28,
+        cz: 17.62,
+        radius: 0.32,
+      },
+      // Continuous curve-derived Río Brisa & Remanso lagoon water blockers
+      // (bridge corridor at x=-2.0 and wooden pier at x=5.4, z<=14.65 stay cleanly walkable)
+      ...buildRioBrisaCollisionBlockers(),
+    ],
+    triggers: [
+      {
+        id: 'portal_plaza_to_casa',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'portal',
+        x: -9.3,
+        z: -1.6,
+        radius: 1.95,
+        labelKey: 'interaction.triggers.enterCasa.label',
+        actionKey: 'interaction.triggers.enterCasa.action',
+        targetZoneId: 'aldea_brisa_casa',
+        targetSpawnPointId: 'from_plaza',
+      },
+      {
+        id: 'portal_plaza_to_sendero',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'portal',
+        x: -9.2,
+        z: -13.2,
+        radius: 2.1,
+        labelKey: 'interaction.triggers.goToSendero.label',
+        actionKey: 'interaction.triggers.goToSendero.action',
+        targetZoneId: 'sendero_cristales',
+        targetSpawnPointId: 'trailhead',
+      },
+      {
+        id: 'inspect_plaza_beacon',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'inspect',
+        x: 0.0,
+        z: 1.55,
+        radius: 2.35,
+        labelKey: 'interaction.triggers.plazaBeacon.label',
+        actionKey: 'interaction.triggers.plazaBeacon.action',
+        inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
+        inspectBodyKey: 'interaction.inspect.plazaBeacon.body',
+      },
+      {
+        id: 'inspect_windmill_terrace',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'inspect',
+        x: 11.6,
+        z: -10.2,
+        radius: 2.0,
+        labelKey: 'interaction.triggers.windmillTerrace.label',
+        actionKey: 'interaction.triggers.windmillTerrace.action',
+        inspectTitleKey: 'interaction.inspect.windmillTerrace.title',
+        inspectBodyKey: 'interaction.inspect.windmillTerrace.body',
+      },
+      {
+        id: 'inspect_islet_lookout',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'inspect',
+        x: -2.0,
+        z: 19.6,
+        radius: 2.1,
+        labelKey: 'interaction.triggers.isletLookout.label',
+        actionKey: 'interaction.triggers.isletLookout.action',
+        inspectTitleKey: 'interaction.inspect.isletLookout.title',
+        inspectBodyKey: 'interaction.inspect.isletLookout.body',
+      },
+      {
+        id: 'portal_plaza_to_ciencia',
+        zoneId: 'aldea_brisa_plaza',
+        kind: 'portal',
+        x: 2.6,
+        z: 18.8,
+        radius: 2.1,
+        labelKey: 'e24.world.goToPlazaCiencia.label',
+        actionKey: 'e24.world.goToPlazaCiencia.action',
+        targetZoneId: 'plaza_ciencia',
+        targetSpawnPointId: 'island_entry',
+      },
+    ],
+  },
+  sendero_cristales: {
+    zoneId: 'sendero_cristales',
+    boundaryPadding: 0,
+    walkableRegions: [
+      // Wide Bosque de Aldea Brisa jungle island (radius 19.2 m)
+      { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
+    ],
+    obstacles: [
+      // PERCEPTRON Research Station (NW: -11.0, -7.2)
+      { id: 'sendero_station_col', kind: 'circle', cx: -11.0, cz: -7.2, radius: 3.3 },
+      // Giant Ceiba Tree trunk (N: 0.0, -14.2)
+      { id: 'sendero_ceiba_col', kind: 'circle', cx: 0.0, cz: -14.2, radius: 2.2 },
+      // Crystal Cave back & flanking rocks (NE: +10.4, -7.4)
+      { id: 'sendero_pillar_l', kind: 'circle', cx: 7.4, cz: -7.2, radius: 1.6 },
+      { id: 'sendero_pillar_r', kind: 'circle', cx: 13.4, cz: -7.2, radius: 1.6 },
+      { id: 'sendero_cave_back', kind: 'circle', cx: 10.4, cz: -9.8, radius: 2.2 },
+      // Wooden PERCEPTRON signpost (-3.2, +2.0)
+      { id: 'sendero_sign_trailhead', kind: 'circle', cx: -3.2, cz: 2.0, radius: 0.42 },
+      // Crystal stream channel blockers (north & south of the walkable stone bridge at z = 6.0)
+      { id: 'sendero_stream_n', kind: 'circle', cx: 7.0, cz: 1.2, radius: 1.45 },
+      { id: 'sendero_stream_s1', kind: 'circle', cx: 8.2, cz: 11.4, radius: 1.95 },
+      { id: 'sendero_stream_s2', kind: 'circle', cx: 9.8, cz: 15.6, radius: 1.95 },
+    ],
+    triggers: [
+      {
+        id: 'portal_sendero_to_plaza',
+        zoneId: 'sendero_cristales',
+        kind: 'portal',
+        x: -5.0,
+        z: 12.6,
+        radius: 2.1,
+        labelKey: 'interaction.triggers.returnToPlaza.label',
+        actionKey: 'interaction.triggers.returnToPlaza.action',
+        targetZoneId: 'aldea_brisa_plaza',
+        targetSpawnPointId: 'from_sendero',
+      },
+      {
+        id: 'inspect_relay_arch',
+        zoneId: 'sendero_cristales',
+        kind: 'inspect',
+        x: 10.2,
+        z: -5.0,
+        radius: 2.2,
+        labelKey: 'interaction.triggers.relayArch.label',
+        actionKey: 'interaction.triggers.relayArch.action',
+        inspectTitleKey: 'interaction.inspect.relayArch.title',
+        inspectBodyKey: 'interaction.inspect.relayArch.body',
+      },
+      {
+        id: 'inspect_station_console',
+        zoneId: 'sendero_cristales',
+        kind: 'inspect',
+        x: -7.8,
+        z: -5.2,
+        radius: 2.1,
+        labelKey: 'interaction.triggers.stationConsole.label',
+        actionKey: 'interaction.triggers.stationConsole.action',
+        inspectTitleKey: 'interaction.inspect.stationConsole.title',
+        inspectBodyKey: 'interaction.inspect.stationConsole.body',
+      },
+      {
+        id: 'portal_sendero_to_bosque',
+        zoneId: 'sendero_cristales',
+        kind: 'portal',
+        x: -11.2,
+        z: 4.8,
+        radius: 2.1,
+        labelKey: 'e22.world.triggers.goToBosqueDatos.label',
+        actionKey: 'e22.world.triggers.goToBosqueDatos.action',
+        targetZoneId: 'bosque_datos',
+        targetSpawnPointId: 'data_trailhead',
+      },
+    ],
+  },
+  bosque_datos: {
+    zoneId: 'bosque_datos',
+    boundaryPadding: 0,
+    walkableRegions: [
+      // Bosque de Datos emerald-digital jungle island (radius 19.2 m)
+      { kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.2 },
+    ],
+    obstacles: [
+      // Pattern Calibration Terminal monolith (NW: -9.8, -6.4)
+      { id: 'bosque_terminal_col', kind: 'circle', cx: -9.8, cz: -6.4, radius: 2.4 },
+      // Ancient Data Tree trunk (N: 0.0, -13.6)
+      { id: 'bosque_tree_col', kind: 'circle', cx: 0.0, cz: -13.6, radius: 2.1 },
+      // Perception Ring flanking monoliths (NE: +8.6, -5.8)
+      { id: 'bosque_ring_l', kind: 'circle', cx: 5.8, cz: -7.4, radius: 1.2 },
+      { id: 'bosque_ring_r', kind: 'circle', cx: 11.4, cz: -7.4, radius: 1.2 },
+      { id: 'bosque_ring_back', kind: 'circle', cx: 8.6, cz: -9.2, radius: 1.5 },
+      // Trailhead signpost (-2.6, +2.8)
+      { id: 'bosque_sign_col', kind: 'circle', cx: -2.6, cz: 2.8, radius: 0.42 },
+    ],
+    triggers: [
+      {
+        id: 'portal_bosque_to_sendero',
+        zoneId: 'bosque_datos',
+        kind: 'portal',
+        x: -5.2,
+        z: 12.6,
+        radius: 2.1,
+        labelKey: 'e22.world.triggers.returnToSendero.label',
+        actionKey: 'e22.world.triggers.returnToSendero.action',
+        targetZoneId: 'sendero_cristales',
+        targetSpawnPointId: 'from_bosque_datos',
+      },
+      {
+        id: 'inspect_perception_ring',
+        zoneId: 'bosque_datos',
+        kind: 'inspect',
+        x: 8.6,
+        z: -5.8,
+        radius: 2.3,
+        labelKey: 'e22.world.triggers.perceptionRing.label',
+        actionKey: 'e22.world.triggers.perceptionRing.action',
+        inspectTitleKey: 'e22.world.inspect.perceptionRing.title',
+        inspectBodyKey: 'e22.world.inspect.perceptionRing.body',
+      },
+      {
+        id: 'inspect_pattern_terminal',
+        zoneId: 'bosque_datos',
+        kind: 'inspect',
+        x: -7.4,
+        z: -4.6,
+        radius: 2.1,
+        labelKey: 'e22.world.triggers.patternTerminal.label',
+        actionKey: 'e22.world.triggers.patternTerminal.action',
+        inspectTitleKey: 'e22.world.inspect.patternTerminal.title',
+        inspectBodyKey: 'e22.world.inspect.patternTerminal.body',
+      },
+    ],
+  },
+};
 
 function mergeNarrativeNpcsIntoLayout(
   layout: ZoneNavigationLayout
@@ -668,20 +685,79 @@ function mergeNarrativeNpcsIntoLayout(
   };
 }
 
+function buildGeneratedTerritoryLayout(dossier: LocationDossier): ZoneNavigationLayout {
+  const portalAnchors: readonly [number, number][] = [
+    [0.0, 14.2],
+    [0.0, -14.2],
+    [13.4, 0.0],
+    [-13.4, 0.0],
+  ];
+
+  const triggers: ZoneTrigger[] = dossier.connectedZones.map((targetZoneId, idx) => {
+    const [px, pz] = portalAnchors[idx % portalAnchors.length];
+    return {
+      id: `portal_${dossier.id}_to_${targetZoneId}`,
+      zoneId: dossier.id,
+      kind: 'portal',
+      x: px,
+      z: pz,
+      radius: 2.2,
+      labelKey: 'e24.world.portalGeneric.label',
+      actionKey: 'e24.world.portalGeneric.action',
+      targetZoneId,
+    };
+  });
+
+  triggers.push({
+    id: `inspect_monument_${dossier.id}`,
+    zoneId: dossier.id,
+    kind: 'inspect',
+    x: 0.0,
+    z: 3.4,
+    radius: 2.4,
+    labelKey: 'e24.world.monumentTrigger.label',
+    actionKey: 'e24.world.monumentTrigger.action',
+    inspectTitleKey: dossier.nameKey,
+    inspectBodyKey: dossier.subtitleKey,
+  });
+
+  return {
+    zoneId: dossier.id,
+    boundaryPadding: 0,
+    walkableRegions: [{ kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.0 }],
+    obstacles: [
+      { id: `${dossier.id}_monument_col`, kind: 'circle', cx: 0.0, cz: 0.0, radius: 2.2 },
+    ],
+    triggers,
+  };
+}
+
+function buildAllZoneLayouts(): Record<WorldZoneId, ZoneNavigationLayout> {
+  const map: Partial<Record<WorldZoneId, ZoneNavigationLayout>> = {
+    aldea_brisa_casa: mergeNarrativeNpcsIntoLayout(
+      BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_casa
+    ),
+    aldea_brisa_plaza: mergeNarrativeNpcsIntoLayout(
+      BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_plaza
+    ),
+    sendero_cristales: mergeNarrativeNpcsIntoLayout(
+      BASE_ZONE_NAVIGATION_LAYOUTS.sendero_cristales
+    ),
+    bosque_datos: mergeNarrativeNpcsIntoLayout(BASE_ZONE_NAVIGATION_LAYOUTS.bosque_datos),
+  };
+  for (const dossier of TERRITORY_LOCATION_DOSSIERS) {
+    if (!dossier.handcrafted) {
+      map[dossier.id] = mergeNarrativeNpcsIntoLayout(
+        buildGeneratedTerritoryLayout(dossier)
+      );
+    }
+  }
+  return map as Record<WorldZoneId, ZoneNavigationLayout>;
+}
+
 export const ZONE_NAVIGATION_LAYOUTS: Readonly<
   Record<WorldZoneId, ZoneNavigationLayout>
-> = {
-  aldea_brisa_casa: mergeNarrativeNpcsIntoLayout(
-    BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_casa
-  ),
-  aldea_brisa_plaza: mergeNarrativeNpcsIntoLayout(
-    BASE_ZONE_NAVIGATION_LAYOUTS.aldea_brisa_plaza
-  ),
-  sendero_cristales: mergeNarrativeNpcsIntoLayout(
-    BASE_ZONE_NAVIGATION_LAYOUTS.sendero_cristales
-  ),
-  bosque_datos: mergeNarrativeNpcsIntoLayout(BASE_ZONE_NAVIGATION_LAYOUTS.bosque_datos),
-};
+> = buildAllZoneLayouts();
 
 export function getZoneNavigationLayout(zoneId: WorldZoneId): ZoneNavigationLayout {
   return ZONE_NAVIGATION_LAYOUTS[zoneId];

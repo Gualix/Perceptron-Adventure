@@ -8,11 +8,17 @@
 
 import { PROCEDURAL_ASSET_CATALOG, type AssetSlotId } from './assetRegistry';
 import type { DioramaPalette } from './settings';
+import {
+  ALL_WORLD_ZONE_IDS,
+  LOCATION_DOSSIER_BY_ID,
+  TERRITORY_LOCATION_DOSSIERS,
+  type ExtendedWorldZoneId,
+  type TerritoryId,
+} from './territoryAtlas';
 
-export type TerritoryId = 'territorios_brisa';
-
-export type WorldZoneId =
-  'aldea_brisa_casa' | 'aldea_brisa_plaza' | 'sendero_cristales' | 'bosque_datos';
+export type { TerritoryId };
+export { ALL_WORLD_ZONE_IDS };
+export type WorldZoneId = ExtendedWorldZoneId;
 
 export type SceneTransitionState = 'idle' | 'loading' | 'active' | 'disposing' | 'error';
 
@@ -63,7 +69,12 @@ export const ALPHA_ZONE_IDS: readonly WorldZoneId[] = [
   'bosque_datos',
 ] as const;
 
-export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry>> = {
+const HANDCRAFTED_ZONE_MANIFEST: Readonly<
+  Record<
+    'aldea_brisa_casa' | 'aldea_brisa_plaza' | 'sendero_cristales' | 'bosque_datos',
+    ZoneManifestEntry
+  >
+> = {
   aldea_brisa_casa: {
     id: 'aldea_brisa_casa',
     territoryId: 'territorios_brisa',
@@ -111,7 +122,7 @@ export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry
     nameKey: 'sceneManager.zones.aldea_brisa_plaza.name',
     subtitleKey: 'sceneManager.zones.aldea_brisa_plaza.subtitle',
     defaultPalette: 'adventure',
-    connectedZones: ['aldea_brisa_casa', 'sendero_cristales'],
+    connectedZones: ['aldea_brisa_casa', 'sendero_cristales', 'plaza_ciencia'],
     requiredSlots: [
       'diorama.island',
       'diorama.water',
@@ -247,6 +258,57 @@ export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry
   },
 };
 
+function buildGeneratedManifestEntries(): Record<WorldZoneId, ZoneManifestEntry> {
+  const entries: Partial<Record<WorldZoneId, ZoneManifestEntry>> = {
+    ...HANDCRAFTED_ZONE_MANIFEST,
+  };
+  for (const dossier of TERRITORY_LOCATION_DOSSIERS) {
+    if (dossier.handcrafted) continue;
+    entries[dossier.id] = {
+      id: dossier.id,
+      territoryId: dossier.territoryId,
+      kind: dossier.id === 'plaza_ciencia' ? 'village' : 'trail',
+      nameKey: dossier.nameKey,
+      subtitleKey: dossier.subtitleKey,
+      defaultPalette:
+        dossier.biome === 'glacial_valley'
+          ? 'frost'
+          : dossier.biome === 'thermo_forge' || dossier.biome === 'silence_citadel'
+            ? 'dusk'
+            : 'adventure',
+      connectedZones: dossier.connectedZones,
+      requiredSlots: ['diorama.island', 'diorama.beacon', 'diorama.tree'],
+      spawnPoints: [
+        {
+          id: 'island_entry',
+          safePointId: `${dossier.id}_entrada`,
+          labelKey: 'e24.world.defaultSpawnLabel',
+          position: [0.0, 0.42, 11.2],
+          yawRadians: Math.PI,
+          isDefault: true,
+        },
+      ],
+      cameraPreset: {
+        position: [22.0, 15.5, 24.0],
+        target: [0, 1.8, -1.5],
+        minDistance: 10,
+        maxDistance: 58,
+        maxPolarAngle: Math.PI * 0.46,
+      },
+      resourceBudget: {
+        maxDrawCalls: 140,
+        maxTriangles: 120_000,
+        maxGeometries: 180,
+        maxTextures: 24,
+      },
+    };
+  }
+  return entries as Record<WorldZoneId, ZoneManifestEntry>;
+}
+
+export const WORLD_ZONE_MANIFEST: Readonly<Record<WorldZoneId, ZoneManifestEntry>> =
+  buildGeneratedManifestEntries();
+
 export interface ResourceLedgerSnapshot {
   readonly zoneId: WorldZoneId;
   readonly geometries: number;
@@ -274,12 +336,7 @@ export interface LeakStressTestReport {
 }
 
 export function isWorldZoneId(value: unknown): value is WorldZoneId {
-  return (
-    value === 'aldea_brisa_casa' ||
-    value === 'aldea_brisa_plaza' ||
-    value === 'sendero_cristales' ||
-    value === 'bosque_datos'
-  );
+  return typeof value === 'string' && value in LOCATION_DOSSIER_BY_ID;
 }
 
 export function getZoneManifest(zoneId: WorldZoneId): ZoneManifestEntry {

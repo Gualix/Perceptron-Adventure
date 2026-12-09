@@ -4,6 +4,7 @@ import { E20_WORKSHOP_LOCALE_ADDITIONS } from './e20Workshop';
 import { E21_PROGRESSION_LOCALE_ADDITIONS } from './e21Progression';
 import { E22_PIXEL_TEAMS_LOCALE_ADDITIONS } from './e22PixelTeams';
 import { E23_ALL_PRIMARIES_LOCALE_ADDITIONS } from './e23AllPrimaries';
+import { E24_TERRITORIES_LOCALE_ADDITIONS } from './e24Territories';
 import { enCatalog } from './en';
 import { esCatalog } from './es';
 import { hiCatalog } from './hi';
@@ -43,7 +44,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E20_WORKSHOP_LOCALE_ADDITIONS.es,
     E21_PROGRESSION_LOCALE_ADDITIONS.es,
     E22_PIXEL_TEAMS_LOCALE_ADDITIONS.es,
-    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.es
+    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.es,
+    E24_TERRITORIES_LOCALE_ADDITIONS.es
   ),
   en: mergeAll(
     enCatalog,
@@ -51,7 +53,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E20_WORKSHOP_LOCALE_ADDITIONS.en,
     E21_PROGRESSION_LOCALE_ADDITIONS.en,
     E22_PIXEL_TEAMS_LOCALE_ADDITIONS.en,
-    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.en
+    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.en,
+    E24_TERRITORIES_LOCALE_ADDITIONS.en
   ),
   'pt-BR': mergeAll(
     ptBrCatalog,
@@ -59,7 +62,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E20_WORKSHOP_LOCALE_ADDITIONS['pt-BR'],
     E21_PROGRESSION_LOCALE_ADDITIONS['pt-BR'],
     E22_PIXEL_TEAMS_LOCALE_ADDITIONS['pt-BR'],
-    E23_ALL_PRIMARIES_LOCALE_ADDITIONS['pt-BR']
+    E23_ALL_PRIMARIES_LOCALE_ADDITIONS['pt-BR'],
+    E24_TERRITORIES_LOCALE_ADDITIONS['pt-BR']
   ),
   ja: mergeAll(
     jaCatalog,
@@ -67,7 +71,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E20_WORKSHOP_LOCALE_ADDITIONS.ja,
     E21_PROGRESSION_LOCALE_ADDITIONS.ja,
     E22_PIXEL_TEAMS_LOCALE_ADDITIONS.ja,
-    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.ja
+    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.ja,
+    E24_TERRITORIES_LOCALE_ADDITIONS.ja
   ),
   hi: mergeAll(
     hiCatalog,
@@ -75,6 +80,7 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E20_WORKSHOP_LOCALE_ADDITIONS.hi,
     E21_PROGRESSION_LOCALE_ADDITIONS.hi,
     E22_PIXEL_TEAMS_LOCALE_ADDITIONS.hi,
-    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.hi
+    E23_ALL_PRIMARIES_LOCALE_ADDITIONS.hi,
+    E24_TERRITORIES_LOCALE_ADDITIONS.hi
   ),
 };
