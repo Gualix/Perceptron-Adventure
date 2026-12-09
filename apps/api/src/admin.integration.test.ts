@@ -9,9 +9,11 @@ import {
   AdminAuditLogsResponseSchema,
   AdminContentOverviewResponseSchema,
   AdminMetricsOverviewResponseSchema,
+  AdminUpsertWorldMapResponseSchema,
   ApiErrorResponseSchema,
   AuthSessionResponseSchema,
   MfaSetupResponseSchema,
+  PublicWorldMapsResponseSchema,
   type AdminStaffRole,
 } from '../../../packages/contracts/src/index';
 import { buildApiServer } from './app';
@@ -613,6 +615,139 @@ describe('E13 Real Admin API — RBAC, MFA, Metrics Accuracy, Accounts & Audit',
         }
       }
       assert.equal(saw429, true, 'Expected 429 RATE_LIMITED on admin endpoint');
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
+
+  it('persists, versions, audits, and publicly serves Admin World Generator blueprints with RBAC + MFA', async () => {
+    const { app, db } = await createE13TestServer();
+    try {
+      const support = await createStaffWithMfa(app, db, 'world_support', 'support');
+      const editor = await createStaffWithMfa(app, db, 'world_editor', 'editor');
+      const admin = await createStaffWithMfa(app, db, 'world_admin', 'admin');
+
+      const sampleBlueprint = {
+        id: 'plaza_ciencia',
+        targetZoneId: 'plaza_ciencia',
+        name: 'Plaza de la Ciencia — Valle Alargado',
+        seed: 77421,
+        biome: 'breeze_plaza',
+        topology: 'elongated_valley',
+        sizeTier: 'large',
+        elevation: {
+          profile: 'stepped_plateaus',
+          amplitude: 3.4,
+          terraceLevels: 3,
+        },
+        river: {
+          mode: 'meandering_stream',
+          width: 2.8,
+          bridges: 2,
+          waterfall: true,
+        },
+        assets: {
+          housesCount: 6,
+          includeWorkshop: true,
+          treeDensity: 'lush',
+          fenceStyle: 'mixed',
+          fenceEnclosures: 2,
+          animals: {
+            cows: 4,
+            sheep: 5,
+            chickens: 6,
+          },
+        },
+      };
+
+      const forbiddenRes = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/world-maps/plaza_ciencia',
+        headers: {
+          cookie: support.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': support.csrfToken,
+        },
+        payload: {
+          blueprint: sampleBlueprint,
+          reason: 'Unauthorized attempt by support role',
+        },
+      });
+      assert.equal(forbiddenRes.statusCode, 403);
+
+      const putRes1 = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/world-maps/plaza_ciencia',
+        headers: {
+          cookie: editor.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': editor.csrfToken,
+        },
+        payload: {
+          blueprint: sampleBlueprint,
+          reason: 'Initial elongated valley layout with workshop and herds',
+        },
+      });
+      assert.equal(putRes1.statusCode, 200);
+      const putBody1 = AdminUpsertWorldMapResponseSchema.parse(putRes1.json());
+      assert.equal(putBody1.record.revision, 1);
+      assert.equal(putBody1.record.blueprint.topology, 'elongated_valley');
+
+      const putRes2 = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/world-maps/plaza_ciencia',
+        headers: {
+          cookie: admin.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': admin.csrfToken,
+        },
+        payload: {
+          blueprint: {
+            ...sampleBlueprint,
+            topology: 'crescent_bay',
+            sizeTier: 'expansive',
+          },
+          reason: 'Expanded to crescent bay topology',
+        },
+      });
+      assert.equal(putRes2.statusCode, 200);
+      assert.equal(
+        AdminUpsertWorldMapResponseSchema.parse(putRes2.json()).record.revision,
+        2
+      );
+
+      const publicRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/world-maps',
+      });
+      assert.equal(publicRes.statusCode, 200);
+      const publicBody = PublicWorldMapsResponseSchema.parse(publicRes.json());
+      assert.equal(publicBody.maps.length, 1);
+      assert.equal(publicBody.maps[0]?.blueprint.topology, 'crescent_bay');
+
+      const delRes = await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/admin/world-maps/plaza_ciencia',
+        headers: {
+          cookie: admin.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': admin.csrfToken,
+        },
+      });
+      assert.equal(delRes.statusCode, 200);
+
+      const auditRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/audit-logs?limit=15',
+        headers: { cookie: admin.cookieHeader },
+      });
+      assert.equal(auditRes.statusCode, 200);
+      const auditActions = AdminAuditLogsResponseSchema.parse(
+        auditRes.json()
+      ).entries.map((e) => e.action);
+      assert.ok(auditActions.includes('admin_world_map_upsert'));
+      assert.ok(auditActions.includes('admin_world_map_delete'));
     } finally {
       await app.close();
       await db.close();

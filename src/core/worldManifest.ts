@@ -15,6 +15,12 @@ import {
   type ExtendedWorldZoneId,
   type TerritoryId,
 } from './territoryAtlas';
+import {
+  computeSafeSpawnForBlueprint,
+  getDefaultTerritoryBlueprint,
+  getEffectiveZoneBlueprint,
+  hasRuntimeZoneBlueprintOverride,
+} from './worldGenerator';
 
 export type { TerritoryId };
 export { ALL_WORLD_ZONE_IDS };
@@ -264,6 +270,9 @@ function buildGeneratedManifestEntries(): Record<WorldZoneId, ZoneManifestEntry>
   };
   for (const dossier of TERRITORY_LOCATION_DOSSIERS) {
     if (dossier.handcrafted) continue;
+    const defaultSpawn = computeSafeSpawnForBlueprint(
+      getDefaultTerritoryBlueprint(dossier.id)
+    );
     entries[dossier.id] = {
       id: dossier.id,
       territoryId: dossier.territoryId,
@@ -283,7 +292,7 @@ function buildGeneratedManifestEntries(): Record<WorldZoneId, ZoneManifestEntry>
           id: 'island_entry',
           safePointId: `${dossier.id}_entrada`,
           labelKey: 'e24.world.defaultSpawnLabel',
-          position: [0.0, 0.42, 11.2],
+          position: [defaultSpawn.x, defaultSpawn.y, defaultSpawn.z],
           yawRadians: Math.PI,
           isDefault: true,
         },
@@ -340,14 +349,26 @@ export function isWorldZoneId(value: unknown): value is WorldZoneId {
 }
 
 export function getZoneManifest(zoneId: WorldZoneId): ZoneManifestEntry {
-  return WORLD_ZONE_MANIFEST[zoneId];
+  const base = WORLD_ZONE_MANIFEST[zoneId];
+  const dossier = LOCATION_DOSSIER_BY_ID[zoneId];
+  if (!dossier || dossier.handcrafted || !hasRuntimeZoneBlueprintOverride(zoneId)) {
+    return base;
+  }
+  const bp = getEffectiveZoneBlueprint(zoneId);
+  const safeSpawn = computeSafeSpawnForBlueprint(bp);
+  return {
+    ...base,
+    spawnPoints: base.spawnPoints.map((sp, idx) =>
+      idx === 0 ? { ...sp, position: [safeSpawn.x, safeSpawn.y, safeSpawn.z] } : sp
+    ),
+  };
 }
 
 export function resolveZoneSpawnPoint(
   zoneId: WorldZoneId,
   requestedSpawnId?: string
 ): ZoneSpawnPoint {
-  const zone = WORLD_ZONE_MANIFEST[zoneId];
+  const zone = getZoneManifest(zoneId);
   if (requestedSpawnId) {
     const exact = zone.spawnPoints.find(
       (sp) => sp.id === requestedSpawnId || sp.safePointId === requestedSpawnId

@@ -13,7 +13,21 @@ import {
   buildRioBrisaCollisionBlockers,
   getAldeaPerimeterWallInnerRadius,
 } from './aldeaTerrainMath';
-import { TERRITORY_LOCATION_DOSSIERS, type LocationDossier } from './territoryAtlas';
+import {
+  LOCATION_DOSSIER_BY_ID,
+  TERRITORY_LOCATION_DOSSIERS,
+  type LocationDossier,
+} from './territoryAtlas';
+import {
+  clampWorldPointToBlueprint,
+  computeSafeSpawnForBlueprint,
+  getDefaultTerritoryBlueprint,
+  getEffectiveZoneBlueprint,
+  hasRuntimeZoneBlueprintOverride,
+  mapUnitDiskToWorld,
+  solveGeneratedWorldLayout,
+  type WorldMapBlueprint,
+} from './worldGenerator';
 import type { WorldZoneId } from './worldManifest';
 
 export interface WalkableBoxRegion {
@@ -37,8 +51,16 @@ export interface WalkableIslandPerimeterRegion {
   readonly cz: number;
 }
 
+export interface WalkableGeneratedContourRegion {
+  readonly kind: 'generated_contour';
+  readonly blueprint: WorldMapBlueprint;
+}
+
 export type WalkableRegion =
-  WalkableBoxRegion | WalkableCircleRegion | WalkableIslandPerimeterRegion;
+  | WalkableBoxRegion
+  | WalkableCircleRegion
+  | WalkableIslandPerimeterRegion
+  | WalkableGeneratedContourRegion;
 
 export interface CircleObstacle {
   readonly id: string;
@@ -685,35 +707,33 @@ function mergeNarrativeNpcsIntoLayout(
   };
 }
 
-function buildGeneratedTerritoryLayout(dossier: LocationDossier): ZoneNavigationLayout {
-  const portalAnchors: readonly [number, number][] = [
-    [0.0, 14.2],
-    [0.0, -14.2],
-    [13.4, 0.0],
-    [-13.4, 0.0],
-  ];
+export function buildGeneratedTerritoryLayout(
+  dossier: LocationDossier,
+  blueprintOverride?: WorldMapBlueprint
+): ZoneNavigationLayout {
+  const blueprint = blueprintOverride ?? getDefaultTerritoryBlueprint(dossier.id);
+  const solved = solveGeneratedWorldLayout(blueprint, dossier.connectedZones);
+  const safeSpawn = computeSafeSpawnForBlueprint(blueprint);
+  const hubPt = mapUnitDiskToWorld(blueprint, 0, 0);
 
-  const triggers: ZoneTrigger[] = dossier.connectedZones.map((targetZoneId, idx) => {
-    const [px, pz] = portalAnchors[idx % portalAnchors.length];
-    return {
-      id: `portal_${dossier.id}_to_${targetZoneId}`,
-      zoneId: dossier.id,
-      kind: 'portal',
-      x: px,
-      z: pz,
-      radius: 2.2,
-      labelKey: 'e24.world.portalGeneric.label',
-      actionKey: 'e24.world.portalGeneric.action',
-      targetZoneId,
-    };
-  });
+  const triggers: ZoneTrigger[] = solved.portals.map((portal) => ({
+    id: `portal_${dossier.id}_to_${portal.targetZoneId}`,
+    zoneId: dossier.id,
+    kind: 'portal',
+    x: portal.x,
+    z: portal.z,
+    radius: 2.35,
+    labelKey: 'e24.world.portalGeneric.label',
+    actionKey: 'e24.world.portalGeneric.action',
+    targetZoneId: portal.targetZoneId,
+  }));
 
   triggers.push({
     id: `inspect_monument_${dossier.id}`,
     zoneId: dossier.id,
     kind: 'inspect',
-    x: 0.0,
-    z: 3.4,
+    x: Number(hubPt.x.toFixed(2)),
+    z: Number((hubPt.z + 3.2).toFixed(2)),
     radius: 2.4,
     labelKey: 'e24.world.monumentTrigger.label',
     actionKey: 'e24.world.monumentTrigger.action',
@@ -721,13 +741,92 @@ function buildGeneratedTerritoryLayout(dossier: LocationDossier): ZoneNavigation
     inspectBodyKey: dossier.subtitleKey,
   });
 
+  if (solved.workshop) {
+    triggers.push({
+      id: `inspect_workshop_${dossier.id}`,
+      zoneId: dossier.id,
+      kind: 'inspect',
+      x: Number((solved.workshop.x + Math.sin(solved.workshop.rotY) * 2.4).toFixed(2)),
+      z: Number((solved.workshop.z + Math.cos(solved.workshop.rotY) * 2.4).toFixed(2)),
+      radius: 2.3,
+      labelKey: 'interaction.triggers.windmill_terrace.label',
+      actionKey: 'interaction.triggers.windmill_terrace.action',
+      inspectTitleKey: 'interaction.inspections.windmill_terrace.title',
+      inspectBodyKey: 'interaction.inspections.windmill_terrace.body',
+    });
+  }
+
+  const obstacles: SolidObstacle[] = [
+    {
+      id: `${dossier.id}_monument_col`,
+      kind: 'circle',
+      cx: Number(hubPt.x.toFixed(2)),
+      cz: Number(hubPt.z.toFixed(2)),
+      radius: 2.1,
+    },
+  ];
+
+  if (solved.workshop) {
+    obstacles.push({
+      id: `${dossier.id}_workshop_col`,
+      kind: 'circle',
+      cx: solved.workshop.x,
+      cz: solved.workshop.z,
+      radius: solved.workshop.colliderRadius,
+    });
+  }
+
+  for (const house of solved.houses) {
+    obstacles.push({
+      id: `${dossier.id}_${house.id}_col`,
+      kind: 'circle',
+      cx: house.x,
+      cz: house.z,
+      radius: house.colliderRadius,
+    });
+  }
+
+  for (const fence of solved.fences) {
+    for (const t of [0.15, 0.5, 0.85]) {
+      const fx = fence.x0 + (fence.x1 - fence.x0) * t;
+      const fz = fence.z0 + (fence.z1 - fence.z0) * t;
+      if (Math.hypot(fx - safeSpawn.x, fz - safeSpawn.z) < 2.2) continue;
+      obstacles.push({
+        id: `${dossier.id}_${fence.id}_${Math.round(t * 100)}`,
+        kind: 'circle',
+        cx: Number(fx.toFixed(2)),
+        cz: Number(fz.toFixed(2)),
+        radius: 0.34,
+      });
+    }
+  }
+
+  for (const river of solved.rivers) {
+    river.points.forEach((pt, idx) => {
+      if (Math.hypot(pt.x - safeSpawn.x, pt.z - safeSpawn.z) < 2.6) {
+        return;
+      }
+      const onBridge = solved.bridges.some(
+        (b) => Math.hypot(pt.x - b.x, pt.z - b.z) <= b.width * 0.85 + pt.width * 0.35
+      );
+      if (onBridge) {
+        return;
+      }
+      obstacles.push({
+        id: `${dossier.id}_${river.id}_water_${idx}`,
+        kind: 'circle',
+        cx: Number(pt.x.toFixed(2)),
+        cz: Number(pt.z.toFixed(2)),
+        radius: Math.max(0.55, pt.width * 0.36),
+      });
+    });
+  }
+
   return {
     zoneId: dossier.id,
-    boundaryPadding: 0,
-    walkableRegions: [{ kind: 'circle', cx: 0.0, cz: 0.0, radius: 19.0 }],
-    obstacles: [
-      { id: `${dossier.id}_monument_col`, kind: 'circle', cx: 0.0, cz: 0.0, radius: 2.2 },
-    ],
+    boundaryPadding: 0.45,
+    walkableRegions: [{ kind: 'generated_contour', blueprint }],
+    obstacles,
     triggers,
   };
 }
@@ -760,6 +859,12 @@ export const ZONE_NAVIGATION_LAYOUTS: Readonly<
 > = buildAllZoneLayouts();
 
 export function getZoneNavigationLayout(zoneId: WorldZoneId): ZoneNavigationLayout {
+  const dossier = LOCATION_DOSSIER_BY_ID[zoneId];
+  if (dossier && !dossier.handcrafted && hasRuntimeZoneBlueprintOverride(zoneId)) {
+    return mergeNarrativeNpcsIntoLayout(
+      buildGeneratedTerritoryLayout(dossier, getEffectiveZoneBlueprint(zoneId))
+    );
+  }
   return ZONE_NAVIGATION_LAYOUTS[zoneId];
 }
 
@@ -769,6 +874,9 @@ function isInsideRegion(
   region: WalkableRegion,
   margin: number
 ): boolean {
+  if (region.kind === 'generated_contour') {
+    return clampWorldPointToBlueprint(region.blueprint, x, z, margin).inside;
+  }
   if (region.kind === 'box') {
     return (
       x >= region.minX + margin &&
@@ -793,6 +901,12 @@ function projectOntoRegion(
   region: WalkableRegion,
   margin: number
 ): { readonly x: number; readonly z: number; readonly distSq: number } {
+  if (region.kind === 'generated_contour') {
+    const res = clampWorldPointToBlueprint(region.blueprint, x, z, margin);
+    const dx = x - res.x;
+    const dz = z - res.z;
+    return { x: res.x, z: res.z, distSq: dx * dx + dz * dz };
+  }
   if (region.kind === 'box') {
     const minX = region.minX + margin;
     const maxX = Math.max(minX, region.maxX - margin);
@@ -900,7 +1014,7 @@ export function resolveZoneCollision(
   readonly collidedObstacle: boolean;
   readonly clampedToBounds: boolean;
 } {
-  const layout = ZONE_NAVIGATION_LAYOUTS[zoneId];
+  const layout = getZoneNavigationLayout(zoneId);
   const boundaryMargin = colliderRadius + layout.boundaryPadding;
   let x = proposedX;
   let z = proposedZ;
@@ -1076,7 +1190,7 @@ export function findNearestActiveTrigger(
   x: number,
   z: number
 ): ZoneTrigger | null {
-  const layout = ZONE_NAVIGATION_LAYOUTS[zoneId];
+  const layout = getZoneNavigationLayout(zoneId);
   let best: ZoneTrigger | null = null;
   let bestDistSq = Number.POSITIVE_INFINITY;
 

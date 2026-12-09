@@ -616,3 +616,142 @@ export const AdminContentOverviewResponseSchema = z.object({
 export type AdminContentOverviewResponse = z.infer<
   typeof AdminContentOverviewResponseSchema
 >;
+
+// --- E28: Admin Procedural World Generator & Map Blueprint Contracts ---
+
+export const WorldTopologyKindSchema = z.enum([
+  'organic_archipelago',
+  'elongated_valley',
+  'crescent_bay',
+  'twin_peninsula',
+  'terraced_highlands',
+  'canyon_corridor',
+]);
+export type WorldTopologyKind = z.infer<typeof WorldTopologyKindSchema>;
+
+export const WorldSizeTierSchema = z.enum(['compact', 'standard', 'large', 'expansive']);
+export type WorldSizeTier = z.infer<typeof WorldSizeTierSchema>;
+
+export const WorldBiomeKindSchema = z.enum([
+  'breeze_plaza',
+  'vector_peaks',
+  'glacial_valley',
+  'thermo_forge',
+  'synaptic_isle',
+  'fractal_garden',
+  'silence_citadel',
+]);
+export type WorldBiomeKind = z.infer<typeof WorldBiomeKindSchema>;
+
+export const WorldElevationProfileSchema = z.enum([
+  'gentle_rolling',
+  'stepped_plateaus',
+  'ridge_and_basin',
+  'highland_amphitheater',
+]);
+export type WorldElevationProfile = z.infer<typeof WorldElevationProfileSchema>;
+
+export const WorldRiverModeSchema = z.enum([
+  'none',
+  'meandering_stream',
+  'twin_forks',
+  'central_pond_outlet',
+]);
+export type WorldRiverMode = z.infer<typeof WorldRiverModeSchema>;
+
+export const WorldFenceStyleSchema = z.enum([
+  'none',
+  'wood_pasture',
+  'stone_low_wall',
+  'mixed',
+]);
+export type WorldFenceStyle = z.infer<typeof WorldFenceStyleSchema>;
+
+export const WorldTreeDensitySchema = z.enum(['sparse', 'balanced', 'lush']);
+export type WorldTreeDensity = z.infer<typeof WorldTreeDensitySchema>;
+
+export const WorldMapIdSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(64)
+  .regex(
+    /^[a-z0-9_]+$/,
+    'Map ID must contain lowercase letters, numbers, and underscores.'
+  );
+
+export const WorldMapBlueprintSchema = z
+  .object({
+    id: WorldMapIdSchema,
+    targetZoneId: WorldMapIdSchema.nullable().default(null),
+    name: z.string().trim().min(2).max(80),
+    seed: z.number().int().min(1).max(999_999_999),
+    biome: WorldBiomeKindSchema,
+    topology: WorldTopologyKindSchema,
+    sizeTier: WorldSizeTierSchema,
+    elevation: z
+      .object({
+        profile: WorldElevationProfileSchema,
+        amplitude: z.number().min(0.4).max(5.5),
+        terraceLevels: z.number().int().min(1).max(4),
+      })
+      .strict(),
+    river: z
+      .object({
+        mode: WorldRiverModeSchema,
+        width: z.number().min(1.8).max(4.2),
+        bridges: z.number().int().min(1).max(2),
+        waterfall: z.boolean(),
+      })
+      .strict(),
+    assets: z
+      .object({
+        housesCount: z.number().int().min(0).max(12),
+        includeWorkshop: z.boolean(),
+        treeDensity: WorldTreeDensitySchema,
+        fenceStyle: WorldFenceStyleSchema,
+        fenceEnclosures: z.number().int().min(0).max(4),
+        animals: z
+          .object({
+            cows: z.number().int().min(0).max(10),
+            sheep: z.number().int().min(0).max(12),
+            chickens: z.number().int().min(0).max(14),
+          })
+          .strict(),
+      })
+      .strict(),
+  })
+  .strict();
+export type WorldMapBlueprint = z.infer<typeof WorldMapBlueprintSchema>;
+
+export const AdminWorldMapRecordSchema = z.object({
+  mapId: WorldMapIdSchema,
+  targetZoneId: WorldMapIdSchema.nullable(),
+  blueprint: WorldMapBlueprintSchema,
+  revision: z.number().int().positive(),
+  updatedByUserId: z.string().uuid().nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type AdminWorldMapRecord = z.infer<typeof AdminWorldMapRecordSchema>;
+
+export const PublicWorldMapsResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  maps: z.array(AdminWorldMapRecordSchema),
+});
+export type PublicWorldMapsResponse = z.infer<typeof PublicWorldMapsResponseSchema>;
+
+export const AdminUpsertWorldMapRequestSchema = z
+  .object({
+    blueprint: WorldMapBlueprintSchema,
+    reason: z.string().trim().min(4).max(200).default('Admin world blueprint update'),
+  })
+  .strict();
+export type AdminUpsertWorldMapRequest = z.infer<typeof AdminUpsertWorldMapRequestSchema>;
+
+export const AdminUpsertWorldMapResponseSchema = z.object({
+  ok: z.literal(true),
+  record: AdminWorldMapRecordSchema,
+});
+export type AdminUpsertWorldMapResponse = z.infer<
+  typeof AdminUpsertWorldMapResponseSchema
+>;

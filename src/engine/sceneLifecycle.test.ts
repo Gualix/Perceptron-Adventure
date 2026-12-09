@@ -44,6 +44,11 @@ import { buildNimboRig } from './nimboRigBuilder';
 import { buildPixelRig } from './pixelRigBuilder';
 import { buildBosqueDatosZone } from './zones/bosqueDatosZone';
 import { buildTerritoryIslandZone } from './zones/territoryIslandBuilder';
+import { buildGeneratedWorldZone } from './zones/generatedWorldZone';
+import {
+  getDefaultTerritoryBlueprint,
+  type WorldTopologyKind,
+} from '../core/worldGenerator';
 import { createProceduralNpcRig } from './npcRigBuilder';
 import { disposeObject3DTree } from './webglRuntime';
 import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
@@ -2472,4 +2477,105 @@ test('E26 10-zone repeated transition stress test holds <150 DC and 0 leaked sco
 
   assetManager.disposeAll();
   assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
+});
+
+test('E28 procedural world generator builds all 6 non-circular topologies at expansive scale with houses, workshop, fences, animals, rivers, and trees under < 150 DC and strict matte PBR', () => {
+  const assetManager = new ProceduralAssetManager();
+  const topologies: readonly WorldTopologyKind[] = [
+    'organic_archipelago',
+    'elongated_valley',
+    'crescent_bay',
+    'twin_peninsula',
+    'terraced_highlands',
+    'canyon_corridor',
+  ];
+
+  const base = getDefaultTerritoryBlueprint('plaza_ciencia');
+
+  for (let i = 0; i < topologies.length; i += 1) {
+    const topology = topologies[i];
+    const scopeId = `zone:e28:gen:${topology}`;
+
+    const maxedBlueprint = {
+      ...base,
+      seed: 4200 + i * 137,
+      topology,
+      sizeTier: 'expansive' as const,
+      elevation: {
+        profile: 'stepped_plateaus' as const,
+        amplitude: 4.4,
+        terraceLevels: 4,
+      },
+      river: {
+        mode: 'twin_forks' as const,
+        width: 3.2,
+        bridges: 2,
+        waterfall: true,
+      },
+      assets: {
+        housesCount: 10,
+        includeWorkshop: true,
+        treeDensity: 'lush' as const,
+        fenceStyle: 'mixed' as const,
+        fenceEnclosures: 4,
+        animals: {
+          cows: 6,
+          sheep: 8,
+          chickens: 10,
+        },
+      },
+    };
+
+    const zone = buildGeneratedWorldZone({
+      zoneId: 'plaza_ciencia',
+      blueprint: maxedBlueprint,
+      connectedZones: ['aldea_brisa_plaza', 'puerto_nube', 'montanas_vectoriales'],
+      ctx: {
+        assetManager,
+        scopeId,
+        theme: DIORAMA_PALETTE_THEMES.adventure,
+        quality: 'high',
+        isSoftwareWebGL: false,
+      },
+    });
+
+    let meshDrawCalls = 0;
+    zone.root.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      meshDrawCalls += 1;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of mats) {
+        if (m instanceof THREE.MeshStandardMaterial) {
+          assert.ok(
+            m.roughness >= 0.74,
+            `Non-matte roughness ${m.roughness} in ${topology} (${mesh.name})`
+          );
+          assert.ok(
+            m.metalness <= 0.12,
+            `Excessive metalness ${m.metalness} in ${topology} (${mesh.name})`
+          );
+          assert.equal(
+            m.emissive.getHex(),
+            0x000000,
+            `Forbidden emissive material in ${topology}`
+          );
+        }
+      }
+    });
+
+    assert.ok(
+      meshDrawCalls > 15 && meshDrawCalls < 150,
+      `Generated ${topology} draw calls (${meshDrawCalls}) must stay strictly < 150`
+    );
+    assert.ok(zone.getInstanceCount() > 40);
+
+    zone.update(0.016, 2.4, false);
+    zone.applyPalette(DIORAMA_PALETTE_THEMES.dusk);
+    zone.applyQuality('low');
+    zone.dispose();
+    disposeObject3DTree(zone.root);
+    assetManager.disposeScope(scopeId);
+    assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
+  }
 });

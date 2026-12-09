@@ -1412,7 +1412,8 @@ export function BabylonTechTestScreen({
                   {t('e22.minigame.patron.openButton')}
                 </button>
               ) : null}
-              {activeInspection.id === 'inspect_windmill_terrace' ? (
+              {activeInspection.id === 'inspect_windmill_terrace' ||
+              activeInspection.id.startsWith('inspect_workshop_') ? (
                 <button
                   type="button"
                   data-testid="open-workshop-from-mill-cta"

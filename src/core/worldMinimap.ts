@@ -11,6 +11,7 @@ import { getAldeaPerimeterWallInnerRadius } from './aldeaTerrainMath';
 import type { EvaluatedQuest, QuestObjectiveDef } from './narrativeEngine';
 import { TERRITORY_LOCATION_DOSSIERS } from './territoryAtlas';
 import { getZoneNavigationLayout, type ZoneTrigger } from './worldCollision';
+import { mapUnitDiskToWorld, WORLD_SIZE_SPECS } from './worldGenerator';
 import { WORLD_ZONE_MANIFEST, type WorldZoneId } from './worldManifest';
 
 export type CardinalDirection = 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
@@ -158,12 +159,38 @@ export function computeWorldBearingDegrees(
   return Math.round(normalizeDegrees((rad * 180) / Math.PI)) % 360;
 }
 
+function resolveMinimapBounds(zoneId: WorldZoneId): ZoneMinimapBounds {
+  const layout = getZoneNavigationLayout(zoneId);
+  const first = layout.walkableRegions[0];
+  if (first && first.kind === 'generated_contour') {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minZ = Infinity;
+    let maxZ = -Infinity;
+    for (let i = 0; i < 24; i += 1) {
+      const a = (i / 24) * Math.PI * 2;
+      const pt = mapUnitDiskToWorld(first.blueprint, Math.cos(a), Math.sin(a));
+      if (pt.x < minX) minX = pt.x;
+      if (pt.x > maxX) maxX = pt.x;
+      if (pt.z < minZ) minZ = pt.z;
+      if (pt.z > maxZ) maxZ = pt.z;
+    }
+    return {
+      minX: minX - 2.5,
+      maxX: maxX + 2.5,
+      minZ: minZ - 2.5,
+      maxZ: maxZ + 2.5,
+    };
+  }
+  return ZONE_BOUNDS[zoneId];
+}
+
 /**
  * Uniform aspect-preserving projection from world (x, z) to [pad .. 100-pad] SVG space
  * with North (-Z) at top (smaller Y) and East (+X) at right (larger X).
  */
 function createZoneProjector(zoneId: WorldZoneId) {
-  const b = ZONE_BOUNDS[zoneId];
+  const b = resolveMinimapBounds(zoneId);
   const pad = 7;
   const usable = 100 - pad * 2;
   const spanX = b.maxX - b.minX;
@@ -346,7 +373,7 @@ export function buildWorldMinimapSnapshot(
   const { zoneId, playerX, playerZ, playerYaw, trackedQuest } = input;
   const layout = getZoneNavigationLayout(zoneId);
   const { projectPoint, projectSize } = createZoneProjector(zoneId);
-  const bounds = ZONE_BOUNDS[zoneId];
+  const bounds = resolveMinimapBounds(zoneId);
 
   const walkableShapes: MinimapFootprintShape[] = layout.walkableRegions.map((region) => {
     if (region.kind === 'circle') {
@@ -360,6 +387,17 @@ export function buildWorldMinimapSnapshot(
         cx,
         cy,
         r: projectSize(getAldeaPerimeterWallInnerRadius(0)),
+      };
+    }
+    if (region.kind === 'generated_contour') {
+      const center = mapUnitDiskToWorld(region.blueprint, 0, 0);
+      const [cx, cy] = projectPoint(center.x, center.z);
+      const baseR = WORLD_SIZE_SPECS[region.blueprint.sizeTier].baseRadius;
+      return {
+        kind: 'circle',
+        cx,
+        cy,
+        r: projectSize(baseR),
       };
     }
     const [x1, y1] = projectPoint(region.minX, region.minZ);

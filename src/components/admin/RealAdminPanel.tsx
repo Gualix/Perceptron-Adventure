@@ -9,6 +9,7 @@ import {
   BarChart3,
   BookOpen,
   ClipboardList,
+  Compass,
 } from 'lucide-react';
 import type {
   AdminAccountsResponse,
@@ -29,12 +30,15 @@ import {
   type AdminSectionId,
 } from '../../core/adminAccess';
 import { SUPPORTED_LOCALES, type LocaleCode } from '../../core/i18n';
+import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
+import { WorldGeneratorStudio } from './WorldGeneratorStudio';
 
 interface RealAdminPanelProps {
   readonly apiBaseUrl: string;
   readonly locale: LocaleCode;
   readonly onBack: () => void;
   readonly onOpenAccount?: () => void;
+  readonly onWalkTestZone?: (zoneId: ExtendedWorldZoneId) => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -69,11 +73,13 @@ export function RealAdminPanel({
   locale,
   onBack,
   onOpenAccount,
+  onWalkTestZone,
   t,
 }: RealAdminPanelProps) {
   const adminService = useMemo(() => createApiAdminService(apiBaseUrl), [apiBaseUrl]);
 
   const [gateState, setGateState] = useState<GateState>('loading');
+  const [localStudioOpen, setLocalStudioOpen] = useState(false);
   const [actor, setActor] = useState<RealAuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<AdminSectionId>('metrics');
 
@@ -387,6 +393,15 @@ export function RealAdminPanel({
           >
             {t('adminReal.refreshCta')}
           </button>
+          <button
+            type="button"
+            data-testid="open-local-world-studio-btn"
+            onClick={() => setLocalStudioOpen(true)}
+            className="btn-tactile pill-option inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-bold text-[var(--accent-sky)] cursor-pointer"
+          >
+            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('e28.tabLabel')} (Local)</span>
+          </button>
         </div>
       </div>
     </main>
@@ -451,7 +466,22 @@ export function RealAdminPanel({
         </div>
       </header>
 
-      {gateState === 'loading' ? (
+      {gateState !== 'ready' && localStudioOpen ? (
+        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-4">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => setLocalStudioOpen(false)}
+              className="btn-tactile pill-option px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
+            >
+              {t('adminReal.openAccountCta')}
+            </button>
+          </div>
+          <WorldGeneratorStudio onWalkTestZone={onWalkTestZone} t={t} />
+        </main>
+      ) : null}
+
+      {!localStudioOpen && gateState === 'loading' ? (
         <main className="mx-auto max-w-xl px-4 py-12">
           <div className="glass-panel glass-panel-solid p-6 text-sm text-[var(--ink-muted)]">
             {t('adminReal.gates.loading')}
@@ -459,25 +489,25 @@ export function RealAdminPanel({
         </main>
       ) : null}
 
-      {gateState === 'unauthenticated'
+      {!localStudioOpen && gateState === 'unauthenticated'
         ? renderGateCard(
             t('adminReal.gates.unauthenticatedTitle'),
             t('adminReal.gates.unauthenticatedBody')
           )
         : null}
 
-      {gateState === 'forbidden'
+      {!localStudioOpen && gateState === 'forbidden'
         ? renderGateCard(
             t('adminReal.gates.forbiddenTitle'),
             t('adminReal.gates.forbiddenBody')
           )
         : null}
 
-      {gateState === 'mfa_required'
+      {!localStudioOpen && gateState === 'mfa_required'
         ? renderGateCard(t('adminReal.gates.mfaTitle'), t('adminReal.gates.mfaBody'))
         : null}
 
-      {gateState === 'network_error'
+      {!localStudioOpen && gateState === 'network_error'
         ? renderGateCard(
             t('adminReal.gates.networkTitle'),
             t('adminReal.gates.networkBody')
@@ -534,7 +564,13 @@ export function RealAdminPanel({
                         ? Users
                         : sectionId === 'content'
                           ? BookOpen
-                          : ClipboardList;
+                          : sectionId === 'world_generator'
+                            ? Compass
+                            : ClipboardList;
+                  const tabTitle =
+                    sectionId === 'world_generator'
+                      ? t('e28.tabLabel')
+                      : t(`adminReal.tabs.${sectionId}`);
                   return (
                     <button
                       key={sectionId}
@@ -550,7 +586,7 @@ export function RealAdminPanel({
                       }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span>{t(`adminReal.tabs.${sectionId}`)}</span>
+                      <span>{tabTitle}</span>
                     </button>
                   );
                 })}
@@ -1272,6 +1308,14 @@ export function RealAdminPanel({
                     </section>
                   </div>
                 </div>
+              ) : null}
+
+              {activeTab === 'world_generator' ? (
+                <WorldGeneratorStudio
+                  apiBaseUrl={apiBaseUrl}
+                  onWalkTestZone={onWalkTestZone}
+                  t={t}
+                />
               ) : null}
 
               {activeTab === 'audit' ? (

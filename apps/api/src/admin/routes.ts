@@ -13,6 +13,10 @@ import {
   AdminStaffRoleSchema,
   AdminUpdateAccountRoleRequestSchema,
   AdminUpdateAccountStatusRequestSchema,
+  AdminUpsertWorldMapRequestSchema,
+  AdminUpsertWorldMapResponseSchema,
+  PublicWorldMapsResponseSchema,
+  WorldMapIdSchema,
   type AdminStaffRole,
 } from '../../../../packages/contracts/src/index';
 import { requireAuthenticatedSession, sendError } from '../auth/guard';
@@ -30,6 +34,11 @@ import {
   updateAdminAccountStatus,
   writeAdminAuditLog,
 } from './service';
+import {
+  deleteWorldMapBlueprint,
+  listWorldMapBlueprints,
+  upsertWorldMapBlueprint,
+} from './worldMaps';
 
 export interface RegisterAdminRoutesOptions {
   readonly db: DatabaseClient;
@@ -434,6 +443,124 @@ export function registerAdminRoutes(
       });
 
       return reply.code(200).send(AdminContentOverviewResponseSchema.parse(overview));
+    }
+  );
+
+  // Public read-only endpoint so all players load Admin-published map blueprints
+  app.get('/api/v1/world-maps', { config: adminRateLimit }, async (_request, reply) => {
+    const maps = await listWorldMapBlueprints(db);
+    return reply.code(200).send(
+      PublicWorldMapsResponseSchema.parse({
+        generatedAtUtc: new Date().toISOString(),
+        maps,
+      })
+    );
+  });
+
+  app.get(
+    '/api/v1/admin/world-maps',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: false,
+      });
+      if (!verified) {
+        return;
+      }
+      const maps = await listWorldMapBlueprints(db);
+      return reply.code(200).send(
+        PublicWorldMapsResponseSchema.parse({
+          generatedAtUtc: new Date().toISOString(),
+          maps,
+        })
+      );
+    }
+  );
+
+  const MapIdParamSchema = z.object({ mapId: WorldMapIdSchema }).strict();
+
+  app.put(
+    '/api/v1/admin/world-maps/:mapId',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: true,
+      });
+      if (!verified) {
+        return;
+      }
+
+      const parsedParams = MapIdParamSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid world map identifier.'
+        );
+      }
+
+      const parsedBody = AdminUpsertWorldMapRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid world map blueprint payload.'
+        );
+      }
+
+      const record = await upsertWorldMapBlueprint(db, {
+        mapId: parsedParams.data.mapId,
+        blueprint: parsedBody.data.blueprint,
+        actorUserId: verified.session.user.id,
+        actorRole: verified.actorRole,
+        reason: parsedBody.data.reason,
+      });
+
+      return reply.code(200).send(
+        AdminUpsertWorldMapResponseSchema.parse({
+          ok: true,
+          record,
+        })
+      );
+    }
+  );
+
+  app.delete(
+    '/api/v1/admin/world-maps/:mapId',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: true,
+      });
+      if (!verified) {
+        return;
+      }
+
+      const parsedParams = MapIdParamSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid world map identifier.'
+        );
+      }
+
+      const deleted = await deleteWorldMapBlueprint(db, {
+        mapId: parsedParams.data.mapId,
+        actorUserId: verified.session.user.id,
+        actorRole: verified.actorRole,
+      });
+
+      return reply.code(200).send({ ok: true, deleted });
     }
   );
 }

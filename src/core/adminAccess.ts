@@ -17,9 +17,11 @@ export type AdminCapability =
   | 'manage_account_status'
   | 'manage_account_roles'
   | 'view_audit_logs'
-  | 'view_content_overview';
+  | 'view_content_overview'
+  | 'manage_world_generator';
 
-export type AdminSectionId = 'metrics' | 'accounts' | 'content' | 'audit';
+export type AdminSectionId =
+  'metrics' | 'accounts' | 'content' | 'world_generator' | 'audit';
 
 export const ADMIN_STAFF_ROLES: readonly AdminStaffRole[] = [
   'analyst',
@@ -32,7 +34,7 @@ const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly AdminCapability[]>> 
   player: [],
   analyst: ['view_metrics', 'export_metrics'],
   support: ['view_metrics', 'view_accounts', 'manage_account_status', 'view_audit_logs'],
-  editor: ['view_metrics', 'view_content_overview'],
+  editor: ['view_metrics', 'view_content_overview', 'manage_world_generator'],
   admin: [
     'view_metrics',
     'export_metrics',
@@ -41,6 +43,7 @@ const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly AdminCapability[]>> 
     'manage_account_roles',
     'view_audit_logs',
     'view_content_overview',
+    'manage_world_generator',
   ],
 };
 
@@ -64,6 +67,9 @@ export function getAllowedAdminSections(role: UserRole): readonly AdminSectionId
   }
   if (hasAdminCapability(role, 'view_content_overview')) {
     sections.push('content');
+  }
+  if (hasAdminCapability(role, 'manage_world_generator')) {
+    sections.push('world_generator');
   }
   if (hasAdminCapability(role, 'view_audit_logs')) {
     sections.push('audit');

@@ -68,6 +68,7 @@ import { CharacterCreatorScreen } from './screens/CharacterCreatorScreen';
 import { ContinueScreen } from './screens/ContinueScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { CreditsScreen } from './screens/CreditsScreen';
+import { loadAllPublishedWorldMaps } from './adapters/worldMapRepository';
 import { AccountMockScreen } from './screens/AccountMockScreen';
 import { AdminMockScreen } from './screens/AdminMockScreen';
 import { BabylonTechTestScreen } from './screens/BabylonTechTestScreen';
@@ -131,6 +132,10 @@ function AppContent() {
   const handleChangeLocale = useCallback((nextLocale: LocaleCode) => {
     setLocale(nextLocale);
     saveStoredLocale(nextLocale);
+  }, []);
+
+  useEffect(() => {
+    void loadAllPublishedWorldMaps();
   }, []);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
@@ -432,6 +437,10 @@ function AppContent() {
           locale={locale}
           onBack={handleBack}
           onOpenAccount={() => handleNavigate('account-mock')}
+          onWalkTestZone={(zoneId) => {
+            setActiveWorldTarget({ zoneId });
+            handleNavigate('tech-demo-3d');
+          }}
           t={t}
         />
       ) : null}

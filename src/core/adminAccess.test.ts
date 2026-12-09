@@ -25,11 +25,16 @@ describe('E13 Pure Admin RBAC & Reporting Rules (src/core/adminAccess.ts)', () =
       'accounts',
       'audit',
     ]);
-    assert.deepEqual(getAllowedAdminSections('editor'), ['metrics', 'content']);
+    assert.deepEqual(getAllowedAdminSections('editor'), [
+      'metrics',
+      'content',
+      'world_generator',
+    ]);
     assert.deepEqual(getAllowedAdminSections('admin'), [
       'metrics',
       'accounts',
       'content',
+      'world_generator',
       'audit',
     ]);
 
@@ -39,9 +44,12 @@ describe('E13 Pure Admin RBAC & Reporting Rules (src/core/adminAccess.ts)', () =
     assert.equal(hasAdminCapability('support', 'manage_account_status'), true);
     assert.equal(hasAdminCapability('support', 'manage_account_roles'), false);
     assert.equal(hasAdminCapability('support', 'export_metrics'), false);
+    assert.equal(hasAdminCapability('support', 'manage_world_generator'), false);
     assert.equal(hasAdminCapability('editor', 'view_content_overview'), true);
+    assert.equal(hasAdminCapability('editor', 'manage_world_generator'), true);
     assert.equal(hasAdminCapability('editor', 'view_audit_logs'), false);
     assert.equal(hasAdminCapability('admin', 'manage_account_roles'), true);
+    assert.equal(hasAdminCapability('admin', 'manage_world_generator'), true);
   });
 
   it('computes inclusive UTC date windows deterministically', () => {
