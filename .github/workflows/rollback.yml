@@ -1,0 +1,45 @@
+name: PERCEPTRON Rollback (Linode)
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_sha:
+        description: 'Immutable Git commit SHA previously published to GHCR'
+        required: true
+        type: string
+      confirm:
+        description: 'Type ROLLBACK to confirm production/staging rollback'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback-linode:
+    name: Rollback Linode Containers by SHA
+    runs-on: ubuntu-latest
+    if: ${{ vars.LINODE_DEPLOY_ENABLED == 'true' }}
+    steps:
+      - name: Validate explicit human confirmation and SHA format
+        run: |
+          if [ "${{ inputs.confirm }}" != "ROLLBACK" ]; then
+            echo "Confirmation must equal ROLLBACK." >&2
+            exit 1
+          fi
+          if ! [[ "${{ inputs.target_sha }}" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "Invalid target_sha format." >&2
+            exit 1
+          fi
+
+      - name: Execute deterministic SHA rollback on Linode
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.LINODE_HOST }}
+          username: ${{ secrets.LINODE_USER }}
+          key: ${{ secrets.LINODE_SSH_KEY }}
+          port: ${{ secrets.LINODE_SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.LINODE_APP_DIR }}"
+            bash infra/ops/rollback-linode.sh "${{ inputs.target_sha }}"

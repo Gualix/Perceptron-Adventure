@@ -1,0 +1,11 @@
+# PERCEPTRON — Suggested Production Cron Schedule (install via `sudo crontab -e`)
+# Load secrets from /etc/perceptron/ops.env (chmod 600, owned by root, never in Git).
+
+# Daily encrypted PostgreSQL backup at 03:15 UTC (RPO <= 24h)
+15 3 * * * /bin/bash -lc 'set -a && source /etc/perceptron/ops.env && set +a && /opt/perceptron/infra/backup/pg-backup.sh >> /var/log/perceptron-backup.log 2>&1'
+
+# Weekly isolated restore verification every Sunday at 04:00 UTC (RTO <= 4h)
+0 4 * * 0 /bin/bash -lc 'set -a && source /etc/perceptron/ops.env && set +a && /opt/perceptron/infra/backup/pg-restore-verify.sh >> /var/log/perceptron-restore.log 2>&1'
+
+# Lightweight health, disk & RAM probe every 5 minutes
+*/5 * * * * /bin/bash -lc 'set -a && source /etc/perceptron/ops.env && set +a && /opt/perceptron/infra/monitoring/health-monitor.sh >> /var/log/perceptron-health.log 2>&1'

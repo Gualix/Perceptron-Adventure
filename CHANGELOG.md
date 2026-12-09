@@ -2,6 +2,11 @@
 
 Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 
+## [1.0.0-beta.1] — Etapa E27: Beta Cerrada, Operación Final y Lanzamiento (P5)
+- Añadida la configuración de **Dominio + HTTPS/TLS automático** (`infra/nginx/Caddyfile.prod` con Let's Encrypt y HSTS, más alternativa `infra/nginx/certbot-host.conf`).
+- Implementada la suite de **backups externos cifrados de PostgreSQL** (`infra/backup/pg-backup.sh` AES-256-CBC PBKDF2 + subida S3/`rclone`, `infra/backup/pg-restore-verify.sh` de restauración aislada sin tocar producción y `infra/backup/cron.example`), más **monitoreo ligero** (`infra/monitoring/health-monitor.sh`).
+- Creado el **rollback determinista por SHA inmutable** (`infra/ops/rollback-linode.sh` + workflow manual `.github/workflows/rollback.yml`), el runbook maestro de **Beta cerrada y Go/No-Go** (`docs/operations/E27-launch-and-beta-runbook.md`), la validación automatizada `src/core/releaseReadiness.test.ts` y `pnpm run ci` completo en verde (`115/115` frontend + `25/25` API).
+
 ## [0.26.0-e26] — Etapa E26: Hardening — Seguridad, Carga k6, Rendimiento 3D, Accesibilidad y 5 Idiomas (P5)
 - Endurecido `infra/docker/nginx.conf` corrigiendo la pérdida de cabeceras heredadas en bloques `location` y aplicando `Content-Security-Policy` estricto, `COOP`, `CORP`, `X-Frame-Options`, `X-Content-Type-Options` y `Referrer-Policy` tanto en `/` como en `/assets/`.
 - Añadidas cabeceras `COOP`/`CORP` en `apps/api/src/app.ts`, pruebas de integración de seguridad (`apps/api/src/hardening.integration.test.ts`, `25/25` API en verde) y script de carga `k6` parametrizado para staging autorizado (`infra/load/k6-staging.js`).

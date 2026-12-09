@@ -1,9 +1,9 @@
 # Estado del Roadmap — PERCEPTRON
 
 Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md` §10.  
-Última sincronización: **E26 — Hardening completado**.
+Última sincronización: **E27 — Beta, operación final y lanzamiento (`1.0.0-beta.1`) completado en código y CI**.
 
-## Etapas completadas y en curso (`E00–E26`)
+## Etapas completadas (`E00–E27`)
 
 | ID | Etapa | Hito | Estado | Evidencia clave |
 |---|---|---|---|---|
@@ -39,9 +39,11 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 | E24 | Territorios | P4 | **Completado en local y CI** | **5 territorios y 26 ubicaciones canónicas** (`5+6+5+6+4 = 26`) en `territoryAtlas.ts` + `worldManifest.ts` + `worldCollision.ts` + `worldMinimap.ts` con grafo 100 % simétrico y conexo BFS desde `aldea_brisa_plaza` (`portal_plaza_to_ciencia`), constructor paramétrico 3D de 7 biomas bajo `ESTANDAR_ISLAS_Y_ZONAS.md` (`territoryIslandBuilder.ts`, `3.2 KB` gzip lazy, `< 150` DC, PBR mate estricto, 0 fugas), **Atlas del Archipiélago** (`WorldAtlasModal.tsx`, tecla `G`), reclutamiento/minijuegos en las 5 islas canónicas de Primarios, 5 idiomas (`e24Territories.ts`), `territoryAtlas.test.ts` + `sceneLifecycle.test.ts` y `105/105` pruebas en verde |
 | E25 | Campaña | P4 | **Completado en local y CI** | **42 capítulos canónicos** en 5 Actos cubriendo los 5 territorios y las 26 ubicaciones (`campaignCatalog.ts`, `campaignEngine.ts`, `campaignEngine.test.ts`), arcos completos de **Ivo, Darío, Aster y NEXO**, 3 encuentros de sincronización en `combatEngine.ts` (`ENCOUNTER_IVO_DUEL`, `ENCOUNTER_ASTER_THRESHOLD`, `ENCOUNTER_NEXO_CORE`), 2 resoluciones canónicas (*Sinfonía Distribuida* y *Pacto de Equilibrio*) y **Epílogo** preservando abiertos el origen de los 7 Primarios y el destino de Aster, **Crónica de la Campaña** (`CampaignChronicleModal.tsx`, tecla `K`), persistencia retrocompatible en `storyFlags`, 5 idiomas (`e25Campaign.ts`) y `109/109` pruebas en verde |
 | E26 | Hardening | P5 | **Completado en local y CI** | Seguridad Nginx CSP/COOP/CORP preservada en todos los `location` (`infra/docker/nginx.conf`), cabeceras COOP/CORP en Fastify + `apps/api/src/hardening.integration.test.ts` (`25/25` API), script de carga `k6` parametrizado (`infra/load/k6-staging.js`), pausa `visibilitychange` en `sceneManager.ts` + prueba de estrés de 10 transiciones de zona sin fugas (`sceneLifecycle.test.ts`), auditoría automatizada de modales `a11y` y 5 idiomas (`hardeningAudit.test.ts`, `113/113` frontend), reporte `docs/operations/E26-hardening-report.md` y `pnpm run ci` completo en verde. *Pendiente de hardware/staging: medición FPS/p95 en GPU física y ejecución `k6` en vivo.* |
+| E27 | Beta, operación final y lanzamiento | P5 | **Completado en código y CI (`1.0.0-beta.1`)** | Dominio + HTTPS/TLS (`infra/nginx/Caddyfile.prod` + `certbot-host.conf`), backups cifrados externos + prueba de restauración aislada (`infra/backup/pg-backup.sh`, `pg-restore-verify.sh`, `cron.example`), monitoreo ligero (`infra/monitoring/health-monitor.sh`), rollback determinista por SHA (`infra/ops/rollback-linode.sh` + `.github/workflows/rollback.yml`), runbook de Beta cerrada y Go/No-Go (`docs/operations/E27-launch-and-beta-runbook.md`), `releaseReadiness.test.ts` y `pnpm run ci` completo en verde (`115/115` frontend + `25/25` API). *Pendiente de operador en vivo: apuntar DNS del dominio, activar bucket externo S3 y ejecutar cohorte de Beta cerrada para `v1.0.0`.* |
 
-## Hoja de ruta de continuación (`E27`)
+## Acciones finales del operador para `v1.0.0` (en vivo)
 
-| ID | Etapa | Hito | Estado | Alcance clave |
-|---|---|---|---|---|
-| E27 | Beta, operación final y lanzamiento | P5 | **Siguiente (Etapa final)** | Dominio + HTTPS/TLS, backups externos de PostgreSQL + prueba de restauración, monitoreo/alertas, rollback verificado, beta cerrada, feedback y publicación |
+Ver el checklist Go / No-Go en `docs/operations/E27-launch-and-beta-runbook.md`:
+1. Apuntar DNS del dominio a `172.235.132.149` y activar `Caddyfile.prod` + `COOKIE_SECURE=true`.
+2. Configurar `/etc/perceptron/ops.env` (bucket S3 + passphrase) y verificar `pg-backup.sh` + `pg-restore-verify.sh`.
+3. Ejecutar un simulacro de rollback vía `.github/workflows/rollback.yml` y abrir cohorte de **Beta cerrada**.
