@@ -640,11 +640,7 @@ export function appendIslandPerimeterStoneWall(
     }
   }
 
-  const addStonePillar = (
-    idx: number,
-    isGateway: boolean,
-    withLantern: boolean
-  ) => {
+  const addStonePillar = (idx: number, isGateway: boolean, withLantern: boolean) => {
     const px = vx[idx];
     const pz = vz[idx];
     const yaw = -vAngle[idx];
@@ -1004,4 +1000,3 @@ export function appendIslandPerimeterStoneWall(
     rimRockCount,
   };
 }
-

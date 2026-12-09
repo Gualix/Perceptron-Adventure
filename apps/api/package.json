@@ -1,13 +1,13 @@
 {
   "name": "@perceptron/api",
-  "version": "0.10.0-e10",
+  "version": "1.0.0-beta.1",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "tsx src/server.ts",
     "migrate": "tsx src/cli.ts migrate",
     "seed": "tsx src/cli.ts seed",
-    "test": "tsx --test src/integration.test.ts src/auth.integration.test.ts"
+    "test": "cd ../.. && tsx --test apps/api/src/integration.test.ts apps/api/src/auth.integration.test.ts apps/api/src/saves.integration.test.ts apps/api/src/telemetry.integration.test.ts apps/api/src/admin.integration.test.ts apps/api/src/hardening.integration.test.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",

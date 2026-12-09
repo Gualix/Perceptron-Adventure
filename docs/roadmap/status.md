@@ -43,7 +43,10 @@ Seguimiento de puertas de calidad según `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`
 
 ## Acciones finales del operador para `v1.0.0` (en vivo)
 
-Ver el checklist Go / No-Go en `docs/operations/E27-launch-and-beta-runbook.md`:
+Para el plan de continuidad post-`E27` (Tracks A, B y C: lanzamiento `v1.0.0`, pulido `v1.0.x` y refactorización `v1.1.0`), consultar el documento maestro actualizado:
+- **[`docs/roadmap/ROADMAP_ACTUALIZADO.md`](ROADMAP_ACTUALIZADO.md)**
+
+Ver también el checklist Go / No-Go en `docs/operations/E27-launch-and-beta-runbook.md`:
 1. Apuntar DNS del dominio a `172.235.132.149` y activar `Caddyfile.prod` + `COOKIE_SECURE=true`.
 2. Configurar `/etc/perceptron/ops.env` (bucket S3 + passphrase) y verificar `pg-backup.sh` + `pg-restore-verify.sh`.
 3. Ejecutar un simulacro de rollback vía `.github/workflows/rollback.yml` y abrir cohorte de **Beta cerrada**.

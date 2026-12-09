@@ -62,8 +62,9 @@ pnpm run api:dev
 pnpm run dev
 ```
 
-## Próximas etapas
+## Continuidad y Roadmap Actualizado
 
-- **E19 — Nimbo y primer Eco (Hito Alpha):** Incorporar a **Nimbo** (seguimiento 3D, ficha), enfrentamiento determinista por turnos (integridad, tokens, enfriamiento, semilla), minijuego *Lluvia de datos* y derrota recuperable.
-- **E14 (cierre operativo en Linode):** Dominio + HTTPS/TLS, backups externos automatizados con restauración probada, monitoreo y rollback verificado.
-- **E20 — Workshop:** Dos estaciones de entrenamiento, recuperación y módulos.
+Consulta [`docs/roadmap/ROADMAP_ACTUALIZADO.md`](docs/roadmap/ROADMAP_ACTUALIZADO.md) para la arquitectura limpia post-depuración y los 3 tracks de continuación:
+- **Track A (`v1.0.0`):** Activación en vivo en Linode (dominio + TLS `Caddyfile.prod`, backups cifrados S3 con restauración probada, `k6`, GPU física, simulacro de rollback y cohorte de Beta cerrada).
+- **Track B (`v1.0.x`):** Pulido visual por bioma, audio procedural Web Audio API y refinamiento de cámara/feedback tras feedback de Beta.
+- **Track C (`v1.1.0`):** Modularización de archivos grandes (`dioramaProps.ts`, `mitoRigBuilder.ts`, `BabylonTechTestScreen.tsx` → `WorldExplorerScreen.tsx`, `sceneManager.ts`).
