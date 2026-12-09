@@ -244,10 +244,9 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   );
 
   const strataLayers: readonly [number, number, number, number, number, boolean][] = [
-    [20.7, 18.4, 2.2, -1.04, 0, true],
-    [18.4, 14.2, 3.6, -3.9, 1, false],
-    [14.2, 8.2, 4.8, -8.1, 2, false],
-    [8.2, 1.8, 5.2, -13.0, 3, false],
+    [19.2, 14.2, 3.8, -4.1, 1, false],
+    [14.2, 8.2, 4.8, -8.3, 2, false],
+    [8.2, 1.8, 5.2, -13.2, 3, false],
   ];
   strataLayers.forEach(([rTop, rBot, h, yCenter, matIdx, openEnded]) => {
     const geo = new THREE.CylinderGeometry(rTop, rBot, h, 36, 2, openEnded);
@@ -268,8 +267,8 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     terrainGroup.add(mesh);
   });
 
-  const rings = 20;
-  const segs = 36;
+  // Uniform hexagonal equilateral ring disc (ring r has 6*r vertices -> ZERO center pinwheel!)
+  const hexRings = 14;
   const maxR = 21.0;
   const positions: number[] = [];
   const indices: number[] = [];
@@ -292,7 +291,7 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
       }
     }
     let streamFactor = 0;
-    if (z > -4.5 && z < 19.5) {
+    if (z > -7.2 && z < 19.5) {
       const sx = getBosqueStreamCenterX(z);
       const streamDist = Math.abs(x - sx);
       const halfWidth = z > 7.5 ? 2.75 : 2.15;
@@ -307,47 +306,74 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     return y;
   };
 
+  const ringStarts: number[] = [0];
   positions.push(0, sampleRawTerrainY(0, 0), 0);
-  for (let r = 1; r <= rings; r += 1) {
-    const radius = (r / rings) * maxR;
-    for (let s = 0; s < segs; s += 1) {
-      const angle = (s / segs) * Math.PI * 2;
+  for (let r = 1; r <= hexRings; r += 1) {
+    ringStarts.push(positions.length / 3);
+    const count = 6 * r;
+    const radius = (r / hexRings) * maxR;
+    for (let i = 0; i < count; i += 1) {
+      const angle = (i / count) * Math.PI * 2;
       const edgeWave =
-        r === rings ? 1 + Math.sin(angle * 5) * 0.03 + Math.cos(angle * 3) * 0.022 : 1;
+        r === hexRings ? 1 + Math.sin(angle * 5) * 0.03 + Math.cos(angle * 3) * 0.022 : 1;
       const x = Math.cos(angle) * radius * edgeWave;
       const z = Math.sin(angle) * radius * edgeWave;
       positions.push(x, sampleRawTerrainY(x, z), z);
     }
   }
-  for (let s = 0; s < segs; s += 1) {
-    indices.push(0, 1 + ((s + 1) % segs), 1 + s);
+  for (let i = 0; i < 6; i += 1) {
+    indices.push(0, 1 + ((i + 1) % 6), 1 + i);
   }
-  for (let r = 1; r < rings; r += 1) {
-    const ringStart = 1 + (r - 1) * segs;
-    const nextRingStart = 1 + r * segs;
-    for (let s = 0; s < segs; s += 1) {
-      const next = (s + 1) % segs;
-      indices.push(ringStart + s, ringStart + next, nextRingStart + next);
-      indices.push(ringStart + s, nextRingStart + next, nextRingStart + s);
+  for (let r = 2; r <= hexRings; r += 1) {
+    const innerStart = ringStarts[r - 1];
+    const outerStart = ringStarts[r];
+    const innerCount = 6 * (r - 1);
+    const outerCount = 6 * r;
+    for (let sector = 0; sector < 6; sector += 1) {
+      for (let k = 0; k < r; k += 1) {
+        const o0 = outerStart + ((sector * r + k) % outerCount);
+        const o1 = outerStart + ((sector * r + k + 1) % outerCount);
+        const i0 = innerStart + ((sector * (r - 1) + Math.min(k, r - 1)) % innerCount);
+        indices.push(i0, o1, o0);
+        if (k < r - 1) {
+          const i1 = innerStart + ((sector * (r - 1) + k + 1) % innerCount);
+          indices.push(i0, i1, o1);
+        }
+      }
     }
   }
 
-  // Thick 0.42 m overhanging grass lip
-  const outerStart = 1 + (rings - 1) * segs;
-  const skirtStart = positions.length / 3;
-  for (let s = 0; s < segs; s += 1) {
-    const oIdx = (outerStart + s) * 3;
-    const drop = 0.42 + (s % 2 === 0 ? 0.1 : -0.06);
+  // Watertight 360° green grass lip (0.52 m) + upper brown cliff wall down to y = -2.6 (ZERO air gaps!)
+  const rimStart = ringStarts[hexRings];
+  const rimCount = 6 * hexRings;
+  const lipStart = positions.length / 3;
+  for (let s = 0; s < rimCount; s += 1) {
+    const oIdx = (rimStart + s) * 3;
+    const drop = 0.52 + (s % 2 === 0 ? 0.1 : -0.06);
     positions.push(
       positions[oIdx] * 0.992,
       positions[oIdx + 1] - drop,
       positions[oIdx + 2] * 0.992
     );
   }
-  for (let s = 0; s < segs; s += 1) {
-    const next = (s + 1) % segs;
-    indices.push(outerStart + s, outerStart + next, skirtStart + next);
-    indices.push(outerStart + s, skirtStart + next, skirtStart + s);
+  for (let s = 0; s < rimCount; s += 1) {
+    const next = (s + 1) % rimCount;
+    indices.push(rimStart + s, rimStart + next, lipStart + next);
+    indices.push(rimStart + s, lipStart + next, lipStart + s);
+  }
+
+  const cliffBotStart = positions.length / 3;
+  for (let s = 0; s < rimCount; s += 1) {
+    const lIdx = (lipStart + s) * 3;
+    const angle = (s / rimCount) * Math.PI * 2;
+    const crag = 0.92 + Math.sin(angle * 11) * 0.022;
+    positions.push(positions[lIdx] * crag, -2.6, positions[lIdx + 2] * crag);
+  }
+  const cliffSkirtTriStart = indices.length;
+  for (let s = 0; s < rimCount; s += 1) {
+    const next = (s + 1) % rimCount;
+    indices.push(lipStart + s, lipStart + next, cliffBotStart + next);
+    indices.push(lipStart + s, cliffBotStart + next, cliffBotStart + s);
   }
 
   const rawTerrainGeo = new THREE.BufferGeometry();
@@ -365,6 +391,8 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   const cPathB = new THREE.Color('#d2b47c');
   const cBank = new THREE.Color('#8a7e67');
   const cBed = new THREE.Color('#3b6a72');
+  const cCliffA = new THREE.Color(theme.strataColors[0]);
+  const cCliffB = new THREE.Color(theme.strataColors[1]);
   const tmpCol = new THREE.Color();
 
   for (let i = 0; i < posAttr.count; i += 3) {
@@ -373,9 +401,11 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     const cz = (posAttr.getZ(i) + posAttr.getZ(i + 1) + posAttr.getZ(i + 2)) / 3;
     const hash = Math.abs(Math.sin(cx * 12.9898 + cz * 78.233) * 43758.5453) % 1;
     const streamDist =
-      cz > -4.5 && cz < 19.5 ? Math.abs(cx - getBosqueStreamCenterX(cz)) : 99;
+      cz > -7.2 && cz < 19.5 ? Math.abs(cx - getBosqueStreamCenterX(cz)) : 99;
 
-    if (streamDist < 1.35) {
+    if (i >= cliffSkirtTriStart) {
+      tmpCol.copy(hash > 0.5 ? cCliffA : cCliffB);
+    } else if (streamDist < 1.35) {
       tmpCol.copy(cBed);
     } else if (streamDist < 2.25) {
       tmpCol.copy(cBank);
@@ -407,13 +437,13 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   groundMesh.receiveShadow = true;
   terrainGroup.add(groundMesh);
 
-  // Translucent animated crystal stream + lily-pad pond + SE waterfall ribbon
+  // Translucent animated crystal stream emerging smoothly from inside the Crystal Cave (z = -6.8) -> SE waterfall
   const bosqueWater = createBosqueWaterMaterial(theme);
   const streamPts: [number, number, number, number, number][] = [];
-  for (let i = 0; i <= 16; i += 1) {
-    const z = -3.8 + (i / 16) * 21.8;
+  for (let i = 0; i <= 18; i += 1) {
+    const z = -6.8 + (i / 18) * 24.8;
     const x = getBosqueStreamCenterX(z);
-    const halfW = z > 8.5 ? 2.2 : 1.4;
+    const halfW = z < -3.5 ? 1.15 : z > 8.5 ? 2.2 : 1.45;
     const waterY = Math.min(0.45, sampleRawTerrainY(x, z) + 0.54);
     streamPts.push([x, waterY, z, halfW, 0]);
   }
@@ -615,8 +645,10 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     bucket.push(geo);
   };
 
-  // Concrete foundation + main bunker + left wing
-  pushSt(rockGeos, createBeveledBoxGeometry(9.2, 0.7, 4.4, 0.1), -1.0, 0.1, 0.2);
+  // Deep 2.5 m retaining foundation buried solidly into the NW hill + 3-step stone front stairs
+  pushSt(rockGeos, createBeveledBoxGeometry(9.4, 2.5, 4.6, 0.1), -1.0, -0.82, 0.2);
+  pushSt(rockGeos, createBeveledBoxGeometry(2.5, 0.45, 0.72, 0.05), 0.2, -0.05, 2.7);
+  pushSt(rockGeos, createBeveledBoxGeometry(2.5, 0.45, 0.72, 0.05), 0.2, -0.35, 3.25);
   pushSt(concreteGeos, createBeveledBoxGeometry(5.6, 2.75, 3.6, 0.14), 0, 1.48, 0);
   pushSt(concreteGeos, createBeveledBoxGeometry(2.7, 1.9, 2.8, 0.12), -3.55, 1.05, 0.35);
   // Open entry portal surround (2 piers + overhead lintel — NEVER covers the blue interior!)
@@ -820,8 +852,23 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     );
   }
 
-  // --- 3e. Arched Mossy Stone Bridge (+6.1, +6.0) + Lily Pads with Pink Lotuses ---
+  // --- 3e. Arched Mossy Stone Bridge (+6.1, +6.0) with Solid Bank Abutments + Lily Pads ---
   const brZ = 6.0;
+  // Deep solid masonry bank abutments (1.8 m deep) so the bridge never floats over the stream
+  push(
+    rockGeos,
+    createBeveledBoxGeometry(1.15, 1.8, 3.15, 0.06),
+    3.45,
+    computeGroundHeight(3.45, brZ) - 0.92,
+    brZ
+  );
+  push(
+    rockGeos,
+    createBeveledBoxGeometry(1.15, 1.8, 3.15, 0.06),
+    8.75,
+    computeGroundHeight(8.75, brZ) - 0.92,
+    brZ
+  );
   for (let i = 0; i < 11; i += 1) {
     const bx = 3.6 + (i / 10) * 5.0;
     const by = computeGroundHeight(bx, brZ);
