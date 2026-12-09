@@ -1,17 +1,18 @@
-# PERCEPTRON — Crónica de los Siete Dominios (Guardado real sincronizado · E11)
+# PERCEPTRON — Crónica de los Siete Dominios (E18.2 · Pre-Alpha)
 
-Código fuente auditado, ligero y portable de **PERCEPTRON** (etapas **E02–E11** implementadas y verificadas en local), listo para continuar con **E12: Telemetría inicial** conforme a `PLAN_MAESTRO_PERCEPTRON.md` y `AGENTS.md`.
+RPG web 3D Low Poly 100 % procedural construido con **TypeScript estricto, React 19, Vite, Three.js (WebGL 2), Fastify v5 y PostgreSQL 16**.  
+Etapas **E00–E18.2** completadas y verificadas; despliegue continuo activo en Linode (**E14** en progreso). Siguiente hito: **E19 — Nimbo y primer Eco (cierre de Alpha)** conforme a [`docs/canon/PLAN_MAESTRO_PERCEPTRON.md`](docs/canon/PLAN_MAESTRO_PERCEPTRON.md) y [`docs/roadmap/status.md`](docs/roadmap/status.md).
 
-## Estado actual (E02–E11)
+## Estado actual (`E00–E18.2`)
 
-- **Entrada, 5 idiomas, intro, avatar y guardados/maquetas demo (E02–E05):** Portada + menú Low Poly SVG/CSS, catálogos `es`/`en`/`pt-BR`/`ja`/`hi`, intro omitible/repetible, creador inclusivo Unicode `2–20`, 3 ranuras editables en IndexedDB, acceso maqueta sin contraseñas y panel admin SaaS sintético con CSV.
-- **Exportación, auditoría, ingeniería y CI (E06–E07):** Manifiesto auditado (0 SDKs de IA/nube, 100 % licencias permisivas), `AGENTS.md` en raíz, ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `.github/workflows/ci.yml` y guardián `verify:budget`.
-- **Prueba técnica Babylon.js (E08 — Puerta obligatoria 3D):** Carga diferida de `@babylonjs/core` + `@babylonjs/loaders` (`< 2 MB` frío), diorama 3D Low Poly de Aldea Brisa con `Thin Instances` (`71` draw calls), GLB original `public/assets/models/red_raiz_beacon.glb`, 3 calidades/paletas, benchmark repetible, `dispose()` y `ADR-003`.
-- **API y base (E09):** Contratos compartidos `packages/contracts` (Zod v4), backend `apps/api` (Fastify v5 + `pg` con TLS/pool para Linode), `001_initial_platform.sql`, seed de 7 Primarios, `docker-compose.yml` (`127.0.0.1:5432`), `ADR-004` y `docs/architecture/E09-closure-review.md`.
-- **Cuenta real y MFA (E10):** Registro/login con **Argon2id**, sesiones revocables en cookie `HttpOnly`, validación `Origin` + `X-CSRF-Token`, recuperación con revocación global, verificación opcional de correo, RBAC + TOTP MFA (`otpauth`, AES-256-GCM en reposo) obligatorio en admin (`GET /api/v1/admin/guard-check`), `RealAccountPanel` y `ADR-005`.
-- **Guardado real sincronizado (E11):**
-  - **API propietaria (`apps/api/src/saves/`, `003_save_idempotency.sql`):** `GET/POST /api/v1/saves`, `GET/PUT/DELETE /api/v1/saves/:id` y `GET /api/v1/saves/:id/revisions` con `owner_id` asignado exclusivamente desde la sesión autenticada, aislamiento cruzado `404`, transacciones atómicas `FOR UPDATE`, concurrencia optimista (`expectedRevision` + `409 SAVE_CONFLICT` con `serverSave`), idempotencia (`X-Idempotency-Key`/`idempotencyKey`), historial inmutable en `save_revisions` y borrado confirmado (`X-Confirm-Delete: true`).
-  - **Migraciones puras y cliente local-first (`src/core/saveMigrations.ts`, `src/adapters/saveRepository.ts`, `src/screens/ContinueScreen.tsx`):** Migración `v1 → v2` sin datos de motor 3D, rechazo de versiones futuras (`UNSUPPORTED_FUTURE_SCHEMA`), respaldo último válido, limpieza de caché local al cerrar sesión, estados visibles (`Solo local`, `Guardando…`, `Local pendiente`, `Sincronizado`, `Conflicto`, `Error de sincronización`) y banner de resolución explícita de conflictos sin sobrescritura silenciosa. Decisión en `docs/adr/ADR-006-save-sync-concurrency-and-migrations.md`.
+- **Entrada, 5 idiomas, intro y creador de protagonista (E02–E05):** Portada y menú Minimal Soft Neumorphism (Light/Dark), 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) con paridad verificada, intro de 5 escenas omitible/repetible, creador inclusivo Unicode (`2–20`) y ranuras locales en IndexedDB.
+- **Ingeniería, auditoría y CI/CD (E06–E07, E14 parcial):** Cero dependencias de IA/nube en runtime (`audit:e06`), ESLint 10 con fronteras arquitectónicas, Prettier, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, guardián de presupuesto `< 2 MB` (`verify:budget`), CI en [`.github/workflows/ci.yml`](.github/workflows/ci.yml) y despliegue Docker/GHCR a Linode en [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml).
+- **Plataforma real Fastify + PostgreSQL (E09–E13):** Contratos compartidos `packages/contracts` (Zod v4), API `apps/api` (Fastify v5 + `pg`), migraciones SQL `001–005`, auth Argon2id + cookies `HttpOnly` + CSRF + TOTP MFA obligatorio en admin, guardados sincronizados con concurrencia optimista (`409 SAVE_CONFLICT`) e idempotencia, telemetría `opt-in` anti-PII y panel admin real con RBAC y auditoría.
+- **Motor 3D 100 % procedural, movimiento y narrativa (E11.2, E15–E17):** Consolidación en **Three.js** (`0` archivos `.glb`), `WorldSceneManager` con carga diferida por zona y liberación determinista (`ΔGeo 0 · ΔTex 0`), materiales estrictamente mate (`roughness >= 0.74`, `metalness <= 0.12`), controlador 3.ª persona de Mito, guardado desde punto seguro, motor narrativo declarativo (`narrativeEngine.ts`), Diario (`J`) y NPCs 3D (Alma y Dra. Elara Lumen).
+- **Aldea Brisa, Portales y Bosque de Aldea Brisa (E18–E18.2):**
+  - **Estándar obligatorio de islas:** Documentado en [`docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`](docs/design/ESTANDAR_ISLAS_Y_ZONAS.md) (terreno triangulado con color plano por cara, borde y acantilado sellados 360°, props nivelados con `groundHeightAt`, sombras estables `2048×2048`, `< 150` draw calls).
+  - **3 zonas jugables:** `Casa de Mito`, `Plaza de Aldea Brisa` (estética Low Poly costarricense, 5 casas variadas, Capilla, ganado, 3 turbinas eólicas, Río Brisa, puente sur, horizonte Volcán Arenal y minimapa tecla `M`) y `Bosque de Aldea Brisa` (`sendero_cristales` con terreno hex-equilátero, Estación PERCEPTRON, Ceiba gigante, Cueva de Cristales, arroyo translúcido animado y cascada SE).
+  - **Portales temáticos modulares:** `themedPortalBuilder.ts` (ruina abandonada, bosque cristalino y brisa de aldea).
 
 ## Comandos reproducibles en local
 
@@ -22,7 +23,10 @@ pnpm install
 # Puerta completa de CI (audit:e06 + format + lint + test + test:api + build + verify:budget)
 pnpm run ci
 
-# Pruebas de integración API + PostgreSQL + seguridad E09/E10/E11 (usa DATABASE_URL o PGlite)
+# Pruebas unitarias de dominio y motor 3D
+pnpm run test
+
+# Pruebas de integración API + PostgreSQL + seguridad E09–E13 (usa DATABASE_URL o PGlite)
 pnpm run test:api
 
 # Levantar PostgreSQL 16 local (requiere Docker y variables definidas desde .env.example)
@@ -35,10 +39,12 @@ pnpm run db:seed
 # Iniciar API Fastify local (por defecto http://127.0.0.1:4000)
 pnpm run api:dev
 
-# Servidor frontend de desarrollo en modo prototipo (puerto 3000, sin PostgreSQL externo)
+# Servidor frontend de desarrollo (puerto 3000)
 pnpm run dev
 ```
 
-## Próxima etapa (E12 — Telemetría inicial)
+## Próximas etapas
 
-- **E12 (Plataforma real — Telemetría y privacidad):** Implementar ingesta validada de eventos de juego deduplicados por `uuid` (`POST /api/v1/events/batch`), separación estricta `server-verified` vs `client-reported`, actualización de agregados en `daily_metrics` y pruebas de privacidad sin datos personales.
+- **E19 — Nimbo y primer Eco (Hito Alpha):** Incorporar a **Nimbo** (seguimiento 3D, ficha), enfrentamiento determinista por turnos (integridad, tokens, enfriamiento, semilla), minijuego *Lluvia de datos* y derrota recuperable.
+- **E14 (cierre operativo en Linode):** Dominio + HTTPS/TLS, backups externos automatizados con restauración probada, monitoreo y rollback verificado.
+- **E20 — Workshop:** Dos estaciones de entrenamiento, recuperación y módulos.

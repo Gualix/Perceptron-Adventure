@@ -1,4 +1,4 @@
-name: PERCEPTRON CI (E11)
+name: PERCEPTRON CI
 
 on:
   push:
@@ -45,7 +45,7 @@ jobs:
       - name: Run unit tests
         run: pnpm run test
 
-      - name: Run API, Auth & Synchronized Saves integration tests (E09-E11)
+      - name: Run API, Auth, Saves, Telemetry & Admin integration tests (E09-E13)
         run: pnpm run test:api
 
       - name: Build production bundle

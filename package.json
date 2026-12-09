@@ -1,7 +1,7 @@
 {
   "name": "perceptron-menu-prototype",
   "private": true,
-  "version": "0.16.0-e16",
+  "version": "0.18.2-e18",
   "type": "module",
   "packageManager": "pnpm@9.15.4",
   "engines": {

@@ -1,6 +1,41 @@
 # Changelog — PERCEPTRON: Crónica de los Siete Dominios
 
-Registro cronológico de entregas por etapa conforme a `PLAN_MAESTRO_PERCEPTRON.md`.
+Registro cronológico de entregas por etapa conforme a `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
+
+## [0.18.2-e18.2] — Reconstrucción del Bosque de Aldea Brisa (`sendero_cristales`)
+- Reconstruida la zona `sendero_cristales` bajo `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`: terreno hex-equilátero uniforme (`14` anillos, sin artefacto radial/pinwheel), borde verde y acantilado marrón sellados 360°, desniveles orgánicos y horizonte de mar de nubes (`buildScenicArenalHorizon`).
+- Añadidos y anclados al terreno: Estación de Investigación PERCEPTRON con cimiento profundo (`2,5 m`) y escalinata, Ceiba gigante con raíces tabulares, Cueva de Cristales, arroyo translúcido animado que nace dentro de la cueva, puente de piedra con estribos sólidos, cascada SE con neblina instanciada, 26 árboles, 7 palmas, 5 troncos caídos con musgo y flora tropical densa (`< 150` draw calls, `74/74` pruebas frontend).
+
+## [0.18.1-e18.1] — Estandarización visual de Aldea Brisa, portales temáticos y sombras estables
+- Rediseñada `aldea_brisa_plaza` con estética Low Poly costarricense: terreno triangulado con color plano por cara (`aldeaTerrainMath.ts`), ciclo solar estable en modo manual (`solarCycle.ts`), sombras `2048×2048` sin parpadeo ni acné, 5 casas variadas (`aldeaHouseVariants.ts`), Capilla, ganado (`aldeaCowHerd.ts`), 3 turbinas eólicas, Río Brisa con puente sur y horizonte Volcán Arenal.
+- Reconstruidos NPCs **Alma** y **Dra. Elara Lumen** al estándar Low Poly facetado de Mito, creado sistema modular de portales temáticos (`themedPortalBuilder.ts`) y codificado el estándar obligatorio en `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md` y `AGENTS.md`.
+
+## [0.18.0-e18] — Etapa E18: Aldea Brisa y minimapa (P3)
+- Completado el entorno optimizado de Aldea Brisa con fusión de geometrías e instanciado GPU (`< 150` DC), mirador interactivo, proyección pura de minimapa/brújula (`src/core/worldMinimap.ts`), HUD plegable tecla `M` (`WorldMinimapHud.tsx`) en 5 idiomas y `docs/adr/ADR-012-aldea-brisa-e18-budget.md`.
+
+## [0.17.0-e17] — Etapa E17: Narrativa y misiones (P3)
+- Implementado motor narrativo declarativo (`src/core/narrativeEngine.ts`), catálogo versionado (`src/content/narrativeCatalog.ts`), misión principal y secundaria, NPCs 3D (Alma y Elara), `NarrativeHudOverlay` (diálogos ramificados y Diario tecla `J`), persistencia de `storyFlags` y `docs/adr/ADR-011-narrative-quests-npcs.md`.
+
+## [0.16.0-e16] — Etapa E16: Movimiento e interacción (P3)
+- Implementado controlador 3.ª persona de Mito, colisiones y triggers puros (`src/core/worldCollision.ts`), auditoría estricta de materiales mate PBR, portales reales entre zonas, guardado/reanudación desde punto seguro y `docs/adr/ADR-010-third-person-movement-collision-and-matte-materials.md`.
+
+## [0.15.0-e15] — Etapa E15: Motor y recursos por zonas (P3)
+- Introducidos `src/core/worldManifest.ts` y `WorldSceneManager` (`src/engine/sceneManager.ts`) con carga diferida para 3 zonas (`Casa de Mito`, `Plaza Aldea Brisa`, `Sendero de los Cristales`), limpieza determinista por scopes (`ΔGeo 0 · ΔTex 0`) y `docs/adr/ADR-009-world-scene-manager-and-zone-lifecycle.md`.
+
+## [0.14.0-e14-wip] — Etapa E14 (parcial): Contenedores y despliegue continuo a Linode (P2)
+- Añadidos `infra/docker/Dockerfile.web`, `Dockerfile.api`, `nginx.conf`, `docker-compose.prod.yml` (`--profile local-db` PostgreSQL 16) y pipeline `.github/workflows/deploy.yml` (GHCR → SSH Linode). Pendiente para cierre formal: dominio + HTTPS/TLS, backups externos con restauración probada y monitoreo.
+
+## [0.13.0-e13] — Etapa E13: Panel Admin real y auditoría (P2)
+- Añadida migración `005_admin_audit_indexes.sql`, reglas RBAC y CSV anti-fórmulas (`src/core/adminAccess.ts`), endpoints `/api/v1/admin/*` con MFA TOTP obligatorio y auditoría en `admin_audit_logs`, `RealAdminPanel`, `apps/api/src/admin.integration.test.ts` y `docs/adr/ADR-008-real-admin-rbac-and-audit.md`.
+
+## [0.12.1-e12.1] — Refinamiento visual Minimal Soft Neumorphism
+- Refactorizados tokens Light y Dark (`src/index.css`) con escala `Elevation 0–3`, superficies mate sólidas y foco accesible `:focus-visible` (`docs/design/minimal-soft-neumorphism-refinement.md`).
+
+## [0.12.0-e12] — Etapa E12: Telemetría inicial (P2)
+- Añadida migración `004_telemetry_initial.sql`, ingesta `POST /api/v1/events/batch` `opt-in` deduplicada por UUID con filtro anti-PII, separación `server-verified` vs `client-reported`, lectura agregada `GET /api/v1/telemetry/daily` protegida con RBAC + MFA y `docs/adr/ADR-007-telemetry-and-privacy.md`.
+
+## [0.11.2-e11.2] — Consolidación 3D 100 % procedural en Three.js
+- Reemplazado Babylon.js/GLB por **Three.js (`three@0.187.0`) 100 % procedural** con `ProceduralAssetManager`, retirados ~3,7 MB de activos legados y actualizado `docs/adr/ADR-003-babylon-engine-and-budgets.md`.
 
 ## [0.11.0-e11] — Etapa E11: Guardado real sincronizado (P2 — Persistencia y conflictos)
 - Añadida migración SQL idempotente `db/migrations/003_save_idempotency.sql` (`last_idempotency_key` en `save_games` e `idempotency_key` en `save_revisions`) y extendidos los contratos compartidos `packages/contracts` con esquemas Zod `.strict()` (`CreateSaveRequestSchema`, `UpdateSaveRequestSchema`, `SaveListResponseSchema`, `SaveRevisionsResponseSchema`, `SaveConflictResponseSchema`).

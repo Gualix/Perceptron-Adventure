@@ -1,14 +1,14 @@
 # PERCEPTRON — Reglas permanentes de desarrollo
 
 ## Carga de contexto (ahorro de tokens)
-- Antes de editar, leer SOLO la sección de la etapa actual en `PLAN_MAESTRO_PERCEPTRON.md`.
+- Antes de editar, leer SOLO la sección de la etapa actual en `docs/canon/PLAN_MAESTRO_PERCEPTRON.md`.
 - Consultar `docs/`, canon o referencias de arte ÚNICAMENTE si la tarea modifica esas áreas.
 - No escanear archivos binarios (`.glb`, imágenes) ni carpetas `dist/` o `node_modules/`.
 - No iniciar la siguiente etapa sin aprobación.
 
 ## Arquitectura y producto
-- RPG web 3D individual: TypeScript estricto, React, Vite, Babylon.js, WebGL 2, i18next. Backend previsto: Fastify, PostgreSQL y auth mantenida (sujeto a ADR).
-- Arte Low Poly: carga por zonas, GLB optimizado, instancias, materiales compartidos, LOD y dispose de recursos. Medir antes de ampliar.
+- RPG web 3D individual: TypeScript estricto, React, Vite, Three.js (WebGL 2), i18n tipado en 5 idiomas. Backend: Fastify, PostgreSQL y auth mantenida (sujeto a ADR).
+- Arte Low Poly 100 % procedural (0 GLB): carga diferida por zonas, fusión de geometrías, instancias GPU, materiales compartidos, LOD y dispose determinista de recursos. Medir antes de ampliar.
 - Estándar de islas y espacios 3D: toda nueva isla o zona debe seguir obligatoriamente el estándar de referencia de Aldea Brisa en `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md` (terreno triangulado con color plano por triángulo, borde sellado, piedras/props nivelados con `groundHeightAt`, portales temáticos, sombras estables `2048`, PBR mate estricto y `< 150` draw calls).
 - Separar reglas puras, contenido, presentación, aplicación y adaptadores. No acoplar dominio al motor ni a React.
 - 5 idiomas (`es`, `en`, `pt-BR`, `ja`, `hi`) por claves i18n; nombres Unicode; sin textos de usuario hardcodeados.
