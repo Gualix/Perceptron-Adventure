@@ -296,7 +296,7 @@ export function SettingsScreen({
               </div>
             </section>
 
-            {/* Provisional Audio Sliders */}
+            {/* Spatial Procedural Audio Controls */}
             <section
               aria-labelledby="settings-audio-heading"
               className="pt-5 border-t glass-divider space-y-3"
@@ -314,6 +314,25 @@ export function SettingsScreen({
               </div>
 
               <div className="glass-subcard p-4 space-y-3.5">
+                <label className="flex items-start gap-3 pb-3 border-b glass-divider cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={settings.audioMuted}
+                    onChange={(event) =>
+                      onUpdateSettings({ audioMuted: event.target.checked })
+                    }
+                    className="mt-0.5 h-5 w-5 rounded border-[var(--border-strong)] accent-[var(--accent-sky)] cursor-pointer shrink-0"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-[var(--ink-primary)]">
+                      {t('settings.audioMutedLabel')}
+                    </span>
+                    <span className="block text-xs text-[var(--ink-muted)] mt-0.5">
+                      {t('settings.audioMutedDesc')}
+                    </span>
+                  </span>
+                </label>
+
                 {(
                   [
                     {

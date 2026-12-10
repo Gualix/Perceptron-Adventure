@@ -18,6 +18,7 @@ import {
 } from '../core/engineBenchmark';
 import type { NpcIndicatorState } from '../core/narrativeEngine';
 import type { DioramaPalette } from '../core/settings';
+import type { AudioListenerState } from '../core/spatialAudio';
 import {
   createInitialSolarCycleState,
   evaluateSolarLighting,
@@ -108,8 +109,10 @@ export interface WorldSceneManagerOptions {
   readonly onTelemetry: (snapshot: SceneManagerTelemetry) => void;
   readonly onContextLostChange: (lost: boolean) => void;
   readonly onInspect?: (trigger: ZoneTrigger | null) => void;
+  readonly onPortalTravel?: (trigger: ZoneTrigger) => void;
   readonly onNpcInteract?: (npcId: string) => void;
   readonly onZoneEntered?: (zoneId: WorldZoneId) => void;
+  readonly onAudioListenerFrame?: (listener: AudioListenerState) => void;
 }
 
 export interface WorldSceneManagerController {
@@ -438,6 +441,7 @@ export function createWorldSceneManager(
   let transitionCount = 0;
   let scopeSequence = 0;
   let lastZoneLoadMs = 0;
+  let lastAudioEmit = 0;
   let lastLeakTestReport: LeakStressTestReport | null = null;
 
   // E16 Player locomotion & interaction state
@@ -1133,6 +1137,12 @@ export function createWorldSceneManager(
       }
 
       options.onZoneEntered?.(zoneId);
+      options.onAudioListenerFrame?.({
+        zoneId,
+        x: playerState.x,
+        z: playerState.z,
+        cameraYaw: followYaw,
+      });
       options.onTelemetry(buildTelemetry());
     } catch (error) {
       if (!disposed && token === transitionToken) {
@@ -1152,6 +1162,7 @@ export function createWorldSceneManager(
     mitoRig.triggerInteract();
 
     if (triggered.kind === 'portal' && triggered.targetZoneId) {
+      options.onPortalTravel?.(triggered);
       options.onInspect?.(null);
       await loadZone(triggered.targetZoneId, triggered.targetSpawnPointId, true);
       return triggered;
@@ -1651,6 +1662,23 @@ export function createWorldSceneManager(
 
     if (!contextLost) {
       renderer.render(scene, camera);
+    }
+
+    if (options.onAudioListenerFrame && now - lastAudioEmit >= 60) {
+      lastAudioEmit = now;
+      const audioCameraYaw =
+        cameraMode === 'follow'
+          ? followYaw
+          : Math.atan2(
+              camera.position.x - controls.target.x,
+              camera.position.z - controls.target.z
+            );
+      options.onAudioListenerFrame({
+        zoneId: activeZoneId,
+        x: playerState.x,
+        z: playerState.z,
+        cameraYaw: audioCameraYaw,
+      });
     }
 
     const telemetryIntervalMs = playerState.isMoving ? 180 : 350;

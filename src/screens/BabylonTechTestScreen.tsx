@@ -17,9 +17,16 @@ import {
   Sun,
   Sunset,
   Video,
+  Volume2,
+  VolumeX,
   Wrench,
   X,
 } from 'lucide-react';
+import {
+  createProceduralAudioEngine,
+  type ProceduralAudioEngine,
+} from '../adapters/proceduralAudioEngine';
+import { classifyTriggerSoundEvent } from '../core/spatialAudio';
 import { getNpcsForZone } from '../content/narrativeCatalog';
 import { getCompanionSpecies } from '../core/companionCatalog';
 import { getLocationDossier } from '../core/territoryAtlas';
@@ -121,6 +128,11 @@ interface BabylonTechTestScreenProps {
   ) => void;
   readonly palette: DioramaPalette;
   readonly reducedMotion: boolean;
+  readonly masterVolume?: number;
+  readonly musicVolume?: number;
+  readonly sfxVolume?: number;
+  readonly audioMuted?: boolean;
+  readonly onToggleAudioMuted?: () => void;
   readonly onChangePalette: (palette: DioramaPalette) => void;
   readonly onSaveSafePoint: (
     zoneId: WorldZoneId,
@@ -156,6 +168,11 @@ export function BabylonTechTestScreen({
   onUpdateWorkshopState,
   palette,
   reducedMotion,
+  masterVolume = 75,
+  musicVolume = 65,
+  sfxVolume = 80,
+  audioMuted,
+  onToggleAudioMuted,
   onChangePalette,
   onSaveSafePoint,
   onBack,
@@ -183,6 +200,7 @@ export function BabylonTechTestScreen({
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const controllerRef = useRef<WorldSceneManagerController | null>(null);
+  const audioEngineRef = useRef<ProceduralAudioEngine | null>(null);
   const initialPaletteRef = useRef<DioramaPalette>(palette);
   const initialReducedRef = useRef<boolean>(reducedMotion);
   const initialAppearanceRef = useRef(profile.appearance);
@@ -190,6 +208,14 @@ export function BabylonTechTestScreen({
   const initialSpawnRef = useRef<string | undefined>(initialSpawnPointId);
   const storyFlagsRef = useRef<StoryFlagMap>(storyFlags);
   const initialIndicatorsRef = useRef(npcIndicators);
+  const [localAudioMuted, setLocalAudioMuted] = useState(false);
+  const effectiveAudioMuted = audioMuted ?? localAudioMuted;
+  const initialAudioPrefsRef = useRef({
+    masterVolume,
+    musicVolume,
+    sfxVolume,
+    muted: effectiveAudioMuted,
+  });
 
   const [sceneController, setSceneController] =
     useState<WorldSceneManagerController | null>(null);
@@ -277,6 +303,47 @@ export function BabylonTechTestScreen({
     return () => window.clearTimeout(timer);
   }, [dismissNotification, notification]);
 
+  // Procedural Web Audio engine lifecycle (lazy autoplay unlock, visibility suspend, clean dispose)
+  useEffect(() => {
+    const engine = createProceduralAudioEngine({
+      initialPreferences: initialAudioPrefsRef.current,
+      reducedMotion: initialReducedRef.current,
+    });
+    audioEngineRef.current = engine;
+
+    const unlockOnGesture = () => {
+      engine.unlock();
+    };
+    const handleVisibility = () => {
+      engine.setSuspended(document.hidden);
+    };
+
+    window.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockOnGesture, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.removeEventListener('pointerdown', unlockOnGesture);
+      window.removeEventListener('keydown', unlockOnGesture);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      engine.dispose();
+      audioEngineRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    audioEngineRef.current?.setPreferences({
+      masterVolume,
+      musicVolume,
+      sfxVolume,
+      muted: effectiveAudioMuted,
+    });
+  }, [masterVolume, musicVolume, sfxVolume, effectiveAudioMuted]);
+
+  useEffect(() => {
+    audioEngineRef.current?.setReducedMotion(reducedMotion);
+  }, [reducedMotion]);
+
   // Lazily import E15/E16/E17 WorldSceneManager ONLY when entering the 3D scene (0 KB in cold title bundle)
   useEffect(() => {
     let cancelled = false;
@@ -316,6 +383,15 @@ export function BabylonTechTestScreen({
             if (!cancelled) {
               setActiveInspection(trigger);
               if (trigger) {
+                const lastMix = audioEngineRef.current?.getLastMix();
+                const inspectPan =
+                  trigger.id === 'inspect_islet_lookout'
+                    ? (lastMix?.abandonedPortal.pan ?? 0)
+                    : 0;
+                audioEngineRef.current?.playEvent(
+                  classifyTriggerSoundEvent(trigger),
+                  inspectPan
+                );
                 dispatchEventRef.current({
                   kind: 'inspect',
                   triggerId: trigger.id,
@@ -324,6 +400,21 @@ export function BabylonTechTestScreen({
                   advanceWorkshopByActivity(prev, 1)
                 );
               }
+            }
+          },
+          onPortalTravel: (trigger) => {
+            if (!cancelled) {
+              const lastMix = audioEngineRef.current?.getLastMix();
+              const travelPan = lastMix?.forestPortal.pan ?? 0;
+              audioEngineRef.current?.playEvent(
+                classifyTriggerSoundEvent(trigger),
+                travelPan
+              );
+            }
+          },
+          onAudioListenerFrame: (listener) => {
+            if (!cancelled) {
+              audioEngineRef.current?.updateSpatialListener(listener);
             }
           },
           onNpcInteract: (npcId) => {
@@ -689,10 +780,27 @@ export function BabylonTechTestScreen({
     if (!controllerRef.current || leakTesting) {
       return;
     }
+    const involvesForest =
+      nextZoneId === 'sendero_cristales' ||
+      nextZoneId === 'bosque_datos' ||
+      telemetry?.activeZoneId === 'sendero_cristales' ||
+      telemetry?.activeZoneId === 'bosque_datos';
+    audioEngineRef.current?.playEvent(
+      involvesForest ? 'travel_forest_portal' : 'travel_standard_portal'
+    );
     setActiveInspection(null);
     closeDialogue();
     setJournalOpen(false);
     void controllerRef.current.loadZone(nextZoneId);
+  };
+
+  const handleToggleAudioMuted = () => {
+    audioEngineRef.current?.unlock();
+    if (onToggleAudioMuted) {
+      onToggleAudioMuted();
+    } else {
+      setLocalAudioMuted((prev) => !prev);
+    }
   };
 
   const handleToggleCameraMode = () => {
@@ -853,6 +961,26 @@ export function BabylonTechTestScreen({
               {t(activeZoneManifest.subtitleKey)}
             </p>
           </div>
+
+          <button
+            type="button"
+            data-testid="hud-audio-toggle"
+            aria-pressed={effectiveAudioMuted}
+            aria-label={effectiveAudioMuted ? t('audio.unmuteAria') : t('audio.muteAria')}
+            onClick={handleToggleAudioMuted}
+            className="btn-tactile btn-neu-stone inline-flex min-h-[44px] items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {effectiveAudioMuted || masterVolume <= 0 ? (
+              <VolumeX className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {effectiveAudioMuted || masterVolume <= 0
+                ? t('audio.soundMuted')
+                : t('audio.soundOn')}
+            </span>
+          </button>
         </div>
 
         {telemetry ? (

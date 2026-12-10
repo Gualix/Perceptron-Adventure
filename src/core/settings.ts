@@ -11,6 +11,7 @@ export interface AppSettings {
   readonly masterVolume: number;
   readonly musicVolume: number;
   readonly sfxVolume: number;
+  readonly audioMuted: boolean;
   readonly telemetryConsent: boolean;
 }
 
@@ -34,6 +35,7 @@ export function createDefaultSettings(prefersReducedMotion = false): AppSettings
     masterVolume: 75,
     musicVolume: 65,
     sfxVolume: 80,
+    audioMuted: false,
     telemetryConsent: false,
   };
 }
@@ -87,6 +89,8 @@ export function sanitizeSettings(
     masterVolume: clampVolume(record.masterVolume, defaults.masterVolume),
     musicVolume: clampVolume(record.musicVolume, defaults.musicVolume),
     sfxVolume: clampVolume(record.sfxVolume, defaults.sfxVolume),
+    audioMuted:
+      typeof record.audioMuted === 'boolean' ? record.audioMuted : defaults.audioMuted,
     telemetryConsent:
       typeof record.telemetryConsent === 'boolean'
         ? record.telemetryConsent

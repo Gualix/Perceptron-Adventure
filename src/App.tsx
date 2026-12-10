@@ -458,6 +458,13 @@ function AppContent() {
           onUpdateWorkshopState={setWorkshopState}
           palette={settings.dioramaPalette}
           reducedMotion={settings.reducedMotion}
+          masterVolume={settings.masterVolume}
+          musicVolume={settings.musicVolume}
+          sfxVolume={settings.sfxVolume}
+          audioMuted={settings.audioMuted}
+          onToggleAudioMuted={() =>
+            handleUpdateSettings({ audioMuted: !settings.audioMuted })
+          }
           onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}
           onSaveSafePoint={handleSaveSafePoint}
           onBack={handleBack}
