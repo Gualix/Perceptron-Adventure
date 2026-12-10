@@ -3,6 +3,7 @@ import {
   CloudFog,
   CloudRain,
   Globe,
+  Home,
   Moon,
   RotateCcw,
   ShieldCheck,
@@ -44,6 +45,7 @@ interface SettingsScreenProps {
   readonly onUpdateSettings: (patch: Partial<AppSettings>) => void;
   readonly onResetSettings: () => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -60,6 +62,7 @@ export function SettingsScreen({
   onUpdateSettings,
   onResetSettings,
   onBack,
+  onGoHome,
   t,
 }: SettingsScreenProps) {
   const paletteLabels: Record<DioramaPalette, string> = {
@@ -81,11 +84,24 @@ export function SettingsScreen({
   return (
     <div className="min-h-screen w-full flex flex-col justify-center p-4 sm:p-6 lg:p-8">
       <main className="mx-auto w-full max-w-3xl">
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <TactileButton variant="stone" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('common.backToMenu')}</span>
-          </TactileButton>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <TactileButton variant="stone" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToMenu')}</span>
+            </TactileButton>
+            {onGoHome ? (
+              <TactileButton
+                variant="stone"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="settings-home-btn"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </TactileButton>
+            ) : null}
+          </div>
           <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
             {t('common.provisionalMarker')}
           </span>

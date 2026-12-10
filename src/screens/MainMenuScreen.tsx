@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   Folder,
+  Home,
   Play,
   SlidersHorizontal,
   Volume2,
@@ -16,6 +17,7 @@ interface MainMenuScreenProps {
   readonly audioMuted: boolean;
   readonly onToggleAudioMuted: () => void;
   readonly onStartPlay: () => void;
+  readonly onGoHome: () => void;
   readonly onNavigate: (screen: ScreenId) => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
@@ -25,6 +27,7 @@ export function MainMenuScreen({
   audioMuted,
   onToggleAudioMuted,
   onStartPlay,
+  onGoHome,
   onNavigate,
   t,
 }: MainMenuScreenProps) {
@@ -59,7 +62,7 @@ export function MainMenuScreen({
           <header className="menu-stagger-1 flex items-center gap-3.5 sm:gap-4">
             <button
               type="button"
-              onClick={() => onNavigate('splash')}
+              onClick={onGoHome}
               aria-label={t('menu.backToSplashAria')}
               className="shrink-0 cursor-pointer rounded-2xl transition-transform hover:scale-105 focus-visible:outline-none"
             >
@@ -168,23 +171,40 @@ export function MainMenuScreen({
           </button>
         </nav>
 
-        {/* Quiet Footer: Credits Link (left) + Discreet Sound Toggle (right) */}
-        <footer className="menu-stagger-4 flex items-center justify-between gap-3 pt-1">
-          <button
-            ref={(el) => {
-              buttonRefs.current[3] = el;
-            }}
-            type="button"
-            data-testid="menu-credits-btn"
-            onClick={() => onNavigate('credits')}
-            onKeyDown={(e) => handleMenuKeyDown(e, 3)}
-            className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl px-2 py-2 text-sm font-medium text-[color:var(--menu-credits-ink)] transition-colors hover:text-[color:var(--menu-credits-hover)]"
-          >
-            <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="underline decoration-current/45 underline-offset-4">
-              {t('menu.actions.credits')}
-            </span>
-          </button>
+        {/* Quiet Footer: Home & Credits Links (left) + Discreet Sound Toggle (right) */}
+        <footer className="menu-stagger-4 flex items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-1 sm:gap-2">
+            <button
+              type="button"
+              data-testid="menu-home-btn"
+              onClick={onGoHome}
+              aria-label={t('common.backToHomeAria')}
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium text-[color:var(--menu-credits-ink)] transition-colors hover:text-[color:var(--menu-credits-hover)]"
+            >
+              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="underline decoration-current/45 underline-offset-4">
+                {t('common.backToHome')}
+              </span>
+            </button>
+
+            <span aria-hidden="true" className="h-3.5 w-px bg-current opacity-20" />
+
+            <button
+              ref={(el) => {
+                buttonRefs.current[3] = el;
+              }}
+              type="button"
+              data-testid="menu-credits-btn"
+              onClick={() => onNavigate('credits')}
+              onKeyDown={(e) => handleMenuKeyDown(e, 3)}
+              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl px-2 py-2 text-sm font-medium text-[color:var(--menu-credits-ink)] transition-colors hover:text-[color:var(--menu-credits-hover)]"
+            >
+              <BookOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="underline decoration-current/45 underline-offset-4">
+                {t('menu.actions.credits')}
+              </span>
+            </button>
+          </div>
 
           <button
             type="button"

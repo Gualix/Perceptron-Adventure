@@ -5,6 +5,7 @@ import {
   getNextFocusIndex,
   MAIN_MENU_ACTIONS,
   navigateBack,
+  navigateToHome,
   navigateToScreen,
   resolveInitialScreen,
 } from './navigation';
@@ -130,6 +131,26 @@ test('navigation transitions across all implemented screens and returns cleanly'
   assert.equal(navigateBack(directIntro).current, 'menu');
   const directCreator = navigateToScreen(nav, 'character-creator');
   assert.equal(navigateBack(directCreator).current, 'menu');
+
+  // Direct return to home (splash) from any screen
+  for (const screen of [
+    'menu',
+    'settings',
+    'continue',
+    'new-adventure',
+    'intro',
+    'character-creator',
+    'credits',
+    'account-mock',
+    'admin-mock',
+    'tech-demo-3d',
+  ] as const) {
+    const atScreen = navigateToScreen(nav, screen);
+    const home = navigateToHome(atScreen);
+    assert.equal(home.current, 'splash');
+    assert.equal(home.previous, screen);
+  }
+  assert.equal(navigateToHome(splashNav), splashNav);
 });
 
 test('keyboard arrow focus cycling wraps cleanly across menu actions', () => {

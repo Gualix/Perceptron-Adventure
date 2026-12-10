@@ -6,6 +6,7 @@ import {
   Cloud,
   Compass,
   FolderOpen,
+  Home,
   RefreshCw,
   RotateCcw,
   Save,
@@ -47,6 +48,7 @@ interface ContinueScreenProps {
   readonly onOpenNewAdventure: () => void;
   readonly onEnterWorld: () => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -124,6 +126,7 @@ export function ContinueScreen({
   onOpenNewAdventure,
   onEnterWorld,
   onBack,
+  onGoHome,
   t,
 }: ContinueScreenProps) {
   const apiBaseUrl = useMemo(() => resolveConfiguredApiBaseUrl(), []);
@@ -430,10 +433,23 @@ export function ContinueScreen({
     <div className="min-h-screen w-full flex flex-col justify-center p-4 sm:p-8 lg:p-10">
       <main className="mx-auto w-full max-w-4xl">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <TactileButton variant="stone" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('common.backToMenu')}</span>
-          </TactileButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <TactileButton variant="stone" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToMenu')}</span>
+            </TactileButton>
+            {onGoHome ? (
+              <TactileButton
+                variant="stone"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="continue-home-btn"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </TactileButton>
+            ) : null}
+          </div>
           <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
             {saveApi
               ? 'Sincronización en servidor habilitada (local-first)'

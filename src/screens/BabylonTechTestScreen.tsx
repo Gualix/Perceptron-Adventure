@@ -12,6 +12,7 @@ import {
   CloudRain,
   Compass,
   Eye,
+  Home,
   Moon,
   Play,
   RotateCcw,
@@ -166,6 +167,7 @@ interface BabylonTechTestScreenProps {
     teamRoster?: TeamRosterState
   ) => Promise<{ readonly slotNumber: SaveSlotNumber; readonly revision: number }>;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -203,6 +205,7 @@ export function BabylonTechTestScreen({
   onChangePalette,
   onSaveSafePoint,
   onBack,
+  onGoHome,
   t,
 }: BabylonTechTestScreenProps) {
   const {
@@ -1016,6 +1019,18 @@ export function BabylonTechTestScreen({
             <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{t('common.backToMenu')}</span>
           </button>
+          {onGoHome ? (
+            <button
+              type="button"
+              onClick={onGoHome}
+              aria-label={t('common.backToHomeAria')}
+              data-testid="world-home-btn"
+              className="btn-tactile btn-neu-stone inline-flex min-h-[44px] items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-bold cursor-pointer"
+            >
+              <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToHome')}</span>
+            </button>
+          ) : null}
 
           <div className="glass-badge px-4 py-2 border-[var(--panel-border-gold)]">
             <p className="font-display text-xs sm:text-sm font-bold tracking-wide leading-tight text-[var(--ink-primary)]">
@@ -1321,13 +1336,26 @@ export function BabylonTechTestScreen({
             <p className="text-xs sm:text-sm text-[var(--ink-secondary)]">
               {loadError ?? t('techDemo3d.errorFallback')}
             </p>
-            <button
-              type="button"
-              onClick={onBack}
-              className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
-            >
-              {t('common.backToMenu')}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onBack}
+                className="btn-tactile pill-option px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                {t('common.backToMenu')}
+              </button>
+              {onGoHome ? (
+                <button
+                  type="button"
+                  onClick={onGoHome}
+                  aria-label={t('common.backToHomeAria')}
+                  className="btn-tactile pill-option inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  <Home className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{t('common.backToHome')}</span>
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

@@ -1,4 +1,12 @@
-import { ArrowLeft, Compass, FolderOpen, Play, RotateCcw, Sliders } from 'lucide-react';
+import {
+  ArrowLeft,
+  Compass,
+  FolderOpen,
+  Home,
+  Play,
+  RotateCcw,
+  Sliders,
+} from 'lucide-react';
 import type { ProtagonistProfile } from '../core/avatar';
 import { ProtagonistPortrait } from '../components/ui/ProtagonistPortrait';
 import {
@@ -15,6 +23,7 @@ interface NewAdventureScreenProps {
   readonly onOpenDemoSaves: () => void;
   readonly onEnterWorld: () => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -26,16 +35,30 @@ export function NewAdventureScreen({
   onOpenDemoSaves,
   onEnterWorld,
   onBack,
+  onGoHome,
   t,
 }: NewAdventureScreenProps) {
   return (
     <div className="min-h-screen w-full flex flex-col justify-center p-4 sm:p-8 lg:p-10">
       <main className="mx-auto w-full max-w-3xl">
-        <div className="mb-3 flex items-center justify-between gap-4">
-          <TactileButton variant="stone" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('common.backToMenu')}</span>
-          </TactileButton>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <TactileButton variant="stone" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToMenu')}</span>
+            </TactileButton>
+            {onGoHome ? (
+              <TactileButton
+                variant="stone"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="new-adventure-home-btn"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </TactileButton>
+            ) : null}
+          </div>
           <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
             {t('common.provisionalMarker')}
           </span>

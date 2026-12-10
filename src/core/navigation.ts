@@ -101,6 +101,10 @@ export function navigateToScreen(
   };
 }
 
+export function navigateToHome(state: NavigationState): NavigationState {
+  return navigateToScreen(state, 'splash');
+}
+
 export function navigateBack(state: NavigationState): NavigationState {
   if (state.current === 'splash') {
     return state;

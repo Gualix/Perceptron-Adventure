@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, FastForward, Pause, Play } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FastForward, Home, Pause, Play } from 'lucide-react';
 import {
   clampIntroIndex,
   getNextIntroIndex,
@@ -18,6 +18,7 @@ interface IntroScreenProps {
   readonly onComplete: () => void;
   readonly onSkip: () => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -26,6 +27,7 @@ export function IntroScreen({
   onComplete,
   onSkip,
   onBack,
+  onGoHome,
   t,
 }: IntroScreenProps) {
   const [segmentIndex, setSegmentIndex] = useState(0);
@@ -90,10 +92,23 @@ export function IntroScreen({
     <div className="min-h-screen w-full flex flex-col justify-center p-4 sm:p-6 lg:p-8">
       <main className="mx-auto w-full max-w-4xl">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <TactileButton variant="stone" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('common.backToMenu')}</span>
-          </TactileButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <TactileButton variant="stone" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToMenu')}</span>
+            </TactileButton>
+            {onGoHome ? (
+              <TactileButton
+                variant="stone"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="intro-home-btn"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </TactileButton>
+            ) : null}
+          </div>
 
           <TactileButton variant="wood" onClick={onSkip}>
             <FastForward className="h-4 w-4 shrink-0" aria-hidden="true" />

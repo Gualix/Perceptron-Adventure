@@ -9,6 +9,7 @@ import {
 import {
   createInitialNavigation,
   navigateBack,
+  navigateToHome,
   navigateToScreen,
   type NavigationState,
   type ScreenId,
@@ -489,6 +490,11 @@ function AppContent() {
     commitNavigationWithTransition((prev) => navigateBack(prev));
   }, [commitNavigationWithTransition]);
 
+  const handleGoHome = useCallback(() => {
+    menuAudioRef.current?.playUiSound('back');
+    commitNavigationWithTransition((prev) => navigateToHome(prev));
+  }, [commitNavigationWithTransition]);
+
   const handleFinishIntro = useCallback(() => {
     setIntroCompleted(true);
     saveIntroCompleted(true);
@@ -599,6 +605,7 @@ function AppContent() {
               audioMuted={settings.audioMuted}
               onToggleAudioMuted={handleToggleAudioMuted}
               onStartPlay={handleStartPlay}
+              onGoHome={handleGoHome}
               onNavigate={handleNavigate}
               t={t}
             />
@@ -621,6 +628,7 @@ function AppContent() {
                 handleNavigate('tech-demo-3d');
               }}
               onBack={handleBack}
+              onGoHome={handleGoHome}
               t={t}
             />
           ) : null}
@@ -631,6 +639,7 @@ function AppContent() {
               onComplete={handleFinishIntro}
               onSkip={handleFinishIntro}
               onBack={handleBack}
+              onGoHome={handleGoHome}
               t={t}
             />
           ) : null}
@@ -649,6 +658,7 @@ function AppContent() {
               }}
               onReplayIntro={() => handleNavigate('intro')}
               onBack={handleBack}
+              onGoHome={handleGoHome}
               t={t}
             />
           ) : null}
@@ -662,6 +672,7 @@ function AppContent() {
               onOpenNewAdventure={() => handleNavigate('new-adventure')}
               onEnterWorld={() => handleNavigate('tech-demo-3d')}
               onBack={handleBack}
+              onGoHome={handleGoHome}
               t={t}
             />
           ) : null}
@@ -674,14 +685,22 @@ function AppContent() {
               onUpdateSettings={handleUpdateSettings}
               onResetSettings={handleResetSettings}
               onBack={handleBack}
+              onGoHome={handleGoHome}
               t={t}
             />
           ) : null}
 
-          {nav.current === 'credits' ? <CreditsScreen onBack={handleBack} t={t} /> : null}
+          {nav.current === 'credits' ? (
+            <CreditsScreen onBack={handleBack} onGoHome={handleGoHome} t={t} />
+          ) : null}
 
           {nav.current === 'account-mock' ? (
-            <AccountMockScreen locale={locale} onBack={handleBack} t={t} />
+            <AccountMockScreen
+              locale={locale}
+              onBack={handleBack}
+              onGoHome={handleGoHome}
+              t={t}
+            />
           ) : null}
         </div>
       ) : null}
@@ -698,6 +717,7 @@ function AppContent() {
           reducedMotion={settings.reducedMotion}
           onUpdateAtmosphere={handleUpdateSettings}
           onBack={handleBack}
+          onGoHome={handleGoHome}
           onOpenAccount={() => handleNavigate('account-mock')}
           onWalkTestZone={(zoneId) => {
             setActiveWorldTarget({ zoneId });
@@ -736,6 +756,7 @@ function AppContent() {
             onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}
             onSaveSafePoint={handleSaveSafePoint}
             onBack={handleBack}
+            onGoHome={handleGoHome}
             t={t}
           />
         </div>

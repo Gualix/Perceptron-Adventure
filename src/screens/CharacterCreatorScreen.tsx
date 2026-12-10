@@ -11,6 +11,7 @@ import {
   Footprints,
   Hand,
   History,
+  Home,
   Lightbulb,
   Mouse,
   Palette,
@@ -97,6 +98,7 @@ interface CharacterCreatorScreenProps {
   readonly onEnterWorld?: () => void;
   readonly onReplayIntro: () => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -150,6 +152,7 @@ export function CharacterCreatorScreen({
   onEnterWorld,
   onReplayIntro,
   onBack,
+  onGoHome,
   t,
 }: CharacterCreatorScreenProps) {
   const [initialDraft] = useState<CreatorDraft | null>(() =>
@@ -786,15 +789,29 @@ export function CharacterCreatorScreen({
       <main className="mx-auto grid w-full max-w-[1600px] flex-1 grid-cols-1 gap-4 p-3 sm:p-5 lg:grid-cols-[194px_minmax(0,1fr)_448px] xl:grid-cols-[206px_minmax(0,1fr)_476px]">
         {/* Left Navigation Sidebar Rail (Single Source of Category Navigation) */}
         <aside className="flex flex-col gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            data-testid="creator-back-btn"
-            className="creator-header-btn inline-flex min-h-[44px] w-fit cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap lg:w-full lg:justify-center sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{t('creatorStudio.backToMenu')}</span>
-          </button>
+          <div className="flex flex-wrap gap-2 lg:flex-col">
+            <button
+              type="button"
+              onClick={onBack}
+              data-testid="creator-back-btn"
+              className="creator-header-btn inline-flex min-h-[44px] w-fit cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap lg:w-full lg:justify-center sm:text-sm"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>{t('creatorStudio.backToMenu')}</span>
+            </button>
+            {onGoHome ? (
+              <button
+                type="button"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="creator-home-btn"
+                className="creator-header-btn inline-flex min-h-[44px] w-fit cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold whitespace-nowrap lg:w-full lg:justify-center sm:text-sm"
+              >
+                <Home className="h-4 w-4" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </button>
+            ) : null}
+          </div>
 
           <nav
             aria-label={t('creator.heading')}

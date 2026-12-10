@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BarChart3, Compass, Download, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, BarChart3, Compass, Download, Home, ShieldAlert } from 'lucide-react';
 import { SUPPORTED_LOCALES, type LocaleCode } from '../core/i18n';
 import type { ExtendedWorldZoneId } from '../core/territoryAtlas';
 import type { AtmospherePreferences } from '../core/weatherSystem';
@@ -21,6 +21,7 @@ interface AdminMockScreenProps {
   readonly reducedMotion?: boolean;
   readonly onUpdateAtmosphere?: (patch: Partial<AtmospherePreferences>) => void;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly onOpenAccount?: () => void;
   readonly onWalkTestZone?: (zoneId: ExtendedWorldZoneId) => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -46,6 +47,7 @@ export function AdminMockScreen({
   reducedMotion,
   onUpdateAtmosphere,
   onBack,
+  onGoHome,
   onOpenAccount,
   onWalkTestZone,
   t,
@@ -75,6 +77,7 @@ export function AdminMockScreen({
         reducedMotion={reducedMotion}
         onUpdateAtmosphere={onUpdateAtmosphere}
         onBack={onBack}
+        onGoHome={onGoHome}
         onOpenAccount={onOpenAccount}
         onWalkTestZone={onWalkTestZone}
         t={t}
@@ -110,6 +113,18 @@ export function AdminMockScreen({
               <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('common.backToMenu')}</span>
             </button>
+            {onGoHome ? (
+              <button
+                type="button"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="admin-home-btn"
+                className="btn-tactile pill-option inline-flex items-center gap-2 min-h-[42px] px-3.5 py-2 text-xs sm:text-sm font-semibold text-[var(--ink-primary)] cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </button>
+            ) : null}
             <span className="font-display text-sm sm:text-base font-bold text-[var(--ink-primary)] truncate">
               {t('adminMock.breadcrumb')}
             </span>

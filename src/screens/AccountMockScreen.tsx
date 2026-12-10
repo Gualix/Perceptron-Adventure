@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Home, ShieldAlert } from 'lucide-react';
 import type { LocaleCode } from '../core/i18n';
 import {
   demoAuthService,
@@ -16,10 +16,16 @@ import {
 interface AccountMockScreenProps {
   readonly locale: LocaleCode;
   readonly onBack: () => void;
+  readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
-export function AccountMockScreen({ locale, onBack, t }: AccountMockScreenProps) {
+export function AccountMockScreen({
+  locale,
+  onBack,
+  onGoHome,
+  t,
+}: AccountMockScreenProps) {
   const configuredApiUrl = resolveConfiguredApiBaseUrl();
   const [activeTab, setActiveTab] = useState<AuthFlowKind>('login');
   const [handleInput, setHandleInput] = useState('explorador_brisa');
@@ -59,10 +65,23 @@ export function AccountMockScreen({ locale, onBack, t }: AccountMockScreenProps)
     <div className="min-h-screen w-full flex flex-col justify-center p-4 sm:p-8 lg:p-10">
       <main className="mx-auto w-full max-w-2xl">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <TactileButton variant="stone" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('common.backToMenu')}</span>
-          </TactileButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <TactileButton variant="stone" onClick={onBack}>
+              <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('common.backToMenu')}</span>
+            </TactileButton>
+            {onGoHome ? (
+              <TactileButton
+                variant="stone"
+                onClick={onGoHome}
+                aria-label={t('common.backToHomeAria')}
+                data-testid="account-home-btn"
+              >
+                <Home className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{t('common.backToHome')}</span>
+              </TactileButton>
+            ) : null}
+          </div>
           <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
             {t('common.provisionalMarker')}
           </span>

@@ -4,11 +4,221 @@ import {
   stepParticlePerformanceState,
 } from '../../core/particlePerformance';
 import type { DioramaPalette, UiThemeMode } from '../../core/settings';
-import splashArtUrl from '../../assets/images/backdrop_splash_turbines_1796919162086.jpg';
-import menuArtUrl from '../../assets/images/backdrop_menu_turbines_1796919162851.jpg';
-import creatorSkyArtUrl from '../../assets/images/backdrop_creator_turbines_1796919159555.jpg';
+import splashArtUrl from '../../assets/images/backdrop_splash_turbines_hd.jpg';
+import menuArtUrl from '../../assets/images/backdrop_menu_turbines_hd.jpg';
+import creatorSkyArtUrl from '../../assets/images/backdrop_creator_turbines_hd.jpg';
 
 export type ArchipelagoBackdropLayoutMode = 'splash' | 'menu' | 'subscreen' | 'creator';
+
+interface WindTurbineSpec {
+  readonly id: string;
+  readonly cx: number;
+  readonly cy: number;
+  readonly bladeLength: number;
+  readonly hubRadius: number;
+  readonly durationSec: number;
+  readonly initialAngleDeg: number;
+  readonly tiltX?: number;
+}
+
+const SPLASH_TURBINES: readonly WindTurbineSpec[] = [
+  {
+    id: 'splash-left',
+    cx: 446.2,
+    cy: 373.4,
+    bladeLength: 54,
+    hubRadius: 5.5,
+    durationSec: 11.4,
+    initialAngleDeg: 18,
+    tiltX: 0.94,
+  },
+  {
+    id: 'splash-mid-back',
+    cx: 578.5,
+    cy: 310.4,
+    bladeLength: 42,
+    hubRadius: 4.5,
+    durationSec: 13.6,
+    initialAngleDeg: 74,
+    tiltX: 0.94,
+  },
+  {
+    id: 'splash-mid-front',
+    cx: 655.8,
+    cy: 377.8,
+    bladeLength: 74,
+    hubRadius: 7.2,
+    durationSec: 9.6,
+    initialAngleDeg: -22,
+    tiltX: 0.95,
+  },
+  {
+    id: 'splash-right',
+    cx: 1118.7,
+    cy: 357.9,
+    bladeLength: 54,
+    hubRadius: 5.5,
+    durationSec: 12.2,
+    initialAngleDeg: 45,
+    tiltX: 0.94,
+  },
+] as const;
+
+const MENU_TURBINES: readonly WindTurbineSpec[] = [
+  {
+    id: 'menu-left',
+    cx: 510.6,
+    cy: 417.6,
+    bladeLength: 62,
+    hubRadius: 6.2,
+    durationSec: 11.8,
+    initialAngleDeg: 28,
+    tiltX: 0.94,
+  },
+  {
+    id: 'menu-front',
+    cx: 688.0,
+    cy: 503.4,
+    bladeLength: 92,
+    hubRadius: 8.6,
+    durationSec: 9.2,
+    initialAngleDeg: -14,
+    tiltX: 0.96,
+  },
+  {
+    id: 'menu-mid-high',
+    cx: 720.1,
+    cy: 340.1,
+    bladeLength: 82,
+    hubRadius: 7.8,
+    durationSec: 10.6,
+    initialAngleDeg: 52,
+    tiltX: 0.95,
+  },
+  {
+    id: 'menu-right',
+    cx: 1137.3,
+    cy: 320.7,
+    bladeLength: 56,
+    hubRadius: 5.6,
+    durationSec: 13.0,
+    initialAngleDeg: 95,
+    tiltX: 0.93,
+  },
+] as const;
+
+const CREATOR_TURBINES: readonly WindTurbineSpec[] = [
+  {
+    id: 'creator-top-right',
+    cx: 1347.1,
+    cy: 177.5,
+    bladeLength: 88,
+    hubRadius: 8.5,
+    durationSec: 10.4,
+    initialAngleDeg: 12,
+    tiltX: 0.95,
+  },
+] as const;
+
+function WindTurbineBladesLayer({
+  layerId,
+  turbines,
+  visible,
+  reducedMotion,
+  fadeClass,
+}: {
+  readonly layerId: string;
+  readonly turbines: readonly WindTurbineSpec[];
+  readonly visible: boolean;
+  readonly reducedMotion: boolean;
+  readonly fadeClass: string;
+}) {
+  const glowId = `turbine-hub-glow-${layerId}`;
+  return (
+    <svg
+      viewBox="0 0 1600 900"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      className={`pointer-events-none absolute inset-0 h-full w-full select-none ${fadeClass} ${
+        visible ? 'opacity-100' : 'opacity-0'
+      }`}
+    >
+      <defs>
+        <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#d8ffff" stopOpacity="0.95" />
+          <stop offset="55%" stopColor="#58e6ff" stopOpacity="0.72" />
+          <stop offset="100%" stopColor="#22b8e6" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+      {turbines.map((turbine) => {
+        const len = turbine.bladeLength;
+        const halfBase = len * 0.088;
+        const tipWidth = len * 0.022;
+        const midY = -len * 0.42;
+        const tilt = turbine.tiltX ?? 1;
+
+        return (
+          <g
+            key={turbine.id}
+            transform={`translate(${turbine.cx} ${turbine.cy}) scale(${tilt} 1)`}
+          >
+            {/* Soft cyan energy halo around hub */}
+            <circle
+              cx="0"
+              cy="0"
+              r={turbine.hubRadius * 2.1}
+              fill={`url(#${glowId})`}
+              opacity="0.75"
+            />
+
+            {/* Rotating 3-blade Low Poly rotor */}
+            <g transform={`rotate(${turbine.initialAngleDeg})`}>
+              <g
+                className={reducedMotion ? '' : 'turbine-rotor-spin'}
+                style={
+                  reducedMotion
+                    ? undefined
+                    : { animationDuration: `${turbine.durationSec}s` }
+                }
+              >
+                {[0, 120, 240].map((angle) => (
+                  <g key={angle} transform={`rotate(${angle})`}>
+                    {/* Lit facet (left half of Low Poly blade) */}
+                    <polygon
+                      points={`0,${-turbine.hubRadius * 0.7} ${-halfBase},${midY} ${-tipWidth},${-len} 0,${-len}`}
+                      fill="#f5fbff"
+                    />
+                    {/* Shaded facet (right half of Low Poly blade) */}
+                    <polygon
+                      points={`0,${-turbine.hubRadius * 0.7} 0,${-len} ${tipWidth},${-len} ${halfBase * 0.92},${midY}`}
+                      fill="#cfe2f2"
+                    />
+                  </g>
+                ))}
+              </g>
+            </g>
+
+            {/* Center faceted hub cap matching the turquoise crystal core */}
+            <circle
+              cx="0"
+              cy="0"
+              r={turbine.hubRadius}
+              fill="#42d9f5"
+              stroke="#e6fbff"
+              strokeWidth="1.2"
+            />
+            <circle
+              cx={-turbine.hubRadius * 0.22}
+              cy={-turbine.hubRadius * 0.22}
+              r={turbine.hubRadius * 0.42}
+              fill="#eaffff"
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
 
 export interface ProceduralArchipelagoCanvasProps {
   readonly palette: DioramaPalette;
@@ -179,13 +389,13 @@ export function ProceduralArchipelagoCanvas({
     };
   }, [ambientParticlesEnabled, layoutMode, palette, reducedMotion]);
 
-  // Smooth pointer-reactive parallax on the illustrated archipelago layers
+  // Smooth pointer-reactive parallax on the illustrated archipelago layers (zero over-scaling blur)
   useEffect(() => {
     const layer = parallaxLayerRef.current;
     if (!layer) return;
 
     if (reducedMotion) {
-      layer.style.transform = 'translate3d(0px, 0px, 0px) scale(1.035)';
+      layer.style.transform = 'none';
       return;
     }
 
@@ -198,8 +408,8 @@ export function ProceduralArchipelagoCanvas({
     const onPointerMove = (event: PointerEvent) => {
       const nx = event.clientX / Math.max(1, window.innerWidth) - 0.5;
       const ny = event.clientY / Math.max(1, window.innerHeight) - 0.5;
-      targetX = -nx * 16;
-      targetY = -ny * 10;
+      targetX = -nx * 10;
+      targetY = -ny * 6;
     };
 
     const onPointerLeave = () => {
@@ -211,7 +421,7 @@ export function ProceduralArchipelagoCanvas({
       if (!document.hidden) {
         currentX += (targetX - currentX) * 0.065;
         currentY += (targetY - currentY) * 0.065;
-        layer.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0px) scale(1.035)`;
+        layer.style.transform = `translate3d(${currentX.toFixed(2)}px, ${currentY.toFixed(2)}px, 0px)`;
       }
       rafId = window.requestAnimationFrame(tick);
     };
@@ -398,46 +608,73 @@ export function ProceduralArchipelagoCanvas({
       aria-label={ariaLabel}
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0b234d]"
     >
-      {/* Smoothly crossfaded illustrated archipelago backdrops with subtle pointer parallax */}
+      {/* Smoothly crossfaded 2K illustrated archipelago backdrops + synced SVG animated wind turbines */}
       <div
         ref={parallaxLayerRef}
         aria-hidden="true"
-        className={`absolute -inset-[22px] will-change-transform ${gradeClass} ${
+        className={`absolute ${reducedMotion ? 'inset-0' : '-inset-[12px]'} ${gradeClass} ${
           reducedMotion ? '' : 'backdrop-grade-layer'
         }`}
-        style={{ transform: 'translate3d(0px, 0px, 0px) scale(1.035)' }}
       >
         <img
           src={splashArtUrl}
           alt=""
           aria-hidden="true"
           draggable={false}
+          decoding="async"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
-          className={`absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
+          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
             layoutMode === 'splash' ? 'opacity-100' : 'opacity-0'
           }`}
         />
+        <WindTurbineBladesLayer
+          layerId="splash"
+          turbines={SPLASH_TURBINES}
+          visible={layoutMode === 'splash'}
+          reducedMotion={reducedMotion}
+          fadeClass={fadeClass}
+        />
+
         <img
           src={menuArtUrl}
           alt=""
           aria-hidden="true"
           draggable={false}
+          decoding="async"
+          fetchPriority="high"
           referrerPolicy="no-referrer"
-          className={`absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
+          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
             layoutMode === 'menu' || layoutMode === 'subscreen'
               ? 'opacity-100'
               : 'opacity-0'
           }`}
         />
+        <WindTurbineBladesLayer
+          layerId="menu"
+          turbines={MENU_TURBINES}
+          visible={layoutMode === 'menu' || layoutMode === 'subscreen'}
+          reducedMotion={reducedMotion}
+          fadeClass={fadeClass}
+        />
+
         <img
           src={creatorSkyArtUrl}
           alt=""
           aria-hidden="true"
           draggable={false}
+          decoding="async"
           referrerPolicy="no-referrer"
-          className={`absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
+          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
             layoutMode === 'creator' ? 'opacity-100' : 'opacity-0'
           }`}
+        />
+        <WindTurbineBladesLayer
+          layerId="creator"
+          turbines={CREATOR_TURBINES}
+          visible={layoutMode === 'creator'}
+          reducedMotion={reducedMotion}
+          fadeClass={fadeClass}
         />
       </div>
 
@@ -451,7 +688,7 @@ export function ProceduralArchipelagoCanvas({
       {/* Subtle atmospheric left vignette on Main Menu so frosted glass stays legible */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 bg-gradient-to-r from-[#071836]/42 via-[#071836]/14 to-transparent ${fadeClass} ${
+        className={`absolute inset-0 bg-gradient-to-r from-[#071836]/38 via-[#071836]/12 to-transparent ${fadeClass} ${
           layoutMode === 'menu' ? 'opacity-100' : 'opacity-0'
         }`}
       />
@@ -459,7 +696,7 @@ export function ProceduralArchipelagoCanvas({
       {/* Smoothly fading readability scrim on reading subscreens */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 bg-gradient-to-b from-[#07142a]/50 via-[#07142a]/32 to-[#07142a]/56 ${fadeClass} ${
+        className={`absolute inset-0 bg-gradient-to-b from-[#07142a]/36 via-[#07142a]/20 to-[#07142a]/40 ${fadeClass} ${
           layoutMode === 'subscreen' ? 'opacity-100' : 'opacity-0'
         }`}
       />

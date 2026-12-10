@@ -4,6 +4,13 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
   Record<LocaleCode, TranslationCatalog>
 > = {
   es: {
+    brand: {
+      kicker: 'Archipiélago Sintético',
+    },
+    common: {
+      backToHome: 'Inicio',
+      backToHomeAria: 'Volver a la pantalla de inicio',
+    },
     splash: {
       startCta: 'Comenzar',
       settingsAria: 'Abrir configuración',
@@ -70,6 +77,13 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
     },
   },
   en: {
+    brand: {
+      kicker: 'Synthetic Archipelago',
+    },
+    common: {
+      backToHome: 'Home',
+      backToHomeAria: 'Return to title screen',
+    },
     splash: {
       startCta: 'Start',
       settingsAria: 'Open settings',
@@ -136,6 +150,13 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
     },
   },
   'pt-BR': {
+    brand: {
+      kicker: 'Arquipélago Sintético',
+    },
+    common: {
+      backToHome: 'Início',
+      backToHomeAria: 'Voltar para a tela inicial',
+    },
     splash: {
       startCta: 'Começar',
       settingsAria: 'Abrir configurações',
@@ -202,6 +223,13 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
     },
   },
   ja: {
+    brand: {
+      kicker: 'シンセティック諸島',
+    },
+    common: {
+      backToHome: 'ホーム',
+      backToHomeAria: 'タイトル画面に戻る',
+    },
     splash: {
       startCta: 'はじめる',
       settingsAria: '設定を開く',
@@ -268,6 +296,13 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
     },
   },
   hi: {
+    brand: {
+      kicker: 'सिंथेटिक द्वीपसमूह',
+    },
+    common: {
+      backToHome: 'होम',
+      backToHomeAria: 'प्रारंभिक स्क्रीन पर लौटें',
+    },
     splash: {
       startCta: 'शुरू करें',
       settingsAria: 'सेटिंग्स खोलें',
