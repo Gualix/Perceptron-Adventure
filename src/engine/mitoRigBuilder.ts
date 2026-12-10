@@ -4,19 +4,27 @@ import {
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
   MATERIAL_FINISH_OPTIONS,
-  OUTFIT_OPTIONS,
   PANTS_COLOR_OPTIONS,
+  resolveAccessoryPalette,
+  resolveOutfitPalette,
   SKIN_TONE_OPTIONS,
   type AvatarAppearance,
   type BackGearId,
   type EyebrowStyleId,
   type FacialFeatureId,
   type MaterialFinishOption,
+  type OutfitId,
+  type OutfitPatternId,
+  type ResolvedAccessoryPalette,
 } from '../content/avatarCatalog';
 import { batchGroupMeshesByMaterial, mergeStaticGeometries } from './dioramaProps';
+import {
+  createAccessoryFabricTexture,
+  createProceduralFabricTexture,
+} from './proceduralFabricTextures';
 import { disposeObject3DTree } from './webglRuntime';
 
-export type MitoEmoteId = 'wave' | 'celebrate' | 'inspect';
+export type MitoEmoteId = 'wave' | 'celebrate' | 'think' | 'inspect';
 
 export interface BuiltMitoRig {
   readonly root: THREE.Group;
@@ -52,6 +60,7 @@ export interface BuiltMitoRig {
   triggerInteract(): void;
   triggerJump(): void;
   triggerEmote(emote: MitoEmoteId): void;
+  setLoopingEmote(emote: MitoEmoteId | null): void;
   dispose(): void;
 }
 
@@ -73,6 +82,55 @@ function makeMat(
     roughness: Math.max(0.74, Math.min(0.96, roughness)),
     metalness: Math.min(0.12, Math.max(0, metalness)),
     flatShading,
+  });
+}
+
+function makeTexturedClothMat(
+  primaryHex: string,
+  shadeHex: string,
+  accentHex: string,
+  pattern: OutfitPatternId,
+  finish: MaterialFinishOption,
+  repeatX = 2.2,
+  repeatY = 2.2
+): THREE.MeshStandardMaterial {
+  const tex = createProceduralFabricTexture({
+    pattern,
+    finish: finish.id,
+    primaryHex,
+    shadeHex,
+    accentHex,
+    repeatX,
+    repeatY,
+  });
+  if (!tex) {
+    return makeMat(primaryHex, finish.roughness, finish.metalness, true);
+  }
+  return new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: tex,
+    roughness: Math.max(0.74, Math.min(0.96, finish.roughness)),
+    metalness: Math.min(0.12, Math.max(0, finish.metalness)),
+    flatShading: true,
+  });
+}
+
+function makeAccessoryClothMat(
+  primaryHex: string,
+  shadeHex: string,
+  accentHex: string,
+  finish: MaterialFinishOption
+): THREE.MeshStandardMaterial {
+  const tex = createAccessoryFabricTexture(finish.id, primaryHex, shadeHex, accentHex);
+  if (!tex) {
+    return makeMat(primaryHex, finish.roughness, finish.metalness, true);
+  }
+  return new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    map: tex,
+    roughness: Math.max(0.74, Math.min(0.96, finish.roughness)),
+    metalness: Math.min(0.12, Math.max(0, finish.metalness)),
+    flatShading: true,
   });
 }
 
@@ -339,7 +397,86 @@ export function createBeveledPrismGeometry(
 }
 
 /**
- * Builds a crisp angular faceted lock/spike wedge (diamond-hex cross-section) for hair & beard.
+ * Builds a hollow 12-column beveled elliptical ring hugging the sculpted cranium contour
+ * (`buildFacetedHairCapGeometry`) so headbands & goggle straps never protrude as flat boxes.
+ */
+export function createContouredHeadbandRingGeometry(
+  rx: number,
+  rzFront: number,
+  rzBack: number,
+  height: number,
+  thickness = 0.024,
+  bevel = 0.007
+): THREE.BufferGeometry {
+  const cols = 12;
+  const hh = height * 0.5;
+  const b = Math.min(bevel, height * 0.26, thickness * 0.4);
+  const angles: number[] = [];
+  for (let c = 0; c < cols; c += 1) {
+    angles.push(((c + 0.5) / cols) * Math.PI * 2);
+  }
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  const pushRing = (y: number, inset: number) => {
+    const start = positions.length / 3;
+    for (let c = 0; c < cols; c += 1) {
+      const a = angles[c]!;
+      const sinA = Math.sin(a);
+      const cosA = Math.cos(a);
+      const curRx = Math.max(0.02, rx - inset);
+      const curRz = Math.max(0.02, (cosA >= 0 ? rzFront : rzBack) - inset);
+      positions.push(sinA * curRx, y, cosA * curRz);
+    }
+    return start;
+  };
+
+  // Outer profile rings (bottom-to-top with top/bottom bevels)
+  const o0 = pushRing(-hh, b * 0.85);
+  const o1 = pushRing(-hh + b, 0);
+  const o2 = pushRing(hh - b, 0);
+  const o3 = pushRing(hh, b * 0.85);
+
+  // Inner profile rings (bottom-to-top)
+  const i0 = pushRing(-hh, thickness);
+  const i1 = pushRing(hh, thickness);
+
+  const stitchQuadStrip = (r0: number, r1: number, flip: boolean) => {
+    for (let c = 0; c < cols; c += 1) {
+      const next = (c + 1) % cols;
+      const a = r0 + c;
+      const bIdx = r0 + next;
+      const cIdx = r1 + next;
+      const d = r1 + c;
+      if (flip) {
+        indices.push(a, cIdx, bIdx, a, d, cIdx);
+      } else {
+        indices.push(a, bIdx, cIdx, a, cIdx, d);
+      }
+    }
+  };
+
+  // Outer wall (outward)
+  stitchQuadStrip(o0, o1, false);
+  stitchQuadStrip(o1, o2, false);
+  stitchQuadStrip(o2, o3, false);
+  // Inner wall (inward)
+  stitchQuadStrip(i0, i1, true);
+  // Top cap (+Y)
+  stitchQuadStrip(o3, i1, false);
+  // Bottom cap (-Y)
+  stitchQuadStrip(o0, i0, true);
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  return finalizeFacetedGeometry(geo);
+}
+
+/**
+ * Builds an organic, softly beveled faceted hair/beard lock (hexagonal cross-section)
+ * terminating in a blunted chamfered tip instead of a razor-sharp spike apex.
  * Base sits at origin (y=0), extends toward +Y (or custom direction via rotation).
  */
 export function createFacetedWedgeGeometry(
@@ -359,9 +496,10 @@ export function createFacetedWedgeGeometry(
     readonly ox: number;
     readonly oz: number;
   }[] = [
-    { y: 0, sx: 0.78, sz: 0.78, ox: 0, oz: 0 },
-    { y: length * 0.28, sx: 1.0, sz: 1.0, ox: bendX * 0.22, oz: bendZ * 0.22 },
-    { y: length * 0.68, sx: 0.58, sz: 0.56, ox: bendX * 0.65, oz: bendZ * 0.65 },
+    { y: 0, sx: 0.84, sz: 0.84, ox: 0, oz: 0 },
+    { y: length * 0.3, sx: 1.0, sz: 1.0, ox: bendX * 0.22, oz: bendZ * 0.22 },
+    { y: length * 0.68, sx: 0.74, sz: 0.68, ox: bendX * 0.64, oz: bendZ * 0.64 },
+    { y: length * 0.93, sx: 0.36, sz: 0.3, ox: bendX * 0.94, oz: bendZ * 0.94 },
   ];
 
   const positions: number[] = [];
@@ -370,11 +508,11 @@ export function createFacetedWedgeGeometry(
   for (const r of ringSpecs) {
     const pts: readonly [number, number][] = [
       [0, hd * r.sz],
-      [hw * r.sx, hd * 0.35 * r.sz],
-      [hw * 0.72 * r.sx, -hd * 0.72 * r.sz],
+      [hw * 0.88 * r.sx, hd * 0.45 * r.sz],
+      [hw * 0.78 * r.sx, -hd * 0.66 * r.sz],
       [0, -hd * r.sz],
-      [-hw * 0.72 * r.sx, -hd * 0.72 * r.sz],
-      [-hw * r.sx, hd * 0.35 * r.sz],
+      [-hw * 0.78 * r.sx, -hd * 0.66 * r.sz],
+      [-hw * 0.88 * r.sx, hd * 0.45 * r.sz],
     ];
     for (const [x, z] of pts) {
       positions.push(x + r.ox, r.y, z + r.oz);
@@ -391,12 +529,13 @@ export function createFacetedWedgeGeometry(
   }
 
   const baseCenter = positions.length / 3;
-  positions.push(0, -length * 0.04, 0);
+  positions.push(0, -length * 0.03, 0);
   for (let j = 0; j < segments; j += 1) {
     const next = (j + 1) % segments;
     indices.push(baseCenter, next, j);
   }
 
+  // Shallow beveled dome cap at tip (no harsh single-point needle spike)
   const tipIdx = positions.length / 3;
   positions.push(bendX, length, bendZ);
   const lastRing = (ringSpecs.length - 1) * segments;
@@ -870,63 +1009,132 @@ interface BuiltHairResult {
 }
 
 /**
- * Builds a snug, faceted beveled skull cap hugging the cranium, temples, and back of head
- * cleanly above the brow & jawline (zero smooth dome, zero poking beneath the chin).
+ * Builds a smooth, contoured 12-column faceted skull cap hugging the sculpted cranium,
+ * sloping organically above the brow and ears down to the nape (zero boxy temple steps).
  */
 export function buildFacetedHairCapGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-
-  // Crown beveled shell angled gently back so it hugs the cranium cleanly without a flat front bar
-  const crown = createBeveledBoxGeometry(
-    0.422,
-    0.15,
-    0.39,
-    0.054,
-    0.76,
-    0.76,
-    0.99,
-    0.97
-  );
-  crown.rotateX(-0.1);
-  crown.translate(0, 0.168, -0.018);
-  parts.push(crown);
-
-  // Back-of-head faceted occiput shell covering cleanly down to the nape
-  const occiput = createBeveledBoxGeometry(
-    0.412,
-    0.265,
-    0.225,
-    0.038,
-    1.0,
-    1.0,
-    0.88,
-    0.88
-  );
-  occiput.translate(0, 0.008, -0.102);
-  parts.push(occiput);
-
-  // Tapered side temple shields hugging the cranium smoothly above the ears (zero boxy step)
-  for (const side of [-1, 1] as const) {
-    const temple = createBeveledBoxGeometry(
-      0.044,
-      0.135,
-      0.175,
-      0.014,
-      0.86,
-      0.92,
-      0.84,
-      0.94
-    );
-    temple.translate(side * 0.184, 0.096, -0.018);
-    parts.push(temple);
+  const cols = 12;
+  const angles: number[] = [];
+  for (let c = 0; c < cols; c += 1) {
+    angles.push(((c + 0.5) / cols) * Math.PI * 2);
   }
 
-  return mergeStaticGeometries(parts);
+  // Matches buildFacetedHeadGeometry's 12-column symmetry with snug +0.016..0.022 offset
+  // Front columns (cosA > 0.35) sit high on the forehead; side temples dip softly; back covers down to nape.
+  const tiers: readonly {
+    readonly yFront: number;
+    readonly ySide: number;
+    readonly yBack: number;
+    readonly rx: number;
+    readonly rzFront: number;
+    readonly rzBack: number;
+  }[] = [
+    {
+      yFront: 0.128,
+      ySide: 0.068,
+      yBack: -0.095,
+      rx: 0.214,
+      rzFront: 0.204,
+      rzBack: 0.206,
+    },
+    {
+      yFront: 0.158,
+      ySide: 0.122,
+      yBack: 0.015,
+      rx: 0.222,
+      rzFront: 0.212,
+      rzBack: 0.224,
+    },
+    {
+      yFront: 0.194,
+      ySide: 0.178,
+      yBack: 0.125,
+      rx: 0.216,
+      rzFront: 0.206,
+      rzBack: 0.222,
+    },
+    {
+      yFront: 0.232,
+      ySide: 0.226,
+      yBack: 0.214,
+      rx: 0.184,
+      rzFront: 0.178,
+      rzBack: 0.194,
+    },
+    {
+      yFront: 0.258,
+      ySide: 0.256,
+      yBack: 0.252,
+      rx: 0.126,
+      rzFront: 0.124,
+      rzBack: 0.132,
+    },
+  ];
+
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (const tier of tiers) {
+    for (let c = 0; c < cols; c += 1) {
+      const a = angles[c];
+      const sinA = Math.sin(a);
+      const cosA = Math.cos(a);
+      const x = sinA * tier.rx;
+      const z = cosA * (cosA >= 0 ? tier.rzFront : tier.rzBack);
+
+      let y: number;
+      if (cosA >= 0) {
+        // Blend smoothly from side temple height to forehead hairline height
+        const f = Math.pow(cosA, 0.8);
+        y = tier.ySide + (tier.yFront - tier.ySide) * f;
+      } else {
+        // Blend smoothly from side temple height down to nape height
+        const b = Math.pow(-cosA, 0.75);
+        y = tier.ySide + (tier.yBack - tier.ySide) * b;
+      }
+      positions.push(x, y, z);
+    }
+  }
+
+  for (let t = 0; t < tiers.length - 1; t += 1) {
+    const r0 = t * cols;
+    const r1 = (t + 1) * cols;
+    for (let c = 0; c < cols; c += 1) {
+      const next = (c + 1) % cols;
+      const a = r0 + c;
+      const b = r0 + next;
+      const cIdx = r1 + next;
+      const d = r1 + c;
+      indices.push(a, b, cIdx, a, cIdx, d);
+    }
+  }
+
+  // Bottom rim closure (tucked subtly inward inside skull so zero open underside gap)
+  const botCenter = positions.length / 3;
+  positions.push(0, 0.04, -0.02);
+  for (let c = 0; c < cols; c += 1) {
+    const next = (c + 1) % cols;
+    indices.push(botCenter, next, c);
+  }
+
+  // Top crown cap
+  const topCenter = positions.length / 3;
+  positions.push(0, 0.266, -0.008);
+  const topRing = (tiers.length - 1) * cols;
+  for (let c = 0; c < cols; c += 1) {
+    const next = (c + 1) % cols;
+    indices.push(topCenter, topRing + c, topRing + next);
+  }
+
+  const capGeo = new THREE.BufferGeometry();
+  capGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  capGeo.setIndex(indices);
+  return finalizeFacetedGeometry(capGeo);
 }
 
 /**
- * Builds crisp angular faceted hairstyles (`flatShading: true`) anchored seamlessly
- * to the compact beveled head with bold silhouettes from front, 3/4, and back.
+ * Builds 14 distinct sculpted faceted hairstyles (`flatShading: true`) anchored seamlessly
+ * to the contoured skull cap with readable silhouettes from front, 3/4, and back.
  */
 function buildHairMesh(
   hairstyle: AvatarAppearance['hairstyle'],
@@ -946,23 +1154,26 @@ function buildHairMesh(
     true
   );
   const ribbonMat = makeMat('#d4a64a', finish.trimRoughness, finish.trimMetalness, true);
+  const accentBandMat = makeMat('#3a827a', finish.roughness, 0.04, true);
 
-  // 1) Snug faceted skull cap
+  // 1) Contoured faceted skull cap (no boxy temple steps)
   const cap = new THREE.Mesh(buildFacetedHairCapGeometry(), hairMat);
   cap.castShadow = true;
   cap.receiveShadow = true;
   group.add(cap);
 
-  // 2) Crisp beveled sideburns tucked cleanly in front of ears
-  for (const side of [-1, 1] as const) {
-    const burn = new THREE.Mesh(
-      createFacetedWedgeGeometry(0.046, 0.036, 0.105, side * -0.006, 0.006),
-      hairShadeMat
-    );
-    burn.position.set(side * 0.182, 0.068, 0.052);
-    burn.rotation.set(0.08, 0, Math.PI + side * -0.06);
-    burn.castShadow = true;
-    group.add(burn);
+  // 2) Soft beveled sideburns tucked smoothly in front of ears (skipped on cropped-fade)
+  if (hairstyle !== 'cropped-fade') {
+    for (const side of [-1, 1] as const) {
+      const burn = new THREE.Mesh(
+        createBeveledBoxGeometry(0.028, 0.078, 0.038, 0.008, 1.0, 1.0, 0.68, 0.76),
+        hairShadeMat
+      );
+      burn.position.set(side * 0.184, 0.036, 0.046);
+      burn.rotation.set(0.06, side * 0.16, side * 0.04);
+      burn.castShadow = true;
+      group.add(burn);
+    }
   }
 
   const addWedge = (
@@ -992,94 +1203,154 @@ function buildHairMesh(
   };
 
   if (hairstyle === 'mito-spiky') {
-    // Layered asymmetrical diagonal swept bangs breaking up the hairline (inspired by Image 4!)
-    addWedge(0.11, 0.074, 0.16, -0.035, 0.205, 0.132, 1.72, -0.1, 0.56, -0.02, 0.015);
-    addWedge(0.105, 0.072, 0.155, 0.055, 0.208, 0.136, 1.56, 0.08, 0.36, -0.02, 0.02);
+    // Organic sculpted crown pad giving cohesive volume before individual swept locks
+    const crownVolume = new THREE.Mesh(
+      createBeveledBoxGeometry(0.35, 0.105, 0.34, 0.036, 0.86, 0.86, 1.04, 1.02),
+      hairMat
+    );
+    crownVolume.position.set(0, 0.236, -0.014);
+    crownVolume.castShadow = true;
+    group.add(crownVolume);
+
+    // Soft asymmetrical swept fringe tucked cleanly above brow & headband line (zero headband clipping)
+    addWedge(0.118, 0.066, 0.125, -0.048, 0.218, 0.126, 1.66, -0.14, 0.44, -0.016, 0.01);
+    addWedge(0.122, 0.068, 0.132, 0.046, 0.222, 0.128, 1.56, 0.1, 0.32, -0.014, 0.012);
     addWedge(
-      0.095,
-      0.068,
-      0.148,
-      0.125,
-      0.185,
-      0.122,
-      1.78,
-      0.24,
-      -0.42,
-      0.02,
-      0.015,
+      0.096,
+      0.058,
+      0.112,
+      0.124,
+      0.204,
+      0.106,
+      1.72,
+      0.26,
+      -0.44,
+      0.012,
+      0.008,
       true
     );
     addWedge(
-      0.092,
-      0.068,
-      0.142,
-      -0.128,
-      0.18,
-      0.118,
-      1.82,
-      -0.22,
+      0.094,
+      0.058,
+      0.11,
+      -0.126,
+      0.202,
+      0.104,
+      1.74,
+      -0.24,
       0.48,
+      -0.012,
+      0.008,
+      true
+    );
+
+    // Energetic yet organic windswept crown locks (shortened, fuller, soft beveled tips)
+    addWedge(
+      0.136,
+      0.098,
+      0.158,
+      -0.056,
+      0.224,
+      0.026,
+      -0.56,
+      -0.14,
+      0.3,
+      -0.022,
+      -0.028
+    );
+    addWedge(0.144, 0.102, 0.172, 0.042, 0.228, 0.014, -0.62, 0.12, -0.24, 0.022, -0.032);
+    addWedge(
+      0.122,
+      0.088,
+      0.142,
+      -0.136,
+      0.194,
+      -0.024,
+      -0.48,
+      -0.22,
+      0.58,
+      -0.018,
+      -0.022,
+      true
+    );
+    addWedge(
+      0.122,
+      0.088,
+      0.142,
+      0.136,
+      0.194,
+      -0.024,
+      -0.48,
+      0.22,
+      -0.58,
+      0.018,
+      -0.022,
+      true
+    );
+
+    // Layered back crown & soft tapered nape locks hugging the skull cleanly
+    addWedge(0.148, 0.096, 0.152, 0, 0.204, -0.106, -1.24, 0, 0, 0, -0.026);
+    addWedge(
+      0.122,
+      0.084,
+      0.142,
+      -0.108,
+      0.144,
+      -0.146,
+      -1.36,
+      -0.28,
+      0.34,
+      0,
       -0.02,
-      0.015,
-      true
-    );
-
-    // Energetic heroic crown spikes swept dynamically up & back with crisp facet catch planes
-    addWedge(0.135, 0.11, 0.23, -0.06, 0.195, 0.035, -0.35, -0.15, 0.36, -0.04, -0.04);
-    addWedge(0.145, 0.115, 0.255, 0.045, 0.2, 0.02, -0.38, 0.12, -0.28, 0.04, -0.05);
-    addWedge(
-      0.12,
-      0.098,
-      0.205,
-      -0.145,
-      0.168,
-      -0.025,
-      -0.26,
-      -0.25,
-      0.78,
-      -0.03,
-      -0.03,
       true
     );
     addWedge(
-      0.12,
-      0.098,
-      0.205,
-      0.145,
-      0.168,
-      -0.025,
-      -0.26,
-      0.25,
-      -0.78,
-      0.03,
-      -0.03,
+      0.122,
+      0.084,
+      0.142,
+      0.108,
+      0.144,
+      -0.146,
+      -1.36,
+      0.28,
+      -0.34,
+      0,
+      -0.02,
       true
     );
-
-    // Back crown & layered angular nape wedges
-    addWedge(0.145, 0.105, 0.21, 0, 0.185, -0.11, -1.12, 0, 0, 0, -0.04);
-    addWedge(0.12, 0.092, 0.19, -0.115, 0.13, -0.145, -1.28, -0.34, 0.42, 0, -0.03, true);
-    addWedge(0.12, 0.092, 0.19, 0.115, 0.13, -0.145, -1.28, 0.34, -0.42, 0, -0.03, true);
-
-    // Stepped nape hair tips hugging back of neck
-    addWedge(0.095, 0.068, 0.155, -0.09, -0.03, -0.185, 2.86, 0, -0.18, 0, -0.02, true);
-    addWedge(0.115, 0.074, 0.175, 0, -0.035, -0.195, 2.9, 0, 0, 0, -0.025, true);
-    addWedge(0.095, 0.068, 0.155, 0.09, -0.03, -0.185, 2.86, 0, 0.18, 0, -0.02, true);
+    addWedge(
+      0.096,
+      0.062,
+      0.118,
+      -0.088,
+      -0.016,
+      -0.184,
+      2.88,
+      0,
+      -0.14,
+      0,
+      -0.012,
+      true
+    );
+    addWedge(0.116, 0.068, 0.13, 0, -0.02, -0.194, 2.92, 0, 0, 0, -0.014, true);
+    addWedge(0.096, 0.062, 0.118, 0.088, -0.016, -0.184, 2.88, 0, 0.14, 0, -0.012, true);
   } else if (hairstyle === 'short-curly') {
     const curls: readonly [number, number, number, number][] = [
-      [0, 0.255, 0.04, 0.105],
-      [-0.125, 0.235, 0.065, 0.096],
-      [0.125, 0.235, 0.065, 0.096],
-      [-0.205, 0.145, 0.02, 0.088],
-      [0.205, 0.145, 0.02, 0.088],
-      [-0.195, 0.155, -0.11, 0.092],
-      [0.195, 0.155, -0.11, 0.092],
-      [0, 0.245, -0.115, 0.108],
-      [-0.11, 0.11, -0.205, 0.092],
-      [0.11, 0.11, -0.205, 0.092],
-      [0, 0.02, -0.22, 0.088],
-      [-0.068, 0.185, 0.155, 0.068],
-      [0.068, 0.185, 0.155, 0.068],
+      [0, 0.265, 0.038, 0.102],
+      [-0.118, 0.242, 0.068, 0.092],
+      [0.118, 0.242, 0.068, 0.092],
+      [-0.056, 0.215, 0.142, 0.072],
+      [0.056, 0.215, 0.142, 0.072],
+      [-0.192, 0.158, 0.024, 0.084],
+      [0.192, 0.158, 0.024, 0.084],
+      [-0.188, 0.162, -0.104, 0.088],
+      [0.188, 0.162, -0.104, 0.088],
+      [0, 0.252, -0.108, 0.102],
+      [-0.108, 0.112, -0.198, 0.088],
+      [0.108, 0.112, -0.198, 0.088],
+      [0, 0.022, -0.214, 0.084],
+      [-0.125, -0.03, -0.175, 0.068],
+      [0.125, -0.03, -0.175, 0.068],
     ];
     curls.forEach(([x, y, z, r], idx) => {
       const puff = new THREE.Mesh(
@@ -1087,209 +1358,818 @@ function buildHairMesh(
         idx % 2 === 0 ? hairMat : hairShadeMat
       );
       puff.position.set(x, y, z);
+      puff.rotation.set(idx * 0.4, idx * 0.6, 0);
       puff.castShadow = true;
       group.add(puff);
     });
   } else if (hairstyle === 'wavy-shoulder') {
-    // Tiered angular locks swept gracefully sideways & downward framing temples like Image 1!
     for (const side of [-1, 1] as const) {
       addWedge(
         0.105,
-        0.072,
-        0.17,
-        side * 0.025,
-        0.195,
-        0.135,
-        2.12,
+        0.07,
+        0.168,
+        side * 0.032,
+        0.196,
+        0.142,
+        2.1,
         side * -0.16,
-        side * -0.78,
+        side * -0.74,
         side * 0.02,
         0.01
       );
+      // Cheek-framing front wave locks
       addWedge(
-        0.11,
+        0.098,
+        0.082,
+        0.33,
+        side * 0.208,
         0.09,
-        0.34,
-        side * 0.215,
-        0.08,
-        0.005,
-        Math.PI - 0.06,
+        0.025,
+        Math.PI - 0.05,
         0,
-        side * -0.12,
-        side * 0.02,
-        0,
+        side * -0.11,
+        side * 0.022,
+        0.008,
         true
       );
+      // Back-side layered shoulder flow
       addWedge(
-        0.135,
-        0.105,
-        0.39,
-        side * 0.15,
-        0.06,
-        -0.145,
-        Math.PI + 0.16,
+        0.132,
+        0.1,
+        0.38,
+        side * 0.145,
+        0.068,
+        -0.14,
+        Math.PI + 0.14,
         0,
         side * -0.08,
-        0,
-        -0.03
+        side * 0.012,
+        -0.028
       );
     }
-    addWedge(0.18, 0.115, 0.42, 0, 0.07, -0.18, Math.PI + 0.2, 0, 0, 0, -0.035, true);
-    // Stepped upper back ridge
-    const backRidge = new THREE.Mesh(
-      createBeveledBoxGeometry(0.38, 0.14, 0.14, 0.026, 0.94, 0.9, 1.05, 1.05),
+    addWedge(0.175, 0.11, 0.41, 0, 0.075, -0.182, Math.PI + 0.18, 0, 0, 0, -0.032, true);
+    const backVolume = new THREE.Mesh(
+      createBeveledBoxGeometry(0.37, 0.15, 0.135, 0.028, 0.94, 0.9, 1.06, 1.04),
       hairMat
     );
-    backRidge.position.set(0, 0.06, -0.185);
-    backRidge.castShadow = true;
-    group.add(backRidge);
+    backVolume.position.set(0, 0.055, -0.184);
+    backVolume.castShadow = true;
+    group.add(backVolume);
   } else if (hairstyle === 'braided-crown') {
-    const segments = 12;
+    // Smooth interlocking beveled plait halo wrapping organically around the crown (zero thorny spikes)
+    const segments = 16;
     for (let i = 0; i < segments; i += 1) {
       const theta = (i / segments) * Math.PI * 2;
-      const bead = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.052, 0),
+      const link = new THREE.Mesh(
+        createBeveledBoxGeometry(0.076, 0.048, 0.056, 0.015, 0.94, 0.94, 0.94, 0.94),
         i % 2 === 0 ? hairMat : hairShadeMat
       );
-      bead.position.set(Math.cos(theta) * 0.23, 0.185, Math.sin(theta) * 0.215 - 0.012);
-      group.add(bead);
+      link.position.set(
+        Math.cos(theta) * 0.208,
+        0.194 + (i % 2 === 0 ? 0.004 : -0.004),
+        Math.sin(theta) * 0.198 - 0.008
+      );
+      // Align tangentially along the elliptical halo with subtle alternating weave tilt
+      link.rotation.set(
+        i % 2 === 0 ? 0.2 : -0.2,
+        -theta + Math.PI * 0.5,
+        i % 2 === 0 ? 0.14 : -0.14
+      );
+      link.castShadow = true;
+      group.add(link);
+    }
+    // Gentle curved temple-framing strands tucked softly along the sides (no pointed forehead fangs)
+    for (const side of [-1, 1] as const) {
+      const strand = new THREE.Mesh(
+        createBeveledBoxGeometry(0.046, 0.074, 0.042, 0.013, 0.96, 0.94, 0.72, 0.78),
+        hairShadeMat
+      );
+      strand.position.set(side * 0.146, 0.142, 0.132);
+      strand.rotation.set(0.14, side * 0.42, side * 0.26);
+      strand.castShadow = true;
+      group.add(strand);
     }
     ponytailGroup = new THREE.Group();
-    ponytailGroup.position.set(0, 0.03, -0.23);
+    ponytailGroup.position.set(0, 0.032, -0.214);
     for (let j = 0; j < 5; j += 1) {
       const link = new THREE.Mesh(
-        createBeveledBoxGeometry(0.11 - j * 0.01, 0.09, 0.095 - j * 0.008, 0.02),
+        createBeveledBoxGeometry(0.104 - j * 0.01, 0.088, 0.09 - j * 0.008, 0.022),
         j % 2 === 0 ? hairMat : hairShadeMat
       );
-      link.position.set(0, -j * 0.078, -j * 0.012);
+      link.position.set(0, -j * 0.072, -j * 0.01);
+      link.rotation.y = j % 2 === 0 ? 0.18 : -0.18;
       link.castShadow = true;
       ponytailGroup.add(link);
     }
     const tie = new THREE.Mesh(
-      createBeveledPrismGeometry(0.044, 0.044, 0.032, 6, 0.008),
+      createBeveledPrismGeometry(0.042, 0.042, 0.03, 6, 0.007),
       ribbonMat
     );
-    tie.position.set(0, -0.355, -0.05);
+    tie.position.set(0, -0.332, -0.044);
     ponytailGroup.add(tie);
+    addWedge(
+      0.072,
+      0.056,
+      0.092,
+      0,
+      -0.348,
+      -0.046,
+      Math.PI + 0.1,
+      0,
+      0,
+      0,
+      -0.008,
+      false,
+      ponytailGroup
+    );
     group.add(ponytailGroup);
   } else if (hairstyle === 'cropped-fade') {
-    const topBlock = new THREE.Mesh(
-      createBeveledBoxGeometry(0.42, 0.125, 0.39, 0.034, 0.92, 0.92, 1.02, 1.02),
+    const topCrop = new THREE.Mesh(
+      createBeveledBoxGeometry(0.365, 0.11, 0.345, 0.034, 0.9, 0.9, 1.02, 1.02),
       hairMat
     );
-    topBlock.position.set(0, 0.205, -0.008);
-    topBlock.castShadow = true;
-    group.add(topBlock);
+    topCrop.position.set(0, 0.228, -0.004);
+    topCrop.castShadow = true;
+    group.add(topCrop);
 
-    const frontEdge = new THREE.Mesh(
-      createBeveledBoxGeometry(0.32, 0.064, 0.11, 0.016),
+    // Subtle textured forward-angled crop tufts (blunted beveled ridges)
+    for (const x of [-0.088, 0, 0.088]) {
+      addWedge(
+        0.096,
+        0.064,
+        0.096,
+        x,
+        0.242,
+        0.064,
+        1.32,
+        0,
+        x * -0.32,
+        0,
+        0.01,
+        x === 0
+      );
+    }
+    const frontLine = new THREE.Mesh(
+      createBeveledBoxGeometry(0.285, 0.044, 0.082, 0.014),
       hairShadeMat
     );
-    frontEdge.position.set(0, 0.185, 0.145);
-    group.add(frontEdge);
+    frontLine.position.set(0, 0.194, 0.154);
+    group.add(frontLine);
   } else if (hairstyle === 'high-ponytail') {
-    const frontLift = new THREE.Mesh(
-      createBeveledBoxGeometry(0.32, 0.076, 0.14, 0.022),
-      hairMat
+    // Sleek swept-back crown crest + side wisps
+    addWedge(0.115, 0.068, 0.15, -0.045, 0.212, 0.132, -0.82, 0.14, 0.18, 0, -0.02);
+    addWedge(
+      0.115,
+      0.068,
+      0.15,
+      0.045,
+      0.212,
+      0.132,
+      -0.82,
+      -0.14,
+      -0.18,
+      0,
+      -0.02,
+      true
     );
-    frontLift.position.set(0, 0.2, 0.12);
-    frontLift.rotation.x = -0.24;
-    group.add(frontLift);
+    for (const side of [-1, 1] as const) {
+      addWedge(
+        0.056,
+        0.04,
+        0.135,
+        side * 0.145,
+        0.152,
+        0.132,
+        2.5,
+        side * -0.18,
+        side * -0.16,
+        side * 0.008,
+        0.005,
+        true
+      );
+    }
 
     const band = new THREE.Mesh(
-      createBeveledPrismGeometry(0.068, 0.068, 0.036, 8, 0.008),
+      createBeveledPrismGeometry(0.066, 0.066, 0.038, 8, 0.008),
       ribbonMat
     );
-    band.position.set(0, 0.18, -0.22);
-    band.rotation.x = Math.PI / 2 - 0.52;
+    band.position.set(0, 0.205, -0.202);
+    band.rotation.x = Math.PI / 2 - 0.56;
     group.add(band);
 
     ponytailGroup = new THREE.Group();
-    ponytailGroup.position.set(0, 0.18, -0.23);
+    ponytailGroup.position.set(0, 0.205, -0.212);
     addWedge(
-      0.155,
-      0.135,
-      0.28,
+      0.15,
+      0.132,
+      0.27,
       0,
-      -0.01,
+      0.008,
       -0.02,
-      -2.52,
+      -2.42,
       0,
       0,
       0,
-      -0.04,
+      -0.045,
       false,
       ponytailGroup
     );
     addWedge(
       0.125,
-      0.11,
-      0.26,
+      0.108,
+      0.275,
       0,
-      -0.18,
-      -0.11,
-      -2.86,
+      -0.165,
+      -0.115,
+      -2.84,
       0,
       0,
       0,
-      -0.03,
+      -0.035,
       true,
+      ponytailGroup
+    );
+    addWedge(
+      0.088,
+      0.075,
+      0.18,
+      -0.045,
+      -0.12,
+      -0.088,
+      -2.7,
+      0.18,
+      0.14,
+      -0.015,
+      -0.02,
+      false,
+      ponytailGroup
+    );
+    addWedge(
+      0.088,
+      0.075,
+      0.18,
+      0.045,
+      -0.12,
+      -0.088,
+      -2.7,
+      -0.18,
+      -0.14,
+      0.015,
+      -0.02,
+      false,
       ponytailGroup
     );
     group.add(ponytailGroup);
   } else if (hairstyle === 'side-part-bob') {
     for (const side of [-1, 1] as const) {
       const curtain = new THREE.Mesh(
-        createBeveledBoxGeometry(0.105, 0.28, 0.16, 0.024, 0.88, 0.9, 1.06, 1.04),
+        createBeveledBoxGeometry(0.095, 0.265, 0.155, 0.024, 0.88, 0.9, 1.06, 1.02),
         side === 1 ? hairMat : hairShadeMat
       );
-      curtain.position.set(side * 0.218, 0.02, -0.015);
-      curtain.rotation.z = side * -0.08;
+      curtain.position.set(side * 0.206, 0.022, -0.008);
+      curtain.rotation.z = side * -0.07;
       curtain.castShadow = true;
       group.add(curtain);
     }
     const backBob = new THREE.Mesh(
-      createBeveledBoxGeometry(0.44, 0.28, 0.18, 0.032, 0.92, 0.9, 1.06, 1.04),
+      createBeveledBoxGeometry(0.42, 0.265, 0.17, 0.032, 0.92, 0.9, 1.05, 1.04),
       hairShadeMat
     );
-    backBob.position.set(0, 0.015, -0.15);
+    backBob.position.set(0, 0.02, -0.148);
     backBob.castShadow = true;
     group.add(backBob);
 
-    const sideSweep = new THREE.Mesh(
-      createBeveledBoxGeometry(0.3, 0.084, 0.115, 0.02),
-      hairMat
+    // Layered asymmetrical side-swept fringe
+    addWedge(0.14, 0.068, 0.185, 0.055, 0.202, 0.138, 1.92, -0.22, -0.68, -0.024, 0.014);
+    addWedge(
+      0.105,
+      0.06,
+      0.145,
+      -0.095,
+      0.186,
+      0.132,
+      2.02,
+      0.2,
+      0.42,
+      0.015,
+      0.01,
+      true
     );
-    sideSweep.position.set(0.04, 0.185, 0.148);
-    sideSweep.rotation.set(0.12, -0.14, -0.2);
-    group.add(sideSweep);
-  } else {
-    // twin-buns: chunky faceted twin buns with golden ties + neat beveled front part
+  } else if (hairstyle === 'twin-buns') {
     for (const side of [-1, 1] as const) {
-      const part = new THREE.Mesh(
-        createBeveledBoxGeometry(0.155, 0.068, 0.11, 0.016),
-        hairMat
+      addWedge(
+        0.098,
+        0.06,
+        0.138,
+        side * 0.065,
+        0.198,
+        0.142,
+        2.06,
+        side * -0.16,
+        side * -0.58,
+        side * 0.014,
+        0.01
       );
-      part.position.set(side * 0.08, 0.185, 0.142);
-      part.rotation.z = side * -0.18;
-      group.add(part);
-
+      // Small playful ear-framing wisps
+      addWedge(
+        0.048,
+        0.038,
+        0.145,
+        side * 0.172,
+        0.108,
+        0.075,
+        Math.PI - 0.12,
+        0,
+        side * -0.1,
+        side * 0.006,
+        0,
+        true
+      );
       const bun = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.112, 0),
+        new THREE.DodecahedronGeometry(0.108, 0),
         side === -1 ? hairMat : hairShadeMat
       );
-      bun.position.set(side * 0.23, 0.225, -0.06);
+      bun.position.set(side * 0.224, 0.232, -0.054);
       bun.castShadow = true;
       group.add(bun);
 
       const tie = new THREE.Mesh(
-        createBeveledPrismGeometry(0.078, 0.078, 0.032, 8, 0.008),
+        createBeveledPrismGeometry(0.076, 0.076, 0.032, 8, 0.008),
         ribbonMat
       );
-      tie.position.set(side * 0.2, 0.2, -0.052);
+      tie.position.set(side * 0.194, 0.206, -0.046);
       tie.rotation.set(0.4, side * 0.7, side * 0.5);
       group.add(tie);
     }
+  } else if (hairstyle === 'layered-wolf') {
+    // Organic wolf-cut: soft layered fringe + hugging cheek layers + feathered nape
+    addWedge(0.094, 0.058, 0.128, -0.078, 0.208, 0.132, 1.98, -0.1, 0.24, -0.01, 0.008);
+    addWedge(
+      0.092,
+      0.056,
+      0.124,
+      0.005,
+      0.212,
+      0.136,
+      1.92,
+      0.05,
+      -0.14,
+      0.008,
+      0.01,
+      true
+    );
+    addWedge(0.094, 0.058, 0.128, 0.086, 0.206, 0.13, 2.0, 0.12, -0.3, 0.012, 0.008);
+
+    // Soft layered top volume hugging crown curve
+    addWedge(0.132, 0.088, 0.146, -0.062, 0.23, 0.016, -0.62, -0.18, 0.34, -0.018, -0.02);
+    addWedge(
+      0.132,
+      0.088,
+      0.146,
+      0.062,
+      0.23,
+      0.016,
+      -0.62,
+      0.18,
+      -0.34,
+      0.018,
+      -0.02,
+      true
+    );
+
+    for (const side of [-1, 1] as const) {
+      // Mid-cheek softly curved wolf layers
+      addWedge(
+        0.096,
+        0.072,
+        0.2,
+        side * 0.194,
+        0.106,
+        0.032,
+        Math.PI - 0.12,
+        side * 0.14,
+        side * -0.2,
+        side * 0.02,
+        0.006,
+        true
+      );
+      addWedge(
+        0.108,
+        0.078,
+        0.275,
+        side * 0.166,
+        0.052,
+        -0.096,
+        Math.PI + 0.06,
+        0,
+        side * -0.18,
+        side * 0.024,
+        -0.014
+      );
+    }
+    // Soft feathered nape tails
+    addWedge(
+      0.142,
+      0.086,
+      0.295,
+      0,
+      0.034,
+      -0.192,
+      Math.PI + 0.18,
+      0,
+      0,
+      0,
+      -0.024,
+      true
+    );
+    addWedge(
+      0.114,
+      0.074,
+      0.26,
+      -0.102,
+      0.026,
+      -0.178,
+      Math.PI + 0.16,
+      -0.14,
+      0.16,
+      -0.014,
+      -0.02
+    );
+    addWedge(
+      0.114,
+      0.074,
+      0.26,
+      0.102,
+      0.026,
+      -0.178,
+      Math.PI + 0.16,
+      0.14,
+      -0.16,
+      0.014,
+      -0.02
+    );
+  } else if (hairstyle === 'twin-braids') {
+    // Neat parted bangs + twin braided tails swaying behind the ears
+    for (const side of [-1, 1] as const) {
+      addWedge(
+        0.102,
+        0.062,
+        0.148,
+        side * 0.055,
+        0.202,
+        0.144,
+        2.05,
+        side * -0.18,
+        side * -0.62,
+        side * 0.016,
+        0.01
+      );
+    }
+    ponytailGroup = new THREE.Group();
+    ponytailGroup.position.set(0, 0.055, -0.105);
+    for (const side of [-1, 1] as const) {
+      const topTie = new THREE.Mesh(
+        createBeveledPrismGeometry(0.05, 0.05, 0.028, 6, 0.006),
+        ribbonMat
+      );
+      topTie.position.set(side * 0.192, -0.008, -0.022);
+      ponytailGroup.add(topTie);
+
+      for (let j = 0; j < 4; j += 1) {
+        const link = new THREE.Mesh(
+          createBeveledBoxGeometry(0.082 - j * 0.007, 0.078, 0.076 - j * 0.006, 0.016),
+          (j + (side > 0 ? 1 : 0)) % 2 === 0 ? hairMat : hairShadeMat
+        );
+        link.position.set(
+          side * (0.198 + j * 0.008),
+          -0.055 - j * 0.068,
+          -0.02 - j * 0.008
+        );
+        link.rotation.y = j % 2 === 0 ? 0.22 : -0.22;
+        link.castShadow = true;
+        ponytailGroup.add(link);
+      }
+
+      const endTie = new THREE.Mesh(
+        createBeveledPrismGeometry(0.038, 0.038, 0.024, 6, 0.006),
+        accentBandMat
+      );
+      endTie.position.set(side * 0.222, -0.305, -0.048);
+      ponytailGroup.add(endTie);
+
+      addWedge(
+        0.058,
+        0.048,
+        0.095,
+        side * 0.224,
+        -0.318,
+        -0.05,
+        Math.PI + 0.08,
+        0,
+        side * -0.08,
+        0,
+        -0.01,
+        false,
+        ponytailGroup
+      );
+    }
+    group.add(ponytailGroup);
+  } else if (hairstyle === 'curtain-bangs') {
+    // Expressive 60/40 parted curtain fringes framing brow & temples + fluffy layered crown
+    addWedge(0.118, 0.072, 0.185, -0.032, 0.212, 0.144, 2.08, -0.22, 0.68, -0.024, 0.016);
+    addWedge(
+      0.112,
+      0.07,
+      0.175,
+      0.058,
+      0.21,
+      0.142,
+      2.04,
+      0.22,
+      -0.64,
+      0.024,
+      0.016,
+      true
+    );
+    addWedge(
+      0.085,
+      0.058,
+      0.155,
+      -0.142,
+      0.152,
+      0.112,
+      2.48,
+      -0.18,
+      0.28,
+      -0.016,
+      0.01,
+      true
+    );
+    addWedge(0.085, 0.058, 0.155, 0.146, 0.152, 0.112, 2.48, 0.18, -0.28, 0.016, 0.01);
+
+    // Soft parted top volume
+    for (const side of [-1, 1] as const) {
+      const loft = new THREE.Mesh(
+        createBeveledBoxGeometry(0.175, 0.088, 0.295, 0.028, 0.88, 0.9, 1.04, 1.02),
+        side === -1 ? hairMat : hairShadeMat
+      );
+      loft.position.set(side * 0.082, 0.236, -0.015);
+      loft.rotation.z = side * -0.14;
+      loft.castShadow = true;
+      group.add(loft);
+    }
+    // Clean tapered layered back
+    addWedge(0.14, 0.082, 0.19, 0, 0.04, -0.195, Math.PI + 0.14, 0, 0, 0, -0.02, true);
+    addWedge(
+      0.105,
+      0.072,
+      0.175,
+      -0.11,
+      0.045,
+      -0.178,
+      Math.PI + 0.12,
+      0,
+      0.14,
+      0,
+      -0.018
+    );
+    addWedge(
+      0.105,
+      0.072,
+      0.175,
+      0.11,
+      0.045,
+      -0.178,
+      Math.PI + 0.12,
+      0,
+      -0.14,
+      0,
+      -0.018
+    );
+  } else if (hairstyle === 'explorer-locs') {
+    // Rich bundled faceted locs arrayed around crown, sides & back with golden bead cuffs
+    const locAngles = [
+      -2.75,
+      -2.35,
+      -1.95,
+      -1.55,
+      -1.18,
+      1.18,
+      1.55,
+      1.95,
+      2.35,
+      2.75,
+      Math.PI,
+    ];
+    locAngles.forEach((theta, idx) => {
+      const sinT = Math.sin(theta);
+      const cosT = Math.cos(theta);
+      const isFrontSide = Math.abs(theta) < 1.4;
+      const len = isFrontSide ? 0.27 : 0.34;
+      const loc = new THREE.Mesh(
+        createBeveledPrismGeometry(0.042, 0.036, len, 6, 0.01),
+        idx % 2 === 0 ? hairMat : hairShadeMat
+      );
+      loc.position.set(sinT * 0.202, 0.165 - len * 0.44, cosT * 0.192 - 0.014);
+      loc.rotation.z = -sinT * 0.14;
+      loc.rotation.x = cosT * -0.16;
+      loc.castShadow = true;
+      group.add(loc);
+
+      if (idx === 4 || idx === 5) {
+        const cuff = new THREE.Mesh(
+          createBeveledPrismGeometry(0.048, 0.048, 0.032, 6, 0.006),
+          ribbonMat
+        );
+        cuff.position.set(sinT * 0.214, -0.015, cosT * 0.198 - 0.014);
+        cuff.rotation.z = -sinT * 0.14;
+        group.add(cuff);
+      }
+    });
+    // Swept top crown locs folded softly back over the forehead
+    for (const x of [-0.095, -0.03, 0.035, 0.098]) {
+      const topLoc = new THREE.Mesh(
+        createBeveledPrismGeometry(0.04, 0.038, 0.24, 6, 0.01),
+        x < 0 ? hairMat : hairShadeMat
+      );
+      topLoc.position.set(x, 0.252, 0.025);
+      topLoc.rotation.x = Math.PI / 2 - 0.18;
+      topLoc.rotation.z = x * -0.5;
+      topLoc.castShadow = true;
+      group.add(topLoc);
+    }
+  } else if (hairstyle === 'half-up-braid') {
+    // Loose shoulder hair framing sides + gathered half-up top knot with swinging cascade
+    for (const side of [-1, 1] as const) {
+      addWedge(
+        0.09,
+        0.06,
+        0.148,
+        side * 0.055,
+        0.198,
+        0.142,
+        2.02,
+        side * -0.16,
+        side * -0.58,
+        side * 0.014,
+        0.01
+      );
+      addWedge(
+        0.095,
+        0.078,
+        0.31,
+        side * 0.202,
+        0.072,
+        -0.01,
+        Math.PI - 0.04,
+        0,
+        side * -0.1,
+        side * 0.018,
+        0,
+        true
+      );
+    }
+    const lowerBack = new THREE.Mesh(
+      createBeveledBoxGeometry(0.39, 0.24, 0.145, 0.028, 0.94, 0.9, 1.06, 1.04),
+      hairShadeMat
+    );
+    lowerBack.position.set(0, 0.008, -0.162);
+    lowerBack.castShadow = true;
+    group.add(lowerBack);
+
+    // Gathered upper crown bun & brass clasp
+    const topBun = new THREE.Mesh(new THREE.DodecahedronGeometry(0.092, 0), hairMat);
+    topBun.position.set(0, 0.258, -0.118);
+    topBun.castShadow = true;
+    group.add(topBun);
+
+    const clasp = new THREE.Mesh(
+      createBeveledPrismGeometry(0.064, 0.064, 0.032, 8, 0.008),
+      ribbonMat
+    );
+    clasp.position.set(0, 0.226, -0.132);
+    clasp.rotation.x = 0.45;
+    group.add(clasp);
+
+    ponytailGroup = new THREE.Group();
+    ponytailGroup.position.set(0, 0.215, -0.195);
+    addWedge(
+      0.125,
+      0.096,
+      0.34,
+      0,
+      -0.02,
+      -0.025,
+      -2.74,
+      0,
+      0,
+      0,
+      -0.032,
+      false,
+      ponytailGroup
+    );
+    addWedge(
+      0.092,
+      0.072,
+      0.24,
+      0,
+      -0.17,
+      -0.088,
+      -2.96,
+      0,
+      0,
+      0,
+      -0.02,
+      true,
+      ponytailGroup
+    );
+    group.add(ponytailGroup);
+  } else {
+    // windswept-waves: smooth flowing side-swept waves catching an archipelago breeze
+    addWedge(0.136, 0.078, 0.165, -0.056, 0.222, 0.114, 1.66, -0.24, -0.82, 0.028, 0.012);
+    addWedge(
+      0.124,
+      0.074,
+      0.158,
+      0.038,
+      0.23,
+      0.098,
+      1.48,
+      -0.28,
+      -0.88,
+      0.032,
+      0.01,
+      true
+    );
+    addWedge(
+      0.142,
+      0.092,
+      0.185,
+      -0.076,
+      0.236,
+      -0.018,
+      -0.46,
+      -0.34,
+      -0.82,
+      0.032,
+      -0.018
+    );
+    addWedge(
+      0.138,
+      0.09,
+      0.192,
+      0.056,
+      0.214,
+      -0.058,
+      -0.64,
+      -0.38,
+      -0.94,
+      0.036,
+      -0.022,
+      true
+    );
+    addWedge(
+      0.124,
+      0.084,
+      0.205,
+      0.168,
+      0.136,
+      -0.042,
+      -1.42,
+      -0.2,
+      -1.14,
+      0.028,
+      -0.018
+    );
+    addWedge(
+      0.13,
+      0.086,
+      0.225,
+      0.134,
+      0.078,
+      -0.148,
+      -2.22,
+      -0.28,
+      -0.62,
+      0.03,
+      -0.022,
+      true
+    );
+    addWedge(0.118, 0.078, 0.21, -0.02, 0.066, -0.184, -2.46, -0.22, -0.46, 0.024, -0.02);
+    addWedge(
+      0.102,
+      0.068,
+      0.182,
+      -0.142,
+      0.11,
+      -0.106,
+      Math.PI - 0.16,
+      0.12,
+      -0.32,
+      0.018,
+      -0.012,
+      true
+    );
   }
 
   return { group, ponytailGroup };
@@ -1422,44 +2302,56 @@ function buildFacialFeatureMesh(
     diamond.position.set(-0.124, -0.042, 0.156);
     group.add(bar1, bar2, diamond);
   } else if (feature === 'short-beard') {
-    // Tiered angular Low Poly beard & mustache inspired directly by reference Images 1-4!
+    // Seamless wrap-around Low Poly explorer beard bridging sideburns cleanly into chin (zero cheek gaps or collar clipping)
     const beardMat = makeMat(hairPrimaryHex, 0.88, 0.02, true);
     const beardShade = makeMat(hairShadeHex, 0.92, 0.02, true);
 
     const chinBlock = new THREE.Mesh(
-      createBeveledBoxGeometry(0.24, 0.125, 0.14, 0.024, 1.06, 1.0, 0.78, 0.84),
+      createBeveledBoxGeometry(0.214, 0.094, 0.128, 0.022, 1.04, 1.0, 0.78, 0.84),
       beardMat
     );
-    chinBlock.position.set(0, -0.155, 0.132);
+    chinBlock.position.set(0, -0.142, 0.13);
     chinBlock.castShadow = true;
     group.add(chinBlock);
 
-    // Center angular beard point
-    const beardTip = new THREE.Mesh(
-      createFacetedWedgeGeometry(0.115, 0.085, 0.125, 0, 0.015),
+    // Compact blunted beveled chin tuft staying safely above collars & scarves (min Y >= -0.204)
+    const chinTuft = new THREE.Mesh(
+      createBeveledBoxGeometry(0.118, 0.056, 0.082, 0.016, 1.0, 0.96, 0.66, 0.72),
       beardShade
     );
-    beardTip.position.set(0, -0.17, 0.172);
-    beardTip.rotation.x = Math.PI - 0.12;
-    group.add(beardTip);
+    chinTuft.position.set(0, -0.174, 0.142);
+    chinTuft.castShadow = true;
+    group.add(chinTuft);
 
-    // Sculpted faceted mustache wings
+    // Sculpted mustache wings + continuous cheek/jawline bridges connecting directly to temple sideburns
     for (const side of [-1, 1] as const) {
       const stache = new THREE.Mesh(
-        createBeveledBoxGeometry(0.095, 0.038, 0.046, 0.01, 0.88, 0.9, 1.0, 0.96),
+        createBeveledBoxGeometry(0.096, 0.034, 0.044, 0.01, 0.88, 0.9, 1.0, 0.96),
         beardShade
       );
-      stache.position.set(side * 0.056, -0.082, 0.188);
-      stache.rotation.set(0.08, side * 0.24, side * -0.22);
+      stache.position.set(side * 0.054, -0.082, 0.184);
+      stache.rotation.set(0.08, side * 0.24, side * -0.18);
       group.add(stache);
 
-      const jaw = new THREE.Mesh(
-        createBeveledBoxGeometry(0.064, 0.125, 0.12, 0.016),
+      // Angled lower jaw bridge seamlessly linking chin beard to cheeks
+      const jawBridge = new THREE.Mesh(
+        createBeveledBoxGeometry(0.072, 0.086, 0.136, 0.018, 0.96, 0.96, 0.86, 0.92),
         beardMat
       );
-      jaw.position.set(side * 0.158, -0.115, 0.072);
-      jaw.rotation.y = side * 0.28;
-      group.add(jaw);
+      jawBridge.position.set(side * 0.132, -0.116, 0.104);
+      jawBridge.rotation.set(0.12, side * 0.56, side * 0.14);
+      jawBridge.castShadow = true;
+      group.add(jawBridge);
+
+      // Upper cheek/sideburn anchor merging cleanly into the temple hairline
+      const sideburnAnchor = new THREE.Mesh(
+        createBeveledBoxGeometry(0.048, 0.102, 0.078, 0.014, 0.94, 0.94, 0.96, 0.96),
+        beardMat
+      );
+      sideburnAnchor.position.set(side * 0.168, -0.054, 0.056);
+      sideburnAnchor.rotation.set(0.06, side * 0.22, side * 0.06);
+      sideburnAnchor.castShadow = true;
+      group.add(sideburnAnchor);
     }
   }
 
@@ -1514,328 +2406,837 @@ function addOpenBuckleFrame(
   parent.add(top, bot, left, right, backing, pin);
 }
 
+interface BuiltOutfitResult {
+  readonly torsoGroup: THREE.Group;
+  readonly waistGroup: THREE.Group;
+  readonly sleeveHex: string;
+  readonly bracerHex: string;
+}
+
 /**
- * Builds the upper-body modular outfit in torsoGroup local space (`flatShading: true`).
- * Compact robust proportions with positive Z-layer separation and tucked waist seams.
+ * Helper to add a contoured diagonal chest + back strap hugging the torso cleanly
+ * (zero lateral overhang or clipping through arms/waist).
+ */
+function addContouredCrossStrap(
+  parent: THREE.Group,
+  mat: THREE.MeshStandardMaterial,
+  buckleMat: THREE.MeshStandardMaterial,
+  direction: -1 | 1
+): void {
+  const frontStrap = new THREE.Mesh(
+    createBeveledBoxGeometry(0.058, 0.45, 0.026, 0.008),
+    mat
+  );
+  frontStrap.position.set(0, 0.275, 0.182);
+  frontStrap.rotation.z = direction * 0.56;
+  parent.add(frontStrap);
+
+  const backStrap = new THREE.Mesh(
+    createBeveledBoxGeometry(0.058, 0.45, 0.026, 0.008),
+    mat
+  );
+  backStrap.position.set(0, 0.275, -0.182);
+  backStrap.rotation.z = -direction * 0.56;
+  parent.add(backStrap);
+
+  // Top shoulder bridge connecting front & back straps cleanly
+  const topBridge = new THREE.Mesh(
+    createBeveledBoxGeometry(0.064, 0.03, 0.365, 0.008),
+    mat
+  );
+  topBridge.position.set(direction * -0.125, 0.495, 0);
+  parent.add(topBridge);
+
+  const clasp = new THREE.Mesh(
+    createBeveledBoxGeometry(0.072, 0.048, 0.034, 0.006),
+    buckleMat
+  );
+  clasp.position.set(direction * -0.045, 0.34, 0.192);
+  clasp.rotation.z = direction * 0.56;
+  parent.add(clasp);
+}
+
+/**
+ * Builds all 12 modular upper-body outfits in torsoGroup local space (`flatShading: true`).
+ * Strictly enforces arm-clearance bounds (`|x| <= 0.278` below `y = 0.44`) so sleeves,
+ * forearms, and hands never clip into ponchos, capes, robes, or coats in any animation.
  */
 function buildOutfitMesh(
-  outfit: AvatarAppearance['outfit'],
+  outfit: OutfitId,
   primaryHex: string,
   shadeHex: string,
   accentHex: string,
+  pattern: OutfitPatternId,
   finish: MaterialFinishOption
-): { torsoGroup: THREE.Group; waistGroup: THREE.Group } {
+): BuiltOutfitResult {
   const group = new THREE.Group();
   group.name = `Outfit_${outfit}`;
   const waistGroup = new THREE.Group();
   waistGroup.name = `OutfitWaist_${outfit}`;
 
-  const clothMat = makeMat(primaryHex, finish.roughness, finish.metalness, true);
-  const shadeMat = makeMat(
+  const clothMat = makeTexturedClothMat(
+    primaryHex,
     shadeHex,
-    Math.min(0.95, finish.roughness + 0.05),
-    finish.metalness,
-    true
+    accentHex,
+    pattern,
+    finish,
+    2.2,
+    2.2
   );
+  const shadeTex = createAccessoryFabricTexture(
+    finish.id,
+    shadeHex,
+    primaryHex,
+    accentHex
+  );
+  const shadeMat = shadeTex
+    ? new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        map: shadeTex,
+        roughness: Math.max(0.74, Math.min(0.96, finish.roughness + 0.04)),
+        metalness: Math.min(0.12, Math.max(0, finish.metalness)),
+        flatShading: true,
+      })
+    : makeMat(shadeHex, Math.min(0.95, finish.roughness + 0.05), finish.metalness, true);
   const accentMat = makeMat(accentHex, finish.roughness * 0.94, finish.metalness, true);
   const leatherMat = makeMat('#694024', 0.84, 0.05, true);
   const leatherDarkMat = makeMat('#422714', 0.88, 0.04, true);
   const brassMat = makeMat('#d4a64a', finish.trimRoughness, finish.trimMetalness, true);
-  const shirtMat = makeMat('#e9e0cc', 0.88, 0.02, true);
+  const shirtHex = '#e9e0cc';
+  const shirtMat = makeMat(shirtHex, 0.88, 0.02, true);
 
-  // Broad trapezoidal beveled torso core
+  // Outfit-specific sleeve & bracer coordination
+  let sleeveHex = primaryHex;
+  let bracerHex = '#694024';
+  if (
+    outfit === 'workshop-overalls' ||
+    outfit === 'sky-vest' ||
+    outfit === 'nomad-layered-vest'
+  ) {
+    sleeveHex = shirtHex;
+  } else if (outfit === 'hills-poncho' || outfit === 'dawn-ceremonial-tunic') {
+    sleeveHex = shadeHex;
+    bracerHex = '#57341c';
+  } else if (outfit === 'scholar-robe') {
+    sleeveHex = primaryHex;
+    bracerHex = accentHex;
+  } else if (outfit === 'aero-pilot-jacket' || outfit === 'ranger-parka') {
+    sleeveHex = primaryHex;
+    bracerHex = '#4a2c18';
+  }
+
+  // Broad trapezoidal beveled torso core (half-width <= 0.275, always clear of arms)
+  const torsoBaseMat =
+    outfit === 'workshop-overalls' ||
+    outfit === 'sky-vest' ||
+    outfit === 'nomad-layered-vest'
+      ? shirtMat
+      : clothMat;
   const torso = new THREE.Mesh(
-    createBeveledBoxGeometry(0.51, 0.45, 0.34, 0.046, 1.08, 1.02, 0.94, 0.96),
-    clothMat
+    createBeveledBoxGeometry(0.5, 0.445, 0.335, 0.044, 1.07, 1.02, 0.94, 0.96),
+    torsoBaseMat
   );
   torso.position.set(0, 0.275, 0);
   torso.castShadow = true;
   torso.receiveShadow = true;
   group.add(torso);
 
-  // Heavy beveled leather waist belt + layered 4-bar open rectangular brass buckle frame (mounted on hips!)
-  const belt = new THREE.Mesh(
-    createBeveledBoxGeometry(0.535, 0.098, 0.382, 0.02, 0.99, 0.99, 1.02, 1.02),
-    leatherMat
-  );
-  belt.position.set(0, 0.035, 0);
-  belt.castShadow = true;
-  waistGroup.add(belt);
+  // Waist belt system adapted per garment so woven ponchos/robes never clip with bulky leather pouches
+  const usesSashBelt =
+    outfit === 'hills-poncho' ||
+    outfit === 'scholar-robe' ||
+    outfit === 'dawn-ceremonial-tunic';
 
-  addOpenBuckleFrame(waistGroup, 0, 0.035, 0.202, brassMat, leatherDarkMat);
+  if (usesSashBelt) {
+    const sashBelt = new THREE.Mesh(
+      createBeveledBoxGeometry(0.505, 0.082, 0.356, 0.018, 0.99, 0.99, 1.01, 1.01),
+      outfit === 'hills-poncho' ? shadeMat : accentMat
+    );
+    sashBelt.position.set(0, 0.036, 0);
+    sashBelt.castShadow = true;
+    waistGroup.add(sashBelt);
 
-  // Chunky beveled leather side pouch anchored cleanly to the hip belt via strap loop
-  const pouchLoop = new THREE.Mesh(
-    createBeveledBoxGeometry(0.042, 0.068, 0.058, 0.008),
-    leatherDarkMat
-  );
-  pouchLoop.position.set(0.266, 0.044, 0.045);
-  const pouch = new THREE.Mesh(
-    createBeveledBoxGeometry(0.072, 0.102, 0.104, 0.015),
-    leatherMat
-  );
-  pouch.position.set(0.284, 0.012, 0.045);
-  pouch.castShadow = true;
-  const pouchFlap = new THREE.Mesh(
-    createBeveledBoxGeometry(0.078, 0.04, 0.112, 0.009),
-    leatherDarkMat
-  );
-  pouchFlap.position.set(0.286, 0.046, 0.045);
-  const pouchStud = new THREE.Mesh(
-    createBeveledBoxGeometry(0.018, 0.02, 0.024, 0.004),
-    brassMat
-  );
-  pouchStud.position.set(0.322, 0.034, 0.045);
-  waistGroup.add(pouchLoop, pouch, pouchFlap, pouchStud);
+    const knot = new THREE.Mesh(
+      createBeveledBoxGeometry(0.088, 0.068, 0.036, 0.012),
+      brassMat
+    );
+    knot.position.set(0, 0.036, 0.186);
+    waistGroup.add(knot);
+  } else {
+    const belt = new THREE.Mesh(
+      createBeveledBoxGeometry(0.518, 0.094, 0.372, 0.018, 0.99, 0.99, 1.01, 1.01),
+      leatherMat
+    );
+    belt.position.set(0, 0.035, 0);
+    belt.castShadow = true;
+    waistGroup.add(belt);
+
+    addOpenBuckleFrame(waistGroup, 0, 0.035, 0.198, brassMat, leatherDarkMat);
+
+    // Compact beveled leather side pouch tucked tightly at hip (max x <= 0.305, clear of arm hang)
+    const pouchLoop = new THREE.Mesh(
+      createBeveledBoxGeometry(0.034, 0.064, 0.054, 0.007),
+      leatherDarkMat
+    );
+    pouchLoop.position.set(0.258, 0.044, 0.052);
+    const pouch = new THREE.Mesh(
+      createBeveledBoxGeometry(0.058, 0.094, 0.094, 0.012),
+      leatherMat
+    );
+    pouch.position.set(0.272, 0.014, 0.052);
+    pouch.castShadow = true;
+    const pouchFlap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.064, 0.036, 0.102, 0.008),
+      leatherDarkMat
+    );
+    pouchFlap.position.set(0.274, 0.044, 0.052);
+    const pouchStud = new THREE.Mesh(
+      createBeveledBoxGeometry(0.016, 0.018, 0.02, 0.004),
+      brassMat
+    );
+    pouchStud.position.set(0.302, 0.034, 0.052);
+    waistGroup.add(pouchLoop, pouch, pouchFlap, pouchStud);
+  }
 
   if (outfit === 'breeze-jacket') {
-    // Layered green inner tunic vest seated cleanly on chest front (front face at z = 0.182)
     const innerVest = new THREE.Mesh(
-      createBeveledBoxGeometry(0.22, 0.43, 0.056, 0.014),
+      createBeveledBoxGeometry(0.215, 0.425, 0.054, 0.014),
       accentMat
     );
-    innerVest.position.set(0, 0.275, 0.154);
+    innerVest.position.set(0, 0.275, 0.152);
     group.add(innerVest);
 
-    // Subtle quilted horizontal facet bands clearly proud of innerVest (front face at z = 0.192)
     for (let i = 0; i < 3; i += 1) {
       const seam = new THREE.Mesh(
-        createBeveledBoxGeometry(0.202, 0.016, 0.016, 0.004),
+        createBeveledBoxGeometry(0.198, 0.016, 0.016, 0.004),
         shadeMat
       );
-      seam.position.set(0, 0.165 + i * 0.095, 0.184);
+      seam.position.set(0, 0.165 + i * 0.095, 0.182);
       group.add(seam);
     }
 
-    // Center lower tunic tab tucked cleanly UP under the belt (top at y = +0.0145)
     const centerTab = new THREE.Mesh(
-      createBeveledBoxGeometry(0.175, 0.165, 0.048, 0.012, 0.94, 1, 1.06, 1),
+      createBeveledBoxGeometry(0.172, 0.16, 0.046, 0.012, 0.94, 1, 1.06, 1),
       accentMat
     );
-    centerTab.position.set(0, -0.068, 0.156);
+    centerTab.position.set(0, -0.068, 0.154);
     centerTab.castShadow = true;
     group.add(centerTab);
 
-    // Open beveled jacket lapels, chest pockets, lower flared coat panels & seated shoulder caps
     for (const side of [-1, 1] as const) {
       const lapel = new THREE.Mesh(
-        createBeveledBoxGeometry(0.145, 0.435, 0.062, 0.016, 1.02, 1, 0.96, 1),
+        createBeveledBoxGeometry(0.142, 0.43, 0.06, 0.015, 1.02, 1, 0.96, 1),
         clothMat
       );
-      lapel.position.set(side * 0.172, 0.275, 0.156);
+      lapel.position.set(side * 0.168, 0.275, 0.154);
       lapel.rotation.y = side * -0.15;
       lapel.castShadow = true;
       group.add(lapel);
 
       const lapelTrim = new THREE.Mesh(
-        createBeveledBoxGeometry(0.026, 0.42, 0.024, 0.005),
+        createBeveledBoxGeometry(0.025, 0.415, 0.022, 0.005),
         shadeMat
       );
-      lapelTrim.position.set(side * 0.106, 0.275, 0.184);
+      lapelTrim.position.set(side * 0.104, 0.275, 0.182);
       lapelTrim.rotation.y = side * -0.12;
       group.add(lapelTrim);
 
       const pocket = new THREE.Mesh(
-        createBeveledBoxGeometry(0.086, 0.072, 0.028, 0.008),
+        createBeveledBoxGeometry(0.084, 0.07, 0.026, 0.008),
         shadeMat
       );
-      pocket.position.set(side * 0.176, 0.158, 0.185);
+      pocket.position.set(side * 0.172, 0.158, 0.183);
       pocket.rotation.y = side * -0.15;
       group.add(pocket);
 
-      // Lower jacket skirt panel tucked cleanly UP under belt (top at y = +0.0195)
       const skirtPanel = new THREE.Mesh(
-        createBeveledBoxGeometry(0.21, 0.175, 0.345, 0.024, 0.96, 0.96, 1.08, 1.06),
+        createBeveledBoxGeometry(0.204, 0.172, 0.34, 0.022, 0.96, 0.96, 1.07, 1.05),
         clothMat
       );
-      skirtPanel.position.set(side * 0.16, -0.068, -0.004);
+      skirtPanel.position.set(side * 0.154, -0.068, -0.004);
       skirtPanel.castShadow = true;
       group.add(skirtPanel);
 
       const skirtHem = new THREE.Mesh(
-        createBeveledBoxGeometry(0.224, 0.032, 0.358, 0.008),
+        createBeveledBoxGeometry(0.216, 0.03, 0.352, 0.008),
         shadeMat
       );
-      skirtHem.position.set(side * 0.16, -0.146, -0.004);
+      skirtHem.position.set(side * 0.154, -0.146, -0.004);
       group.add(skirtHem);
 
-      // Chunky beveled shoulder cap seated cleanly over shoulder hinge (zero clip on arm swing)
       const shoulderPad = new THREE.Mesh(
-        createBeveledBoxGeometry(0.18, 0.082, 0.215, 0.022, 0.86, 0.86, 1.06, 1.04),
+        createBeveledBoxGeometry(0.168, 0.078, 0.21, 0.02, 0.86, 0.86, 1.05, 1.04),
         shadeMat
       );
-      shoulderPad.position.set(side * 0.285, 0.486, 0);
+      shoulderPad.position.set(side * 0.278, 0.486, 0);
       shoulderPad.rotation.z = side * -0.2;
       shoulderPad.castShadow = true;
       group.add(shoulderPad);
     }
 
-    // Thick beveled stand collar framing the neck cleanly
     const collar = new THREE.Mesh(
-      createBeveledPrismGeometry(0.165, 0.184, 0.082, 8, 0.016, 1.12, 0.96),
+      createBeveledPrismGeometry(0.162, 0.18, 0.08, 8, 0.016, 1.12, 0.96),
       shadeMat
     );
     collar.position.set(0, 0.504, -0.008);
     group.add(collar);
   } else if (outfit === 'cartographer-tunic') {
     const hem = new THREE.Mesh(
-      createBeveledBoxGeometry(0.54, 0.18, 0.38, 0.032, 0.96, 0.96, 1.12, 1.08),
+      createBeveledBoxGeometry(0.51, 0.175, 0.36, 0.028, 0.96, 0.96, 1.06, 1.05),
       clothMat
     );
     hem.position.set(0, -0.068, 0);
     hem.castShadow = true;
     group.add(hem);
 
-    const capelet = new THREE.Mesh(
-      createBeveledPrismGeometry(0.24, 0.37, 0.18, 8, 0.024, 1.08, 0.88),
+    const hemTrim = new THREE.Mesh(
+      createBeveledBoxGeometry(0.532, 0.03, 0.376, 0.008),
       accentMat
     );
-    capelet.position.set(0, 0.435, -0.012);
+    hemTrim.position.set(0, -0.148, 0);
+    group.add(hemTrim);
+
+    // Tailored shoulder capelet kept strictly inside arm-pivot clearance (rx <= 0.275)
+    const capelet = new THREE.Mesh(
+      createBeveledPrismGeometry(0.19, 0.268, 0.13, 8, 0.02, 1.04, 0.92),
+      accentMat
+    );
+    capelet.position.set(0, 0.468, -0.01);
     capelet.castShadow = true;
     group.add(capelet);
 
-    const strap = new THREE.Mesh(
-      createBeveledBoxGeometry(0.068, 0.5, 0.39, 0.014),
-      leatherMat
+    const neckCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.155, 0.174, 0.068, 8, 0.014),
+      shadeMat
     );
-    strap.position.set(0, 0.268, 0.008);
-    strap.rotation.z = 0.56;
-    group.add(strap);
+    neckCollar.position.set(0, 0.508, -0.006);
+    group.add(neckCollar);
+
+    addContouredCrossStrap(group, leatherMat, brassMat, 1);
+
+    // Map pocket tucked neatly on left chest
+    const mapPocket = new THREE.Mesh(
+      createBeveledBoxGeometry(0.092, 0.088, 0.032, 0.008),
+      shadeMat
+    );
+    mapPocket.position.set(0.145, 0.185, 0.178);
+    group.add(mapPocket);
   } else if (outfit === 'workshop-overalls') {
     const shirtCollar = new THREE.Mesh(
-      createBeveledPrismGeometry(0.155, 0.195, 0.11, 8, 0.018, 1.1, 0.95),
+      createBeveledPrismGeometry(0.152, 0.188, 0.095, 8, 0.016, 1.08, 0.96),
       shirtMat
     );
-    shirtCollar.position.set(0, 0.468, 0);
+    shirtCollar.position.set(0, 0.486, 0);
     group.add(shirtCollar);
 
-    const bib = new THREE.Mesh(
-      createBeveledBoxGeometry(0.32, 0.34, 0.068, 0.016),
+    // Front & back canvas overall apron + lower waist panels
+    const bibFront = new THREE.Mesh(
+      createBeveledBoxGeometry(0.325, 0.34, 0.058, 0.014),
       clothMat
     );
-    bib.position.set(0, 0.27, 0.165);
-    group.add(bib);
+    bibFront.position.set(0, 0.268, 0.164);
+    group.add(bibFront);
+
+    const bibBack = new THREE.Mesh(
+      createBeveledBoxGeometry(0.32, 0.31, 0.052, 0.014),
+      clothMat
+    );
+    bibBack.position.set(0, 0.255, -0.162);
+    group.add(bibBack);
+
+    const waistWrap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.508, 0.155, 0.352, 0.022),
+      clothMat
+    );
+    waistWrap.position.set(0, 0.118, 0);
+    group.add(waistWrap);
 
     const pocket = new THREE.Mesh(
-      createBeveledBoxGeometry(0.18, 0.12, 0.042, 0.01),
+      createBeveledBoxGeometry(0.185, 0.118, 0.038, 0.01),
       accentMat
     );
-    pocket.position.set(0, 0.285, 0.192);
+    pocket.position.set(0, 0.282, 0.194);
     group.add(pocket);
 
     for (const side of [-1, 1] as const) {
-      // Shoulder straps flush with top of torso (zero floating overhang above shoulders)
       const strap = new THREE.Mesh(
-        createBeveledBoxGeometry(0.068, 0.165, 0.365, 0.014),
+        createBeveledBoxGeometry(0.064, 0.155, 0.355, 0.012),
         shadeMat
       );
-      strap.position.set(side * 0.125, 0.422, 0);
+      strap.position.set(side * 0.122, 0.428, 0);
       group.add(strap);
 
       const button = new THREE.Mesh(
-        createBeveledPrismGeometry(0.026, 0.026, 0.022, 6, 0.005),
+        createBeveledPrismGeometry(0.024, 0.024, 0.02, 6, 0.005),
         brassMat
       );
       button.rotation.x = Math.PI / 2;
-      button.position.set(side * 0.125, 0.365, 0.2);
+      button.position.set(side * 0.122, 0.372, 0.198);
       group.add(button);
     }
   } else if (outfit === 'hills-poncho') {
-    const poncho = new THREE.Mesh(
-      createBeveledPrismGeometry(0.18, 0.45, 0.5, 8, 0.028, 1.06, 0.88),
+    // ZERO-CLIPPING Tailored Highland Poncho:
+    // Sculpted upper yoke + front & back pointed woven drapes staying strictly clear of arms (|x| <= 0.265)!
+    const yoke = new THREE.Mesh(
+      createBeveledBoxGeometry(0.515, 0.145, 0.365, 0.032, 0.92, 0.94, 1.04, 1.04),
       clothMat
     );
-    poncho.position.set(0, 0.285, 0);
-    poncho.castShadow = true;
-    group.add(poncho);
+    yoke.position.set(0, 0.435, 0);
+    yoke.castShadow = true;
+    group.add(yoke);
 
-    const trimRing = new THREE.Mesh(
-      createBeveledPrismGeometry(0.41, 0.45, 0.068, 8, 0.014, 1.06, 0.88),
-      accentMat
-    );
-    trimRing.position.set(0, 0.055, 0);
-    group.add(trimRing);
+    // Subtle shoulder mantle caps seated ABOVE the arm pivot (never intersects arm/forearm/hand)
+    for (const side of [-1, 1] as const) {
+      const cap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.155, 0.072, 0.225, 0.02, 0.84, 0.86, 1.06, 1.04),
+        clothMat
+      );
+      cap.position.set(side * 0.268, 0.484, 0);
+      cap.rotation.z = side * -0.24;
+      cap.castShadow = true;
+      group.add(cap);
+    }
 
-    // Hood firmly anchored into upper back of poncho
-    const hood = new THREE.Mesh(
-      createBeveledBoxGeometry(0.28, 0.14, 0.2, 0.032),
+    // Front & back tapered woven poncho panels (pointed diamond silhouette, clear of lateral arm path)
+    for (const zDir of [-1, 1] as const) {
+      const upperDrape = new THREE.Mesh(
+        createBeveledBoxGeometry(0.455, 0.34, 0.068, 0.018, 1.02, 1, 0.88, 1),
+        clothMat
+      );
+      upperDrape.position.set(0, 0.248, zDir * 0.168);
+      upperDrape.rotation.x = zDir * -0.07;
+      upperDrape.castShadow = true;
+      group.add(upperDrape);
+
+      // Lower pointed poncho diamond tail hanging cleanly over hips/thighs
+      const lowerPoint = new THREE.Mesh(
+        createBeveledBoxGeometry(0.39, 0.24, 0.056, 0.016, 1.0, 1, 0.42, 1),
+        clothMat
+      );
+      lowerPoint.position.set(0, -0.022, zDir * 0.184);
+      lowerPoint.rotation.x = zDir * -0.05;
+      lowerPoint.castShadow = true;
+      group.add(lowerPoint);
+
+      // Embroidered woven accent bands across front & back drapes
+      const stripe = new THREE.Mesh(
+        createBeveledBoxGeometry(0.415, 0.044, 0.022, 0.005),
+        accentMat
+      );
+      stripe.position.set(0, 0.125, zDir * 0.202);
+      group.add(stripe);
+
+      const lowerTrim = new THREE.Mesh(
+        createBeveledBoxGeometry(0.26, 0.036, 0.022, 0.005, 1.0, 1, 0.68, 1),
+        accentMat
+      );
+      lowerTrim.position.set(0, -0.095, zDir * 0.208);
+      group.add(lowerTrim);
+    }
+
+    // Woven V-neck slit & leather cord laces on front chest
+    const neckSlit = new THREE.Mesh(
+      createBeveledBoxGeometry(0.068, 0.12, 0.026, 0.006),
       shadeMat
     );
-    hood.position.set(0, 0.478, -0.142);
+    neckSlit.position.set(0, 0.415, 0.186);
+    group.add(neckSlit);
+    for (const side of [-1, 1] as const) {
+      const lace = new THREE.Mesh(
+        createBeveledBoxGeometry(0.018, 0.095, 0.018, 0.004),
+        leatherMat
+      );
+      lace.position.set(side * 0.036, 0.398, 0.202);
+      lace.rotation.z = side * 0.34;
+      group.add(lace);
+    }
+
+    // Seated folded hood resting smoothly on upper back
+    const hood = new THREE.Mesh(
+      createBeveledBoxGeometry(0.265, 0.13, 0.185, 0.028),
+      shadeMat
+    );
+    hood.position.set(0, 0.484, -0.146);
+    hood.castShadow = true;
     group.add(hood);
   } else if (outfit === 'sky-vest') {
-    // Undershirt cleanly layered proud of torso core beneath outer vest panels
-    const undershirt = new THREE.Mesh(
-      createBeveledBoxGeometry(0.52, 0.44, 0.352, 0.04, 1.06, 1.0, 0.94, 0.96),
-      accentMat
+    const undershirtCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.155, 0.185, 0.08, 8, 0.015),
+      shirtMat
     );
-    undershirt.position.set(0, 0.275, 0);
-    group.add(undershirt);
+    undershirtCollar.position.set(0, 0.494, -0.004);
+    group.add(undershirtCollar);
 
     for (const side of [-1, 1] as const) {
       const panel = new THREE.Mesh(
-        createBeveledBoxGeometry(0.195, 0.43, 0.376, 0.026),
+        createBeveledBoxGeometry(0.188, 0.428, 0.364, 0.024),
         clothMat
       );
-      panel.position.set(side * 0.165, 0.275, 0.008);
+      panel.position.set(side * 0.16, 0.275, 0.006);
       panel.castShadow = true;
       group.add(panel);
+
+      const trim = new THREE.Mesh(
+        createBeveledBoxGeometry(0.024, 0.415, 0.022, 0.005),
+        shadeMat
+      );
+      trim.position.set(side * 0.074, 0.275, 0.188);
+      group.add(trim);
+
+      const pocket = new THREE.Mesh(
+        createBeveledBoxGeometry(0.088, 0.068, 0.024, 0.007),
+        shadeMat
+      );
+      pocket.position.set(side * 0.165, 0.155, 0.19);
+      group.add(pocket);
     }
 
-    const furCollar = new THREE.Mesh(
-      createBeveledPrismGeometry(0.21, 0.23, 0.088, 8, 0.022, 1.12, 0.98),
-      shirtMat
+    // Back vest bridge joining left & right vest halves cleanly
+    const vestBack = new THREE.Mesh(
+      createBeveledBoxGeometry(0.36, 0.425, 0.062, 0.014),
+      clothMat
     );
-    furCollar.position.set(0, 0.5, -0.008);
+    vestBack.position.set(0, 0.275, -0.155);
+    group.add(vestBack);
+
+    const furCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.195, 0.215, 0.082, 8, 0.02, 1.1, 0.98),
+      accentMat
+    );
+    furCollar.position.set(0, 0.502, -0.008);
     group.add(furCollar);
-  } else {
-    // guardian-coat: long beveled royal coat flaps tucked cleanly under belt + seated pauldrons
+  } else if (outfit === 'guardian-coat') {
     for (const side of [-1, 1] as const) {
       const coatPanel = new THREE.Mesh(
-        createBeveledBoxGeometry(0.215, 0.25, 0.37, 0.026, 0.96, 0.96, 1.12, 1.08),
+        createBeveledBoxGeometry(0.205, 0.245, 0.36, 0.024, 0.96, 0.96, 1.08, 1.06),
         clothMat
       );
-      coatPanel.position.set(side * 0.158, -0.1, -0.006);
+      coatPanel.position.set(side * 0.152, -0.098, -0.006);
       coatPanel.castShadow = true;
       group.add(coatPanel);
 
       const goldHem = new THREE.Mesh(
-        createBeveledBoxGeometry(0.228, 0.038, 0.382, 0.008),
+        createBeveledBoxGeometry(0.218, 0.036, 0.372, 0.008),
         brassMat
       );
-      goldHem.position.set(side * 0.158, -0.215, -0.006);
+      goldHem.position.set(side * 0.152, -0.212, -0.006);
       group.add(goldHem);
 
       const pauldron = new THREE.Mesh(
-        createBeveledBoxGeometry(0.186, 0.1, 0.24, 0.026, 0.85, 0.85, 1.06, 1.04),
+        createBeveledBoxGeometry(0.175, 0.092, 0.228, 0.024, 0.85, 0.85, 1.05, 1.04),
         accentMat
       );
-      pauldron.position.set(side * 0.292, 0.49, 0);
+      pauldron.position.set(side * 0.284, 0.49, 0);
       pauldron.rotation.z = side * -0.2;
       pauldron.castShadow = true;
       group.add(pauldron);
     }
-    const sash = new THREE.Mesh(
-      createBeveledBoxGeometry(0.072, 0.5, 0.38, 0.014),
+
+    const highCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.17, 0.19, 0.092, 8, 0.016, 1.12, 0.96),
+      shadeMat
+    );
+    highCollar.position.set(0, 0.506, -0.01);
+    group.add(highCollar);
+
+    addContouredCrossStrap(group, brassMat, shadeMat, -1);
+  } else if (outfit === 'ranger-parka') {
+    // Fur-collared insulated expedition parka with toggle fasteners & belted lower skirt
+    const frontPlacket = new THREE.Mesh(
+      createBeveledBoxGeometry(0.088, 0.435, 0.044, 0.012),
+      shadeMat
+    );
+    frontPlacket.position.set(0, 0.275, 0.168);
+    group.add(frontPlacket);
+
+    for (let i = 0; i < 3; i += 1) {
+      const toggle = new THREE.Mesh(
+        createBeveledBoxGeometry(0.112, 0.024, 0.024, 0.006),
+        leatherMat
+      );
+      toggle.position.set(0, 0.18 + i * 0.095, 0.192);
+      group.add(toggle);
+    }
+
+    const parkaSkirt = new THREE.Mesh(
+      createBeveledBoxGeometry(0.515, 0.185, 0.365, 0.026, 0.98, 0.98, 1.06, 1.05),
+      clothMat
+    );
+    parkaSkirt.position.set(0, -0.072, 0);
+    parkaSkirt.castShadow = true;
+    group.add(parkaSkirt);
+
+    const furHem = new THREE.Mesh(
+      createBeveledBoxGeometry(0.534, 0.042, 0.38, 0.012),
+      accentMat
+    );
+    furHem.position.set(0, -0.155, 0);
+    group.add(furHem);
+
+    // Plush fur collar & thick folded parka hood
+    const furRim = new THREE.Mesh(
+      createBeveledPrismGeometry(0.195, 0.215, 0.09, 8, 0.022, 1.12, 0.98),
+      accentMat
+    );
+    furRim.position.set(0, 0.504, -0.006);
+    group.add(furRim);
+
+    const parkaHood = new THREE.Mesh(
+      createBeveledBoxGeometry(0.285, 0.145, 0.19, 0.032),
+      shadeMat
+    );
+    parkaHood.position.set(0, 0.476, -0.15);
+    parkaHood.castShadow = true;
+    group.add(parkaHood);
+
+    for (const side of [-1, 1] as const) {
+      const pocket = new THREE.Mesh(
+        createBeveledBoxGeometry(0.102, 0.088, 0.032, 0.009),
+        shadeMat
+      );
+      pocket.position.set(side * 0.145, 0.155, 0.182);
+      group.add(pocket);
+    }
+  } else if (outfit === 'aero-pilot-jacket') {
+    // Cropped sky-aviator leather jacket with shearling collar, diagonal flight zip & wing badge
+    const shearlingCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.185, 0.21, 0.092, 8, 0.022, 1.14, 0.96),
+      accentMat
+    );
+    shearlingCollar.position.set(0, 0.502, -0.006);
+    group.add(shearlingCollar);
+
+    for (const side of [-1, 1] as const) {
+      // Shearling fold-out lapels
+      const lapel = new THREE.Mesh(
+        createBeveledBoxGeometry(0.115, 0.155, 0.044, 0.014, 1.04, 1, 0.72, 1),
+        accentMat
+      );
+      lapel.position.set(side * 0.112, 0.415, 0.172);
+      lapel.rotation.z = side * 0.26;
+      group.add(lapel);
+
+      // Aviator shoulder epaulette tabs
+      const tab = new THREE.Mesh(
+        createBeveledBoxGeometry(0.145, 0.036, 0.095, 0.008),
+        shadeMat
+      );
+      tab.position.set(side * 0.225, 0.498, 0);
+      tab.rotation.z = side * -0.12;
+      group.add(tab);
+    }
+
+    // Asymmetric diagonal aviator brass zipper & chest wing insignia
+    const zip = new THREE.Mesh(
+      createBeveledBoxGeometry(0.022, 0.34, 0.022, 0.004),
       brassMat
     );
-    sash.position.set(0, 0.272, 0.008);
-    sash.rotation.z = -0.54;
-    group.add(sash);
+    zip.position.set(-0.042, 0.258, 0.18);
+    zip.rotation.z = -0.18;
+    group.add(zip);
+
+    const wingBadge = new THREE.Mesh(
+      createBeveledBoxGeometry(0.096, 0.034, 0.022, 0.005),
+      brassMat
+    );
+    wingBadge.position.set(0.128, 0.31, 0.182);
+    group.add(wingBadge);
+
+    // Ribbed cropped waist cuff
+    const waistCuff = new THREE.Mesh(
+      createBeveledBoxGeometry(0.515, 0.068, 0.358, 0.016),
+      shadeMat
+    );
+    waistCuff.position.set(0, 0.088, 0);
+    group.add(waistCuff);
+  } else if (outfit === 'scholar-robe') {
+    // Academic explorer robe with embroidered center stole, brooch, and split lower tails
+    const stole = new THREE.Mesh(
+      createBeveledBoxGeometry(0.148, 0.44, 0.044, 0.012),
+      accentMat
+    );
+    stole.position.set(0, 0.275, 0.166);
+    group.add(stole);
+
+    const stoleLower = new THREE.Mesh(
+      createBeveledBoxGeometry(0.138, 0.22, 0.04, 0.01, 0.96, 1, 1.06, 1),
+      accentMat
+    );
+    stoleLower.position.set(0, -0.092, 0.168);
+    group.add(stoleLower);
+
+    const brooch = new THREE.Mesh(
+      createBeveledPrismGeometry(0.042, 0.042, 0.026, 6, 0.006),
+      brassMat
+    );
+    brooch.rotation.x = Math.PI / 2;
+    brooch.position.set(0, 0.425, 0.194);
+    group.add(brooch);
+
+    // High folded scholar shawl collar
+    const shawl = new THREE.Mesh(
+      createBeveledPrismGeometry(0.185, 0.235, 0.096, 8, 0.02, 1.1, 0.94),
+      shadeMat
+    );
+    shawl.position.set(0, 0.495, -0.01);
+    group.add(shawl);
+
+    for (const side of [-1, 1] as const) {
+      const robeFlap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.205, 0.255, 0.358, 0.024, 0.96, 0.96, 1.08, 1.05),
+        clothMat
+      );
+      robeFlap.position.set(side * 0.15, -0.104, -0.006);
+      robeFlap.castShadow = true;
+      group.add(robeFlap);
+
+      const trim = new THREE.Mesh(
+        createBeveledBoxGeometry(0.216, 0.034, 0.368, 0.008),
+        accentMat
+      );
+      trim.position.set(side * 0.15, -0.222, -0.006);
+      group.add(trim);
+    }
+  } else if (outfit === 'nomad-layered-vest') {
+    // Sleeveless quilted utility vest over linen shirt + diagonal desert scarf-wrap & hip cloth
+    for (const side of [-1, 1] as const) {
+      const vestHalf = new THREE.Mesh(
+        createBeveledBoxGeometry(0.186, 0.42, 0.36, 0.022),
+        clothMat
+      );
+      vestHalf.position.set(side * 0.158, 0.275, 0.004);
+      vestHalf.castShadow = true;
+      group.add(vestHalf);
+    }
+    const vestBack = new THREE.Mesh(
+      createBeveledBoxGeometry(0.35, 0.42, 0.06, 0.014),
+      clothMat
+    );
+    vestBack.position.set(0, 0.275, -0.152);
+    group.add(vestBack);
+
+    // Draped teal/accent nomad cross-wrap
+    addContouredCrossStrap(group, accentMat, brassMat, 1);
+
+    const cowl = new THREE.Mesh(
+      createBeveledPrismGeometry(0.185, 0.212, 0.088, 8, 0.02, 1.08, 0.96),
+      accentMat
+    );
+    cowl.position.set(0, 0.498, -0.004);
+    group.add(cowl);
+
+    // Asymmetric nomad hip cloth flap (clear of legs & arms)
+    const hipDrape = new THREE.Mesh(
+      createBeveledBoxGeometry(0.26, 0.185, 0.35, 0.022, 0.96, 0.96, 1.06, 1.04),
+      accentMat
+    );
+    hipDrape.position.set(-0.118, -0.072, 0);
+    hipDrape.castShadow = true;
+    group.add(hipDrape);
+  } else if (outfit === 'dawn-ceremonial-tunic') {
+    // Ceremonial woven tunic with sunburst chest chevron, mantle yoke & scalloped skirt
+    const mantle = new THREE.Mesh(
+      createBeveledPrismGeometry(0.19, 0.258, 0.115, 8, 0.018, 1.04, 0.94),
+      accentMat
+    );
+    mantle.position.set(0, 0.474, -0.006);
+    group.add(mantle);
+
+    const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.062, 0), brassMat);
+    crest.scale.set(1.15, 1.15, 0.45);
+    crest.position.set(0, 0.34, 0.182);
+    group.add(crest);
+
+    for (const side of [-1, 1] as const) {
+      const chevron = new THREE.Mesh(
+        createBeveledBoxGeometry(0.135, 0.032, 0.024, 0.006),
+        accentMat
+      );
+      chevron.position.set(side * 0.072, 0.235, 0.178);
+      chevron.rotation.z = side * 0.42;
+      group.add(chevron);
+    }
+
+    const tunicHem = new THREE.Mesh(
+      createBeveledBoxGeometry(0.505, 0.195, 0.356, 0.024, 0.96, 0.96, 1.07, 1.05),
+      clothMat
+    );
+    tunicHem.position.set(0, -0.075, 0);
+    tunicHem.castShadow = true;
+    group.add(tunicHem);
+
+    const goldBorder = new THREE.Mesh(
+      createBeveledBoxGeometry(0.526, 0.038, 0.372, 0.008),
+      accentMat
+    );
+    goldBorder.position.set(0, -0.16, 0);
+    group.add(goldBorder);
+  } else {
+    // mechanic-field-coat: rugged workshop coat with reinforced apron, chest tool loops & coat tails
+    const apron = new THREE.Mesh(
+      createBeveledBoxGeometry(0.28, 0.35, 0.048, 0.012),
+      shadeMat
+    );
+    apron.position.set(0, 0.258, 0.162);
+    group.add(apron);
+
+    const utilityPocket = new THREE.Mesh(
+      createBeveledBoxGeometry(0.21, 0.105, 0.036, 0.008),
+      accentMat
+    );
+    utilityPocket.position.set(0, 0.195, 0.188);
+    group.add(utilityPocket);
+
+    // Brass tool clasps across upper chest
+    for (const x of [-0.075, 0, 0.075]) {
+      const rivet = new THREE.Mesh(
+        createBeveledBoxGeometry(0.026, 0.052, 0.024, 0.005),
+        brassMat
+      );
+      rivet.position.set(x, 0.325, 0.188);
+      group.add(rivet);
+    }
+
+    const workCollar = new THREE.Mesh(
+      createBeveledPrismGeometry(0.168, 0.192, 0.082, 8, 0.016, 1.1, 0.96),
+      shadeMat
+    );
+    workCollar.position.set(0, 0.504, -0.008);
+    group.add(workCollar);
+
+    for (const side of [-1, 1] as const) {
+      const tail = new THREE.Mesh(
+        createBeveledBoxGeometry(0.205, 0.205, 0.35, 0.022, 0.96, 0.96, 1.06, 1.04),
+        clothMat
+      );
+      tail.position.set(side * 0.152, -0.082, -0.005);
+      tail.castShadow = true;
+      group.add(tail);
+
+      const shoulderPatch = new THREE.Mesh(
+        createBeveledBoxGeometry(0.168, 0.074, 0.205, 0.018),
+        accentMat
+      );
+      shoulderPatch.position.set(side * 0.272, 0.486, 0);
+      shoulderPatch.rotation.z = side * -0.18;
+      group.add(shoulderPatch);
+    }
   }
 
-  return { torsoGroup: group, waistGroup };
+  return { torsoGroup: group, waistGroup, sleeveHex, bracerHex };
 }
 
 /**
- * Builds a single chunky beveled Low Poly boot grounded flush at y = 0.00
- * (matching reference Images 1-4!).
+ * Builds a single chunky beveled Low Poly footwear unit grounded flush at y = 0.00
+ * across all 6 distinct silhouettes.
  */
 function buildSingleFootwearMesh(
   footwear: AvatarAppearance['footwear'],
   primaryHex: string,
   shadeHex: string,
-  finish: MaterialFinishOption
+  finish: MaterialFinishOption,
+  skinPrimaryHex: string,
+  side: -1 | 1 = 1
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = `SingleFootwear_${footwear}`;
@@ -1843,6 +3244,8 @@ function buildSingleFootwearMesh(
   const bootMat = makeMat(primaryHex, Math.max(0.76, finish.roughness), 0.05, true);
   const soleMat = makeMat(shadeHex, 0.92, 0.03, true);
   const accentMat = makeMat('#dfd4be', 0.86, 0.03, true);
+  const corkMat = makeMat('#c4a47c', 0.9, 0.02, true);
+  const footSkinMat = makeMat(skinPrimaryHex, 0.88, 0.02, true);
   const metalTrimMat = makeMat(
     '#b89a56',
     finish.trimRoughness,
@@ -1850,22 +3253,111 @@ function buildSingleFootwearMesh(
     true
   );
 
-  // Thick beveled flat sole flush at y = 0.00..0.044
+  // Thick beveled flat sole flush at y = 0.00..0.042
   const sole = new THREE.Mesh(
-    createBeveledBoxGeometry(0.165, 0.044, 0.265, 0.01, 0.98, 0.98, 1.02, 1.02),
+    createBeveledBoxGeometry(0.164, 0.042, 0.264, 0.01, 0.98, 0.98, 1.02, 1.02),
     soleMat
   );
-  sole.position.set(0, 0.022, 0.038);
+  sole.position.set(0, 0.021, 0.038);
   sole.castShadow = true;
   sole.receiveShadow = true;
   group.add(sole);
 
+  if (footwear === 'ridge-sandals') {
+    // Anatomically grounded trail sandals: warm cork footbed, sculpted foot/ankle core, and connected leather straps
+    const footbed = new THREE.Mesh(
+      createBeveledBoxGeometry(0.15, 0.018, 0.246, 0.006),
+      corkMat
+    );
+    footbed.position.set(0, 0.048, 0.036);
+    footbed.receiveShadow = true;
+    group.add(footbed);
+
+    // Sculpted lower ankle tucking seamlessly inside the trouser calf bottom (y = 0.095..0.165)
+    const ankleCore = new THREE.Mesh(
+      createBeveledBoxGeometry(0.116, 0.118, 0.12, 0.02, 0.96, 0.96, 1.0, 1.0),
+      footSkinMat
+    );
+    ankleCore.position.set(0, 0.106, -0.006);
+    ankleCore.castShadow = true;
+    group.add(ankleCore);
+
+    // Sculpted Low Poly foot resting flush on the cork footbed (zero hollow gap under straps)
+    const footCore = new THREE.Mesh(
+      createBeveledBoxGeometry(0.13, 0.064, 0.174, 0.018, 0.88, 0.86, 1.0, 1.0),
+      footSkinMat
+    );
+    footCore.position.set(0, 0.078, 0.064);
+    footCore.castShadow = true;
+    group.add(footCore);
+
+    // Contoured heel counter anchored into the sole and rising seamlessly into the ankle strap
+    const heelCup = new THREE.Mesh(
+      createBeveledBoxGeometry(0.144, 0.102, 0.074, 0.014),
+      bootMat
+    );
+    heelCup.position.set(0, 0.09, -0.054);
+    heelCup.castShadow = true;
+    group.add(heelCup);
+
+    // Side vertical harness pillars physically connecting the footbed to the ankle collar
+    for (const s of [-1, 1] as const) {
+      const sidePost = new THREE.Mesh(
+        createBeveledBoxGeometry(0.022, 0.084, 0.034, 0.006),
+        bootMat
+      );
+      sidePost.position.set(s * 0.062, 0.088, -0.018);
+      group.add(sidePost);
+    }
+
+    // Snug ankle collar hugging the ankle smoothly right below the trouser hem (no floating shelf)
+    const ankleWrap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.138, 0.036, 0.144, 0.01),
+      bootMat
+    );
+    ankleWrap.position.set(0, 0.13, -0.006);
+    ankleWrap.castShadow = true;
+    group.add(ankleWrap);
+
+    // Forefoot toe strap wrapping snugly around footCore down into footbed edges
+    const toeStrap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.148, 0.048, 0.062, 0.012),
+      bootMat
+    );
+    toeStrap.position.set(0, 0.078, 0.092);
+    toeStrap.castShadow = true;
+    group.add(toeStrap);
+
+    // Crossed leather instep straps resting flush against the top of the foot arch
+    for (const s of [-1, 1] as const) {
+      const crossStrap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.144, 0.024, 0.036, 0.006),
+        soleMat
+      );
+      crossStrap.position.set(0, 0.096, 0.036);
+      crossStrap.rotation.set(0.26, s * 0.34, 0);
+      group.add(crossStrap);
+    }
+
+    // Outer brass ankle buckle mirrored properly for left & right feet
+    const buckle = new THREE.Mesh(
+      createBeveledBoxGeometry(0.02, 0.026, 0.032, 0.004),
+      metalTrimMat
+    );
+    buckle.position.set(side * 0.072, 0.13, 0.006);
+    group.add(buckle);
+
+    return group;
+  }
+
   // Sturdy beveled boot shaft rising up around the calf cleanly
+  const shaftHeight = footwear === 'high-explorer-boots' ? 0.245 : 0.195;
+  const shaftY = footwear === 'high-explorer-boots' ? 0.158 : 0.135;
   const shaft = new THREE.Mesh(
-    createBeveledBoxGeometry(0.154, 0.195, 0.165, 0.024, 1.04, 1.04, 0.96, 0.96),
+    createBeveledBoxGeometry(0.154, shaftHeight, 0.165, 0.024, 1.05, 1.05, 0.96, 0.96),
     bootMat
   );
-  shaft.position.set(0, 0.135, -0.006);
+  shaft.position.set(0, shaftY, -0.006);
   shaft.castShadow = true;
   group.add(shaft);
 
@@ -1917,6 +3409,35 @@ function buildSingleFootwearMesh(
     );
     strap.position.set(0, 0.195, -0.004);
     group.add(plate, strap);
+  } else if (footwear === 'high-explorer-boots') {
+    // Tall knee-guard explorer boots with double buckled straps & reinforced toe guard
+    const foldCuff = new THREE.Mesh(
+      createBeveledBoxGeometry(0.184, 0.062, 0.194, 0.018),
+      soleMat
+    );
+    foldCuff.position.set(0, 0.268, -0.004);
+    group.add(foldCuff);
+
+    for (const y of [0.148, 0.214]) {
+      const strap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.172, 0.026, 0.184, 0.006),
+        soleMat
+      );
+      strap.position.set(0, y, -0.004);
+      const clasp = new THREE.Mesh(
+        createBeveledBoxGeometry(0.026, 0.03, 0.032, 0.005),
+        metalTrimMat
+      );
+      clasp.position.set(side * 0.088, y, 0.016);
+      group.add(strap, clasp);
+    }
+
+    const toeGuard = new THREE.Mesh(
+      createBeveledBoxGeometry(0.136, 0.046, 0.068, 0.01),
+      metalTrimMat
+    );
+    toeGuard.position.set(0, 0.072, 0.138);
+    group.add(toeGuard);
   } else {
     // ranger-moccasins: snug toe stitch hugging tapered toe cap without overhang
     const stitch = new THREE.Mesh(
@@ -1941,12 +3462,14 @@ interface BuiltBackGearResult {
 }
 
 /**
- * Builds chunky beveled back equipment in torsoGroup local space (`z ≈ -0.17`)
- * inspired directly by reference Images 1 & 2 back views.
+ * Builds chunky beveled back equipment in torsoGroup local space (`z ≈ -0.17`).
+ * Adapts shoulder harness clearance to the active outfit so straps never clip poncho/robe fronts.
  */
 function buildBackGearMesh(
   backGear: BackGearId,
-  finish: MaterialFinishOption
+  finish: MaterialFinishOption,
+  outfit: OutfitId,
+  accessoryPalette: ResolvedAccessoryPalette
 ): BuiltBackGearResult {
   const group = new THREE.Group();
   group.name = `BackGear_${backGear}`;
@@ -1957,13 +3480,54 @@ function buildBackGearMesh(
   }
 
   const leatherMat = makeMat('#6b4125', 0.84, 0.05, true);
-  const canvasMat = makeMat('#6c7a5c', finish.roughness, 0.04, true);
+  const canvasHex = accessoryPalette.isCustom ? accessoryPalette.primaryHex : '#6c7a5c';
+  const canvasShadeHex = accessoryPalette.isCustom
+    ? accessoryPalette.shadeHex
+    : '#4e5942';
+  const canvasMat = makeAccessoryClothMat(
+    canvasHex,
+    canvasShadeHex,
+    accessoryPalette.accentHex,
+    finish
+  );
   const creamMat = makeMat('#d8c49a', 0.88, 0.02, true);
-  const brassMat = makeMat('#d4a64a', finish.trimRoughness, finish.trimMetalness, true);
-  const crystalMat = makeMat('#3ea8a0', 0.76, 0.08, true);
+  const brassHex = accessoryPalette.isCustom ? accessoryPalette.accentHex : '#d4a64a';
+  const brassMat = makeMat(brassHex, finish.trimRoughness, finish.trimMetalness, true);
+  const crystalHex = accessoryPalette.isCustom ? accessoryPalette.primaryHex : '#3ea8a0';
+  const crystalMat = makeMat(crystalHex, 0.76, 0.08, true);
+  const darkIronMat = makeMat('#37404a', 0.82, 0.1, true);
+  const amberLanternMat = makeMat('#f0c052', 0.75, 0.06, true);
+
+  const hasDrapedFrontOutfit =
+    outfit === 'hills-poncho' ||
+    outfit === 'ranger-parka' ||
+    outfit === 'scholar-robe' ||
+    outfit === 'cartographer-tunic' ||
+    outfit === 'dawn-ceremonial-tunic';
+
+  const addSafePackStraps = () => {
+    for (const side of [-1, 1] as const) {
+      // Keep harness behind front chest on draped outfits so zero bar ever pokes through poncho/collar
+      const harnessDepth = hasDrapedFrontOutfit ? 0.14 : 0.22;
+      const harnessZ = hasDrapedFrontOutfit ? -0.125 : -0.09;
+      const shoulderHarness = new THREE.Mesh(
+        createBeveledBoxGeometry(0.042, 0.028, harnessDepth, 0.007),
+        leatherMat
+      );
+      shoulderHarness.position.set(side * 0.188, 0.492, harnessZ);
+      shoulderHarness.rotation.x = 0.06;
+      group.add(shoulderHarness);
+
+      const lowerHarness = new THREE.Mesh(
+        createBeveledBoxGeometry(0.04, 0.038, 0.14, 0.007),
+        leatherMat
+      );
+      lowerHarness.position.set(side * 0.168, 0.155, -0.172);
+      group.add(lowerHarness);
+    }
+  };
 
   if (backGear === 'explorer-pack') {
-    // Chunky beveled canvas pack deeply seated against torso back + shoulder & lower harness straps
     const body = new THREE.Mesh(
       createBeveledBoxGeometry(0.37, 0.34, 0.205, 0.028, 0.96, 0.96, 1.04, 1.02),
       canvasMat
@@ -1980,7 +3544,6 @@ function buildBackGearMesh(
     flap.castShadow = true;
     group.add(flap);
 
-    // Horizontal beveled bedroll seated snugly into top of leather flap
     const bedroll = new THREE.Mesh(
       createBeveledPrismGeometry(0.078, 0.078, 0.44, 8, 0.016),
       creamMat
@@ -1991,7 +3554,6 @@ function buildBackGearMesh(
     group.add(bedroll);
 
     for (const side of [-1, 1] as const) {
-      // Leather bedroll binding straps
       const rollStrap = new THREE.Mesh(
         createBeveledPrismGeometry(0.085, 0.085, 0.036, 8, 0.007),
         leatherMat
@@ -2000,7 +3562,6 @@ function buildBackGearMesh(
       rollStrap.position.set(side * 0.128, 0.455, -0.236);
       group.add(rollStrap);
 
-      // Vertical leather pack straps + brass buckles
       const strap = new THREE.Mesh(
         createBeveledBoxGeometry(0.044, 0.31, 0.028, 0.006),
         leatherMat
@@ -2014,25 +3575,10 @@ function buildBackGearMesh(
       );
       buckle.position.set(side * 0.105, 0.34, -0.354);
       group.add(buckle);
-
-      // Upper over-shoulder harness straps & tucked lower cinch anchoring pack cleanly to torso
-      const shoulderHarness = new THREE.Mesh(
-        createBeveledBoxGeometry(0.044, 0.03, 0.3, 0.008),
-        leatherMat
-      );
-      shoulderHarness.position.set(side * 0.205, 0.486, -0.048);
-      shoulderHarness.rotation.x = 0.08;
-      group.add(shoulderHarness);
-
-      const lowerHarness = new THREE.Mesh(
-        createBeveledBoxGeometry(0.042, 0.04, 0.15, 0.008),
-        leatherMat
-      );
-      lowerHarness.position.set(side * 0.172, 0.155, -0.172);
-      group.add(lowerHarness);
     }
 
-    // Brass canteen strapped solidly to the right flank of the pack (zero floating gap)
+    addSafePackStraps();
+
     const canteen = new THREE.Mesh(
       createBeveledPrismGeometry(0.048, 0.048, 0.118, 7, 0.011),
       brassMat
@@ -2050,8 +3596,14 @@ function buildBackGearMesh(
     canteenBand.position.set(0.2, 0.195, -0.242);
     group.add(canteen, canteenCap, canteenBand);
   } else if (backGear === 'travel-cape') {
-    const capeMat = makeMat('#3a6650', finish.roughness, 0.04, true);
-    const capeTrim = makeMat('#d4a64a', finish.trimRoughness, finish.trimMetalness, true);
+    const capeBaseHex = accessoryPalette.isCustom
+      ? accessoryPalette.primaryHex
+      : '#3a6650';
+    const capeShadeHex = accessoryPalette.isCustom
+      ? accessoryPalette.shadeHex
+      : '#264736';
+    const capeMat = makeAccessoryClothMat(capeBaseHex, capeShadeHex, brassHex, finish);
+    const capeTrim = makeMat(brassHex, finish.trimRoughness, finish.trimMetalness, true);
 
     const clasp = new THREE.Mesh(
       createBeveledBoxGeometry(0.38, 0.068, 0.082, 0.014),
@@ -2063,13 +3615,13 @@ function buildBackGearMesh(
     capePanel = new THREE.Group();
     capePanel.position.set(0, 0.468, -0.172);
     const cloth = new THREE.Mesh(
-      createBeveledBoxGeometry(0.5, 0.64, 0.044, 0.012, 0.86, 1, 1.14, 1),
+      createBeveledBoxGeometry(0.49, 0.64, 0.044, 0.012, 0.86, 1, 1.12, 1),
       capeMat
     );
     cloth.position.set(0, -0.305, -0.02);
     cloth.castShadow = true;
     const bottomBorder = new THREE.Mesh(
-      createBeveledBoxGeometry(0.56, 0.064, 0.052, 0.01),
+      createBeveledBoxGeometry(0.54, 0.064, 0.052, 0.01),
       capeTrim
     );
     bottomBorder.position.set(0, -0.605, -0.02);
@@ -2097,6 +3649,128 @@ function buildBackGearMesh(
     );
     band.position.set(0, 0.26, -0.225);
     group.add(band);
+    addSafePackStraps();
+  } else if (backGear === 'cartographer-scroll-pack') {
+    // Leather folio case with 3 angled map tubes & rolled parchment
+    const folio = new THREE.Mesh(
+      createBeveledBoxGeometry(0.35, 0.33, 0.175, 0.026),
+      leatherMat
+    );
+    folio.position.set(0, 0.255, -0.232);
+    folio.castShadow = true;
+    group.add(folio);
+
+    const folioFlap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.368, 0.11, 0.19, 0.02),
+      makeMat(
+        accessoryPalette.isCustom ? accessoryPalette.shadeHex : '#4f2f1a',
+        0.86,
+        0.04,
+        true
+      )
+    );
+    folioFlap.position.set(0, 0.385, -0.23);
+    group.add(folioFlap);
+
+    for (const side of [-1, 1] as const) {
+      const brassLock = new THREE.Mesh(
+        createBeveledBoxGeometry(0.046, 0.052, 0.024, 0.005),
+        brassMat
+      );
+      brassLock.position.set(side * 0.095, 0.325, -0.324);
+      group.add(brassLock);
+    }
+
+    // Diagonal map scroll cylinder strapped across the upper back
+    const mainTube = new THREE.Mesh(
+      createBeveledPrismGeometry(0.062, 0.062, 0.48, 8, 0.012),
+      leatherMat
+    );
+    mainTube.position.set(0.04, 0.43, -0.248);
+    mainTube.rotation.z = -0.58;
+    mainTube.castShadow = true;
+    group.add(mainTube);
+
+    for (const end of [-1, 1] as const) {
+      const cap = new THREE.Mesh(
+        createBeveledPrismGeometry(0.068, 0.068, 0.042, 8, 0.008),
+        brassMat
+      );
+      cap.position.set(0.04 + end * -0.125, 0.43 + end * 0.195, -0.248);
+      cap.rotation.z = -0.58;
+      group.add(cap);
+    }
+
+    // Two protruding parchment rolls peeking from the left side pocket
+    for (let i = 0; i < 2; i += 1) {
+      const scroll = new THREE.Mesh(
+        createBeveledPrismGeometry(0.034, 0.034, 0.24, 7, 0.006),
+        creamMat
+      );
+      scroll.position.set(-0.155 - i * 0.045, 0.44 - i * 0.02, -0.232);
+      scroll.rotation.z = 0.22 + i * 0.12;
+      group.add(scroll);
+    }
+    addSafePackStraps();
+  } else if (backGear === 'lantern-camp-pack') {
+    // Trail camp pack with hanging brass explorer lantern & coiled rope
+    const pack = new THREE.Mesh(
+      createBeveledBoxGeometry(0.35, 0.34, 0.195, 0.026, 0.96, 0.96, 1.04, 1.02),
+      canvasMat
+    );
+    pack.position.set(0, 0.25, -0.242);
+    pack.castShadow = true;
+    group.add(pack);
+
+    const topLid = new THREE.Mesh(
+      createBeveledBoxGeometry(0.365, 0.095, 0.21, 0.02),
+      leatherMat
+    );
+    topLid.position.set(0, 0.4, -0.24);
+    group.add(topLid);
+
+    // Coiled camp rope lashed to back face
+    const rope = new THREE.Mesh(
+      createBeveledPrismGeometry(0.11, 0.11, 0.048, 8, 0.012),
+      creamMat
+    );
+    rope.rotation.x = Math.PI / 2;
+    rope.position.set(-0.04, 0.245, -0.35);
+    group.add(rope);
+
+    const ropeCore = new THREE.Mesh(
+      createBeveledPrismGeometry(0.056, 0.056, 0.054, 8, 0.008),
+      leatherMat
+    );
+    ropeCore.rotation.x = Math.PI / 2;
+    ropeCore.position.set(-0.04, 0.245, -0.352);
+    group.add(ropeCore);
+
+    // Iron arm & hanging brass explorer lantern on right flank
+    const arm = new THREE.Mesh(
+      createBeveledBoxGeometry(0.11, 0.026, 0.028, 0.005),
+      darkIronMat
+    );
+    arm.position.set(0.195, 0.415, -0.265);
+    group.add(arm);
+
+    const lanternCap = new THREE.Mesh(
+      createBeveledPrismGeometry(0.032, 0.068, 0.046, 6, 0.008),
+      darkIronMat
+    );
+    lanternCap.position.set(0.232, 0.382, -0.265);
+    const lanternGlass = new THREE.Mesh(
+      createBeveledPrismGeometry(0.054, 0.05, 0.11, 6, 0.008),
+      amberLanternMat
+    );
+    lanternGlass.position.set(0.232, 0.305, -0.265);
+    const lanternBase = new THREE.Mesh(
+      createBeveledPrismGeometry(0.062, 0.064, 0.036, 6, 0.008),
+      brassMat
+    );
+    lanternBase.position.set(0.232, 0.238, -0.265);
+    group.add(lanternCap, lanternGlass, lanternBase);
+    addSafePackStraps();
   } else {
     // wind-glider-pack: hub deeply seated + structural cross-brace linking wing spars
     const hub = new THREE.Mesh(
@@ -2123,7 +3797,7 @@ function buildBackGearMesh(
 
       const wing = new THREE.Mesh(
         createBeveledBoxGeometry(0.2, 0.46, 0.028, 0.008),
-        creamMat
+        accessoryPalette.isCustom ? canvasMat : creamMat
       );
       wing.position.set(side * 0.195, 0.31, -0.272);
       wing.rotation.z = side * -0.32;
@@ -2131,6 +3805,7 @@ function buildBackGearMesh(
       wing.castShadow = true;
       group.add(wing);
     }
+    addSafePackStraps();
   }
 
   return { group, capePanel };
@@ -2144,11 +3819,13 @@ interface BuiltAccessoryResult {
 }
 
 /**
- * Builds crisp beveled head-mounted and chest-mounted accessories aligned to the compact rig.
+ * Builds crisp beveled head-mounted and chest-mounted accessories aligned to the compact rig
+ * across all 10 options.
  */
 function buildAccessoryMeshes(
   accessory: AvatarAppearance['accessory'],
-  finish: MaterialFinishOption
+  finish: MaterialFinishOption,
+  accessoryPalette: ResolvedAccessoryPalette
 ): BuiltAccessoryResult {
   const headAcc = new THREE.Group();
   headAcc.name = `HeadAcc_${accessory}`;
@@ -2161,37 +3838,59 @@ function buildAccessoryMeshes(
     return { headGroup: headAcc, chestGroup: chestAcc, scarfTails, compassMesh };
   }
 
-  const brassMat = makeMat('#d4a64a', finish.trimRoughness, finish.trimMetalness, true);
-  const leatherMat = makeMat('#6e4528', 0.84, 0.06, true);
+  const custom = accessoryPalette.isCustom;
+  const brassMat = makeMat(
+    custom ? accessoryPalette.accentHex : '#d4a64a',
+    finish.trimRoughness,
+    finish.trimMetalness,
+    true
+  );
+  const leatherMat = makeMat(
+    custom ? accessoryPalette.shadeHex : '#6e4528',
+    0.84,
+    0.06,
+    true
+  );
 
   if (accessory === 'wind-goggles') {
+    // Contoured 12-column elliptical goggle strap hugging the skull cleanly (no rectangular shelf overhang)
     const band = new THREE.Mesh(
-      createBeveledBoxGeometry(0.455, 0.048, 0.425, 0.014),
+      createContouredHeadbandRingGeometry(0.232, 0.22, 0.234, 0.042, 0.024, 0.007),
       leatherMat
     );
-    band.position.set(0, 0.13, -0.006);
+    band.position.set(0, 0.132, -0.004);
     headAcc.add(band);
 
-    const lensMat = makeMat('#4ab5aa', 0.78, 0.06, true);
+    const lensMat = makeMat(
+      custom ? accessoryPalette.primaryHex : '#4ab5aa',
+      0.78,
+      0.06,
+      true
+    );
     for (const side of [-1, 1] as const) {
       const rim = new THREE.Mesh(
-        createBeveledPrismGeometry(0.068, 0.068, 0.048, 8, 0.01),
+        createBeveledPrismGeometry(0.066, 0.066, 0.046, 8, 0.01),
         brassMat
       );
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(side * 0.088, 0.135, 0.212);
+      rim.rotation.set(Math.PI / 2, 0, side * -0.14);
+      rim.position.set(side * 0.082, 0.134, 0.214);
       headAcc.add(rim);
 
       const lens = new THREE.Mesh(
-        createBeveledPrismGeometry(0.05, 0.05, 0.054, 8, 0.008),
+        createBeveledPrismGeometry(0.048, 0.048, 0.052, 8, 0.008),
         lensMat
       );
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(side * 0.088, 0.135, 0.216);
+      lens.rotation.set(Math.PI / 2, 0, side * -0.14);
+      lens.position.set(side * 0.082, 0.134, 0.218);
       headAcc.add(lens);
     }
   } else if (accessory === 'scholar-glasses') {
-    const frameMat = makeMat('#2d3742', 0.78, 0.1, true);
+    const frameMat = makeMat(
+      custom ? accessoryPalette.shadeHex : '#2d3742',
+      0.78,
+      0.1,
+      true
+    );
     const glassMat = new THREE.MeshStandardMaterial({
       color: '#c5d2e0',
       roughness: 0.78,
@@ -2223,7 +3922,6 @@ function buildAccessoryMeshes(
       outerBar.position.set(side * 0.118, 0.009, 0.212);
       const pane = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.058, 0.006), glassMat);
       pane.position.set(side * 0.076, 0.009, 0.211);
-      // Side temple arm connecting frame cleanly back to ear (zero floating glasses in 3/4 view)
       const templeArm = new THREE.Mesh(
         createBeveledBoxGeometry(0.012, 0.014, 0.21, 0.003),
         frameMat
@@ -2239,59 +3937,148 @@ function buildAccessoryMeshes(
     bridge.position.set(0, 0.018, 0.214);
     headAcc.add(bridge);
   } else if (accessory === 'explorer-hat') {
-    const hatMat = makeMat('#8d6542', 0.88, 0.03, true);
-    const bandMat = makeMat('#3a6e4c', 0.86, 0.04, true);
+    const hatMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.shadeHex : '#8d6542',
+      custom ? accessoryPalette.primaryHex : '#63452b',
+      accessoryPalette.accentHex,
+      finish
+    );
+    const bandMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.primaryHex : '#3a6e4c',
+      custom ? accessoryPalette.shadeHex : '#254a32',
+      accessoryPalette.accentHex,
+      finish
+    );
     const brim = new THREE.Mesh(
       createBeveledPrismGeometry(0.36, 0.38, 0.036, 10, 0.01),
       hatMat
     );
-    brim.position.set(0, 0.215, -0.008);
-    brim.rotation.x = -0.12;
+    brim.position.set(0, 0.236, -0.008);
+    brim.rotation.x = -0.11;
     brim.castShadow = true;
     const crown = new THREE.Mesh(
-      createBeveledPrismGeometry(0.19, 0.24, 0.175, 8, 0.024),
+      createBeveledPrismGeometry(0.195, 0.244, 0.175, 8, 0.024),
       hatMat
     );
-    crown.position.set(0, 0.3, -0.018);
-    crown.rotation.x = -0.12;
+    crown.position.set(0, 0.322, -0.018);
+    crown.rotation.x = -0.11;
     crown.castShadow = true;
     const ribbon = new THREE.Mesh(
-      createBeveledPrismGeometry(0.242, 0.248, 0.044, 8, 0.008),
+      createBeveledPrismGeometry(0.246, 0.252, 0.044, 8, 0.008),
       bandMat
     );
-    ribbon.position.set(0, 0.242, -0.012);
-    ribbon.rotation.x = -0.12;
+    ribbon.position.set(0, 0.262, -0.012);
+    ribbon.rotation.x = -0.11;
     headAcc.add(brim, crown, ribbon);
+  } else if (accessory === 'workshop-beret') {
+    const beretMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.primaryHex : '#7d353c',
+      custom ? accessoryPalette.shadeHex : '#4f2025',
+      accessoryPalette.accentHex,
+      finish
+    );
+    const rimMat = makeMat(
+      custom ? accessoryPalette.shadeHex : '#4f2025',
+      0.9,
+      0.03,
+      true
+    );
+    const beretRim = new THREE.Mesh(
+      createBeveledPrismGeometry(0.224, 0.228, 0.044, 10, 0.01),
+      rimMat
+    );
+    beretRim.position.set(0.015, 0.234, -0.012);
+    beretRim.rotation.set(-0.1, 0, -0.18);
+    const beretBody = new THREE.Mesh(
+      createBeveledPrismGeometry(0.278, 0.234, 0.098, 10, 0.026, 1.06, 0.96),
+      beretMat
+    );
+    beretBody.position.set(0.035, 0.286, -0.018);
+    beretBody.rotation.set(-0.1, 0, -0.18);
+    beretBody.castShadow = true;
+    const stem = new THREE.Mesh(
+      createBeveledPrismGeometry(0.018, 0.022, 0.048, 6, 0.005),
+      rimMat
+    );
+    stem.position.set(0.048, 0.346, -0.022);
+    stem.rotation.z = -0.22;
+    const pin = new THREE.Mesh(
+      createBeveledPrismGeometry(0.024, 0.024, 0.014, 6, 0.004),
+      brassMat
+    );
+    pin.rotation.x = Math.PI / 2;
+    pin.position.set(-0.108, 0.28, 0.168);
+    headAcc.add(beretRim, beretBody, stem, pin);
+  } else if (accessory === 'crystal-earrings') {
+    const crystalMat = makeMat(
+      custom ? accessoryPalette.primaryHex : '#45bfb5',
+      0.76,
+      0.08,
+      true
+    );
+    for (const side of [-1, 1] as const) {
+      const stud = new THREE.Mesh(
+        createBeveledPrismGeometry(0.014, 0.014, 0.014, 6, 0.003),
+        brassMat
+      );
+      stud.position.set(side * 0.214, -0.042, -0.004);
+      const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), crystalMat);
+      drop.scale.set(0.75, 1.55, 0.75);
+      drop.position.set(side * 0.218, -0.078, -0.004);
+      headAcc.add(stud, drop);
+    }
   } else if (accessory === 'headband') {
-    const clothBandMat = makeMat('#c4583c', 0.86, 0.03, true);
+    const clothBandMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.primaryHex : '#c4583c',
+      custom ? accessoryPalette.shadeHex : '#883a26',
+      accessoryPalette.accentHex,
+      finish
+    );
+    // Contoured 12-column elliptical headband wrapping tightly around forehead & temples
     const band = new THREE.Mesh(
-      createBeveledBoxGeometry(0.448, 0.052, 0.418, 0.014),
+      createContouredHeadbandRingGeometry(0.23, 0.218, 0.232, 0.046, 0.024, 0.007),
       clothBandMat
     );
-    band.position.set(0, 0.112, -0.006);
+    band.position.set(0, 0.118, -0.004);
+    band.castShadow = true;
     headAcc.add(band);
 
     const emblem = new THREE.Mesh(
-      createBeveledBoxGeometry(0.088, 0.044, 0.024, 0.006),
+      createBeveledBoxGeometry(0.082, 0.038, 0.02, 0.005),
       brassMat
     );
-    emblem.position.set(0, 0.118, 0.212);
+    emblem.position.set(0, 0.119, 0.22);
     headAcc.add(emblem);
+
+    // Compact rear cloth knot + short softly draped ribbon tails at nape
+    const knot = new THREE.Mesh(
+      createBeveledBoxGeometry(0.058, 0.044, 0.036, 0.01),
+      clothBandMat
+    );
+    knot.position.set(0, 0.114, -0.236);
+    headAcc.add(knot);
+    for (const side of [-1, 1] as const) {
+      const tail = new THREE.Mesh(
+        createBeveledBoxGeometry(0.034, 0.095, 0.016, 0.004, 1.0, 1.0, 0.75, 0.9),
+        clothBandMat
+      );
+      tail.position.set(side * 0.026, 0.068, -0.246);
+      tail.rotation.set(0.24, 0, side * -0.22);
+      headAcc.add(tail);
+    }
   } else if (accessory === 'dario-compass') {
-    // Continuous V-shaped beveled leather lanyard strictly in front of vest from collar straight into compass bail
     for (const side of [-1, 1] as const) {
       const lanyard = new THREE.Mesh(
         createBeveledBoxGeometry(0.017, 0.156, 0.014, 0.0035),
         leatherMat
       );
-      lanyard.position.set(side * 0.041, 0.426, 0.187);
+      lanyard.position.set(side * 0.041, 0.426, 0.198);
       lanyard.rotation.set(-0.1, 0, side * -0.55);
       chestAcc.add(lanyard);
     }
 
-    // Pivot compass from its top bail loop resting flush against the chest vest (z = 0.194)
     compassMesh = new THREE.Group();
-    compassMesh.position.set(0, 0.362, 0.194);
+    compassMesh.position.set(0, 0.362, 0.205);
     const bail = new THREE.Mesh(
       createBeveledBoxGeometry(0.026, 0.024, 0.022, 0.005),
       brassMat
@@ -2305,7 +4092,7 @@ function buildAccessoryMeshes(
     body.position.set(0, -0.058, 0);
     const dial = new THREE.Mesh(
       createBeveledPrismGeometry(0.047, 0.047, 0.03, 8, 0.005),
-      makeMat('#2b5c66', 0.84, 0.04, true)
+      makeMat(custom ? accessoryPalette.primaryHex : '#2b5c66', 0.84, 0.04, true)
     );
     dial.rotation.x = Math.PI / 2;
     dial.position.set(0, -0.058, 0);
@@ -2314,30 +4101,83 @@ function buildAccessoryMeshes(
     needle.position.set(0, -0.058, 0.017);
     compassMesh.add(bail, body, dial, needle);
     chestAcc.add(compassMesh);
+  } else if (accessory === 'bandana-neckerchief') {
+    const bandanaMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.primaryHex : '#b84539',
+      custom ? accessoryPalette.shadeHex : '#7d2c24',
+      accessoryPalette.accentHex,
+      finish
+    );
+    const trimMat = makeMat(
+      custom ? accessoryPalette.accentHex : '#f0d8a8',
+      finish.roughness,
+      0.02,
+      true
+    );
+    const neckWrap = new THREE.Mesh(
+      createBeveledPrismGeometry(0.195, 0.215, 0.082, 8, 0.018, 1.08, 0.96),
+      bandanaMat
+    );
+    neckWrap.position.set(0, 0.506, 0.008);
+    neckWrap.castShadow = true;
+    chestAcc.add(neckWrap);
+
+    // Triangular folded bandana front point
+    const frontTriangle = new THREE.Mesh(
+      createBeveledBoxGeometry(0.24, 0.165, 0.034, 0.01, 1.0, 1, 0.22, 1),
+      bandanaMat
+    );
+    frontTriangle.position.set(0, 0.415, 0.194);
+    frontTriangle.rotation.x = -0.14;
+    frontTriangle.castShadow = true;
+    chestAcc.add(frontTriangle);
+
+    const trimStripe = new THREE.Mesh(
+      createBeveledBoxGeometry(0.17, 0.022, 0.018, 0.004),
+      trimMat
+    );
+    trimStripe.position.set(0, 0.445, 0.21);
+    chestAcc.add(trimStripe);
+
+    const backKnot = new THREE.Mesh(
+      createBeveledBoxGeometry(0.072, 0.054, 0.044, 0.012),
+      bandanaMat
+    );
+    backKnot.position.set(0, 0.495, -0.165);
+    chestAcc.add(backKnot);
   } else if (accessory === 'green-scarf') {
-    const scarfMat = makeMat('#3ca34b', finish.roughness, 0.04, true);
-    const scarfAccent = makeMat('#267332', finish.roughness, 0.04, true);
+    const scarfMat = makeAccessoryClothMat(
+      custom ? accessoryPalette.primaryHex : '#3ca34b',
+      custom ? accessoryPalette.shadeHex : '#267332',
+      accessoryPalette.accentHex,
+      finish
+    );
+    const scarfAccent = makeMat(
+      custom ? accessoryPalette.shadeHex : '#267332',
+      finish.roughness,
+      0.04,
+      true
+    );
     const wrap = new THREE.Mesh(
-      createBeveledPrismGeometry(0.215, 0.23, 0.105, 8, 0.022, 1.08, 0.98),
+      createBeveledPrismGeometry(0.212, 0.228, 0.102, 8, 0.022, 1.08, 0.98),
       scarfMat
     );
-    wrap.position.set(0, 0.515, 0.008);
+    wrap.position.set(0, 0.514, 0.008);
     wrap.castShadow = true;
     chestAcc.add(wrap);
 
-    // Tails rooted solidly inside the back of the neck wrap (zero detached floating tails)
     const tailLong = new THREE.Mesh(
-      createBeveledBoxGeometry(0.125, 0.34, 0.044, 0.01),
+      createBeveledBoxGeometry(0.122, 0.33, 0.042, 0.01),
       scarfMat
     );
-    tailLong.position.set(0.115, 0.375, -0.172);
+    tailLong.position.set(0.112, 0.375, -0.174);
     tailLong.rotation.set(0.24, 0, -0.14);
     tailLong.castShadow = true;
     const tailShort = new THREE.Mesh(
-      createBeveledBoxGeometry(0.102, 0.24, 0.04, 0.01),
+      createBeveledBoxGeometry(0.098, 0.235, 0.038, 0.01),
       scarfAccent
     );
-    tailShort.position.set(0.045, 0.42, -0.185);
+    tailShort.position.set(0.045, 0.42, -0.186);
     tailShort.rotation.set(0.28, 0, -0.06);
     chestAcc.add(tailLong, tailShort);
     scarfTails.push(tailLong, tailShort);
@@ -2735,6 +4575,9 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   let emoteTimer = 0;
   let emoteDuration = 0.55;
   let activeEmote: MitoEmoteId | null = null;
+  let loopingEmote: MitoEmoteId | null = null;
+  let emoteLoopPhase = 0;
+  let emoteBlend = 0;
   let sprintStopTimer = 0;
   let wasSprintingHard = false;
   let idleStillTimer = 0;
@@ -2758,28 +4601,20 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     const skin = findSwatch(SKIN_TONE_OPTIONS, appearance.skinTone);
     const hairColor = findSwatch(HAIR_COLOR_OPTIONS, appearance.hairColor);
     const eyeColor = findSwatch(EYE_COLOR_OPTIONS, appearance.eyeColor);
-    const outfit = findSwatch(OUTFIT_OPTIONS, appearance.outfit);
+    const outfitPalette = resolveOutfitPalette(appearance.outfit, appearance.outfitColor);
+    const accessoryPalette = resolveAccessoryPalette(appearance.accessoryColor);
     const pants = findSwatch(PANTS_COLOR_OPTIONS, appearance.pantsColor);
     const footwear = findSwatch(FOOTWEAR_OPTIONS, appearance.footwear);
     const finish = findSwatch(MATERIAL_FINISH_OPTIONS, appearance.materialFinish);
 
     skinMat.color.set(skin.primaryHex);
     skinShadeMat.color.set(skin.shadeHex);
-    // Warm rosy-terracotta prismatic nose accent harmonized across all 6 skin tones (Images 1-3!)
+    // Warm rosy-terracotta prismatic nose accent harmonized across all 6 skin tones
     noseMat.color.set(skin.primaryHex).lerp(_rosyNoseTint, 0.34);
     lipUpperMat.color.set(skin.shadeHex).lerp(_lipTint, 0.24);
     lipLowerMat.color.set(skin.primaryHex).lerp(_lipTint, 0.16);
     browMat.color.set(hairColor.shadeHex);
     eyeMat.color.set(eyeColor.primaryHex);
-
-    sleeveMat.color.set(outfit.primaryHex);
-    sleeveMat.roughness = Math.max(0.74, finish.roughness);
-    sleeveMat.metalness = Math.min(0.12, finish.metalness);
-    sleeveMat.flatShading = true;
-    sleeveMat.needsUpdate = true;
-
-    bracerMat.roughness = Math.max(0.76, Math.min(0.94, finish.roughness + 0.02));
-    bracerMat.needsUpdate = true;
 
     pantsMat.color.set(pants.primaryHex);
 
@@ -2822,9 +4657,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     clearGroup(waistSlot);
     const builtOutfit = buildOutfitMesh(
       appearance.outfit,
-      outfit.primaryHex,
-      outfit.shadeHex,
-      outfit.accentHex ?? '#469943',
+      outfitPalette.primaryHex,
+      outfitPalette.shadeHex,
+      outfitPalette.accentHex,
+      appearance.outfitPattern,
       finish
     );
     batchGroupMeshesByMaterial(builtOutfit.torsoGroup);
@@ -2832,14 +4668,54 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     outfitSlot.add(builtOutfit.torsoGroup);
     waistSlot.add(builtOutfit.waistGroup);
 
-    // Articulated Footwear slots (mounted inside leftShin and rightShin)
+    // Coordinate sleeve & bracer materials cleanly with the active outfit + dye + pattern
+    if (sleeveMat.map) {
+      sleeveMat.map.dispose();
+      sleeveMat.map = null;
+    }
+    const sleeveMatchesMainCloth =
+      builtOutfit.sleeveHex.toLowerCase() === outfitPalette.primaryHex.toLowerCase();
+    const sleeveTex = sleeveMatchesMainCloth
+      ? createProceduralFabricTexture({
+          pattern: appearance.outfitPattern,
+          finish: finish.id,
+          primaryHex: builtOutfit.sleeveHex,
+          shadeHex: outfitPalette.shadeHex,
+          accentHex: outfitPalette.accentHex,
+          repeatX: 1.5,
+          repeatY: 1.5,
+        })
+      : createAccessoryFabricTexture(
+          finish.id,
+          builtOutfit.sleeveHex,
+          outfitPalette.shadeHex,
+          outfitPalette.accentHex
+        );
+    if (sleeveTex) {
+      sleeveMat.color.set('#ffffff');
+      sleeveMat.map = sleeveTex;
+    } else {
+      sleeveMat.color.set(builtOutfit.sleeveHex);
+    }
+    sleeveMat.roughness = Math.max(0.74, finish.roughness);
+    sleeveMat.metalness = Math.min(0.12, finish.metalness);
+    sleeveMat.flatShading = true;
+    sleeveMat.needsUpdate = true;
+
+    bracerMat.color.set(builtOutfit.bracerHex);
+    bracerMat.roughness = Math.max(0.76, Math.min(0.94, finish.roughness + 0.02));
+    bracerMat.needsUpdate = true;
+
+    // Articulated Footwear slots (mounted inside leftShin and rightShin, mirrored buckles + skin foot core)
     clearGroup(leftLegRig.footSlot);
     clearGroup(rightLegRig.footSlot);
     const builtLeftFoot = buildSingleFootwearMesh(
       appearance.footwear,
       footwear.primaryHex,
       footwear.shadeHex,
-      finish
+      finish,
+      skin.primaryHex,
+      -1
     );
     batchGroupMeshesByMaterial(builtLeftFoot);
     leftLegRig.footSlot.add(builtLeftFoot);
@@ -2848,15 +4724,22 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       appearance.footwear,
       footwear.primaryHex,
       footwear.shadeHex,
-      finish
+      finish,
+      skin.primaryHex,
+      1
     );
     batchGroupMeshesByMaterial(builtRightFoot);
     rightLegRig.footSlot.add(builtRightFoot);
 
-    // Back gear slot
+    // Back gear slot (outfit-aware harness clearance + accessory palette harmony)
     activeCapePanel = null;
     clearGroup(backGearSlot);
-    const builtBackGear = buildBackGearMesh(appearance.backGear, finish);
+    const builtBackGear = buildBackGearMesh(
+      appearance.backGear,
+      finish,
+      appearance.outfit,
+      accessoryPalette
+    );
     batchGroupMeshesByMaterial(
       builtBackGear.group,
       builtBackGear.capePanel ? new Set([builtBackGear.capePanel]) : undefined
@@ -2864,12 +4747,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     backGearSlot.add(builtBackGear.group);
     activeCapePanel = builtBackGear.capePanel;
 
-    // Accessories (split cleanly across head & chest)
+    // Accessories (split cleanly across head & chest with custom tint + matte weave)
     activeScarfTails = [];
     activeCompass = null;
     clearGroup(headAccessorySlot);
     clearGroup(accessorySlot);
-    const builtAcc = buildAccessoryMeshes(appearance.accessory, finish);
+    const builtAcc = buildAccessoryMeshes(appearance.accessory, finish, accessoryPalette);
     batchGroupMeshesByMaterial(builtAcc.headGroup);
     const skipAcc = new Set<THREE.Object3D>([
       ...builtAcc.scarfTails,
@@ -2962,11 +4845,34 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     },
 
     triggerEmote(emote: MitoEmoteId) {
+      loopingEmote = null;
       activeEmote = emote;
-      emoteDuration = emote === 'wave' ? 1.15 : emote === 'celebrate' ? 1.05 : 0.55;
+      emoteDuration =
+        emote === 'wave'
+          ? 1.2
+          : emote === 'celebrate'
+            ? 1.1
+            : emote === 'think'
+              ? 1.75
+              : 0.65;
       emoteTimer = emoteDuration;
       if (emote === 'inspect') {
         interactTimer = emoteDuration;
+      }
+    },
+
+    setLoopingEmote(emote: MitoEmoteId | null) {
+      if (emote === null) {
+        loopingEmote = null;
+        emoteTimer = 0;
+        activeEmote = null;
+        return;
+      }
+      if (loopingEmote !== emote) {
+        loopingEmote = emote;
+        activeEmote = emote;
+        emoteLoopPhase = 0;
+        emoteTimer = 0;
       }
     },
 
@@ -3271,58 +5177,96 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         }
       }
 
-      // --- Expressive Emotes & Interact Overlay ---
+      // --- Expressive Emotes & Continuous Loop Overlay ---
       let headPitchOverride: number | null = null;
-      if (emoteTimer > 0 && activeEmote) {
+      let headYawOverride: number | null = null;
+      let headRollOverride: number | null = null;
+      let resolvedEmote: MitoEmoteId | null = null;
+      let resolvedEmoteEnv = 0;
+      let resolvedEmoteProgress = 0;
+
+      if (loopingEmote) {
+        resolvedEmote = loopingEmote;
+        activeEmote = loopingEmote;
+        const cycleDuration =
+          loopingEmote === 'wave'
+            ? 1.35
+            : loopingEmote === 'celebrate'
+              ? 1.25
+              : loopingEmote === 'think'
+                ? 2.4
+                : 1.15;
+        emoteLoopPhase += stepDt;
+        emoteBlend += (1 - emoteBlend) * (1 - Math.exp(-9 * stepDt));
+        resolvedEmoteEnv = emoteBlend;
+        resolvedEmoteProgress = (emoteLoopPhase % cycleDuration) / cycleDuration;
+      } else if (emoteTimer > 0 && activeEmote) {
         emoteTimer = Math.max(0, emoteTimer - stepDt);
         if (interactTimer > 0) {
           interactTimer = Math.max(0, interactTimer - stepDt);
         }
-        const progress = 1 - emoteTimer / Math.max(0.01, emoteDuration);
-        const env = Math.sin(progress * Math.PI);
+        resolvedEmote = activeEmote;
+        resolvedEmoteProgress = 1 - emoteTimer / Math.max(0.01, emoteDuration);
+        resolvedEmoteEnv = Math.sin(resolvedEmoteProgress * Math.PI);
+        emoteBlend = resolvedEmoteEnv;
+        if (emoteTimer <= 0) {
+          activeEmote = null;
+        }
+      } else {
+        emoteBlend *= Math.exp(-10 * stepDt);
+      }
 
-        if (activeEmote === 'inspect') {
-          hipsGroup.position.x -= 0.025 * env;
-          hipsGroup.position.z += 0.02 * env;
-          hipsGroup.rotation.x += 0.12 * env;
-          hipsGroup.rotation.y -= 0.16 * env;
-          torsoGroup.rotation.x += 0.14 * env;
-          torsoGroup.rotation.y -= 0.12 * env;
+      if (resolvedEmote && resolvedEmoteEnv > 0.005) {
+        const env = resolvedEmoteEnv;
+        const progress = resolvedEmoteProgress;
+
+        if (resolvedEmote === 'inspect') {
+          const inspectPulse = loopingEmote
+            ? 0.72 + 0.28 * Math.sin(progress * Math.PI * 2)
+            : 1;
+          const k = env * inspectPulse;
+          hipsGroup.position.x -= 0.025 * k;
+          hipsGroup.position.z += 0.02 * k;
+          hipsGroup.rotation.x += 0.12 * k;
+          hipsGroup.rotation.y -= 0.16 * k;
+          torsoGroup.rotation.x += 0.14 * k;
+          torsoGroup.rotation.y -= 0.12 * k;
           rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.arm.rotation.x,
             -1.08,
-            env * 0.88
+            k * 0.88
           );
           rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.forearm.rotation.x,
             -0.45,
-            env * 0.85
+            k * 0.85
           );
-          rightArmRig.hand.rotation.y = -0.35 * env;
-          headPitchOverride = idleHeadPitch + 0.14 * env;
-        } else if (activeEmote === 'wave') {
-          const waveOsc = Math.sin(progress * Math.PI * 6) * 0.28 * env;
+          rightArmRig.hand.rotation.y = -0.35 * k;
+          headPitchOverride = idleHeadPitch + 0.14 * k;
+        } else if (resolvedEmote === 'wave') {
+          const waveOsc = Math.sin(progress * Math.PI * 6) * 0.3 * env;
           hipsGroup.position.x -= 0.045 * env;
           hipsGroup.rotation.z += 0.09 * env;
           hipsGroup.rotation.y -= 0.1 * env;
           torsoGroup.rotation.z -= 0.08 * env;
           rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.arm.rotation.x,
-            -2.15,
-            env * 0.9
+            -2.18,
+            env * 0.92
           );
           rightArmRig.arm.rotation.z = THREE.MathUtils.lerp(
             rightArmRig.arm.rotation.z,
-            0.48 + waveOsc * 0.35,
-            env * 0.9
+            0.5 + waveOsc * 0.38,
+            env * 0.92
           );
           rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.forearm.rotation.x,
             -0.55 + waveOsc,
-            env * 0.9
+            env * 0.92
           );
           headPitchOverride = idleHeadPitch - 0.06 * env;
-        } else if (activeEmote === 'celebrate') {
+          headRollOverride = -0.11 * env + waveOsc * 0.14;
+        } else if (resolvedEmote === 'celebrate') {
           const hipGroove = Math.sin(progress * Math.PI * 2);
           const hop = Math.max(0, hipGroove) * 0.16 * env;
           hipsGroup.position.y += hop;
@@ -3332,31 +5276,82 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           torsoGroup.rotation.x -= 0.1 * env;
           leftArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             leftArmRig.arm.rotation.x,
-            -2.45,
+            -2.46,
             env * 0.92
           );
           rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.arm.rotation.x,
-            -2.45,
+            -2.46,
             env * 0.92
           );
-          leftArmRig.arm.rotation.z -= 0.32 * env;
-          rightArmRig.arm.rotation.z += 0.32 * env;
+          leftArmRig.arm.rotation.z -= 0.34 * env;
+          rightArmRig.arm.rotation.z += 0.34 * env;
           leftArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
             leftArmRig.forearm.rotation.x,
-            -0.35,
-            env * 0.85
+            -0.36 + hipGroove * 0.12,
+            env * 0.88
           );
           rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
             rightArmRig.forearm.rotation.x,
-            -0.35,
-            env * 0.85
+            -0.36 - hipGroove * 0.12,
+            env * 0.88
           );
-          headPitchOverride = idleHeadPitch - 0.12 * env;
-        }
+          headPitchOverride = idleHeadPitch - 0.13 * env;
+          headRollOverride = hipGroove * 0.08 * env;
+        } else if (resolvedEmote === 'think') {
+          // Contemplative pose: right hand resting at chin, left arm supporting elbow, tilted pensive head
+          const ponderWave = Math.sin(progress * Math.PI * 2);
+          const chinTap = Math.sin(progress * Math.PI * 4) * 0.055;
+          hipsGroup.position.x -= 0.028 * env;
+          hipsGroup.rotation.z += 0.055 * env;
+          hipsGroup.rotation.y += 0.13 * env;
+          torsoGroup.rotation.x += 0.05 * env;
+          torsoGroup.rotation.y += 0.08 * env;
+          torsoGroup.rotation.z -= 0.03 * env;
 
-        if (emoteTimer <= 0) {
-          activeEmote = null;
+          // Left arm folds calmly across midsection supporting right elbow
+          leftArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            leftArmRig.arm.rotation.x,
+            -0.68,
+            env * 0.9
+          );
+          leftArmRig.arm.rotation.z = THREE.MathUtils.lerp(
+            leftArmRig.arm.rotation.z,
+            0.16,
+            env * 0.88
+          );
+          leftArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            leftArmRig.forearm.rotation.x,
+            -1.12,
+            env * 0.9
+          );
+          leftArmRig.hand.rotation.set(0.08 * env, 0.45 * env, 0.18 * env);
+
+          // Right arm lifts cleanly with forearm tucked toward chin
+          rightArmRig.arm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.x,
+            -1.24,
+            env * 0.92
+          );
+          rightArmRig.arm.rotation.z = THREE.MathUtils.lerp(
+            rightArmRig.arm.rotation.z,
+            -0.28,
+            env * 0.9
+          );
+          rightArmRig.forearm.rotation.x = THREE.MathUtils.lerp(
+            rightArmRig.forearm.rotation.x,
+            -1.42 + chinTap,
+            env * 0.92
+          );
+          rightArmRig.hand.rotation.set(
+            -0.22 * env + chinTap * 0.6,
+            -0.48 * env,
+            -0.18 * env
+          );
+
+          headPitchOverride = idleHeadPitch - 0.05 * env + ponderWave * 0.03 * env;
+          headYawOverride = 0.12 * env + ponderWave * 0.05 * env;
+          headRollOverride = 0.16 * env + ponderWave * 0.04 * env;
         }
       }
 
@@ -3376,9 +5371,13 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           ? headPitchOverride
           : idleHeadPitch - combinedSpinePitch * 0.58 + strideHeadBob;
       const targetHeadYaw =
-        idleHeadYaw - combinedSpineYaw * 0.82 * strideIntensity + smoothTurnLook;
+        headYawOverride !== null
+          ? headYawOverride
+          : idleHeadYaw - combinedSpineYaw * 0.82 * strideIntensity + smoothTurnLook;
       const targetHeadRoll =
-        idleHeadTilt - combinedSpineRoll * 0.72 + smoothTurnLook * 0.18;
+        headRollOverride !== null
+          ? headRollOverride
+          : idleHeadTilt - combinedSpineRoll * 0.72 + smoothTurnLook * 0.18;
 
       // Split total cervical rotation cleanly: 40% lower neck (neckGroup) + 60% upper head (headGroup)
       neckGroup.rotation.x = targetHeadPitch * 0.4;
@@ -3390,12 +5389,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       headGroup.rotation.z = targetHeadRoll * 0.6;
 
       // --- Expressive Facial Kinematics (eye gaze, eyebrows, squint + blink, mouth; +0 DC) ---
-      const emoteProgress =
-        emoteTimer > 0 && activeEmote
-          ? 1 - emoteTimer / Math.max(0.01, emoteDuration)
-          : 0;
-      const emoteEnv =
-        emoteTimer > 0 && activeEmote ? Math.sin(emoteProgress * Math.PI) : 0;
+      const emoteEnv = resolvedEmoteEnv;
       const jumpEnv = jumpTimer > 0 ? Math.sin((1 - jumpTimer / 0.62) * Math.PI) : 0;
 
       // 1) Eye gaze: leads turns, subtle idle micro-saccades, focuses during actions
@@ -3430,21 +5424,32 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         targetGazeY += 0.003 * jumpEnv;
         targetMouthOpen += 0.005 * jumpEnv;
       }
-      if (activeEmote === 'wave' && emoteEnv > 0.01) {
-        targetBrowY += 0.01 * emoteEnv;
-        targetBrowRotZ += 0.04 * emoteEnv;
-        targetSquint = Math.max(targetSquint, 0.16 * emoteEnv);
-        targetMouthOpen += 0.004 * emoteEnv;
-        targetMouthWidth = 1.0 + 0.14 * emoteEnv;
-        targetGazeX *= 1 - 0.6 * emoteEnv;
-        targetGazeY += 0.002 * emoteEnv;
-      } else if (activeEmote === 'celebrate' && emoteEnv > 0.01) {
-        targetBrowY += 0.013 * emoteEnv;
+      if (resolvedEmote === 'wave' && emoteEnv > 0.01) {
+        targetBrowY += 0.011 * emoteEnv;
+        targetBrowRotZ += 0.045 * emoteEnv;
         targetSquint = Math.max(targetSquint, 0.18 * emoteEnv);
-        targetMouthOpen += 0.011 * emoteEnv;
-        targetMouthWidth = 1.0 + 0.18 * emoteEnv;
-        targetGazeY += 0.004 * emoteEnv;
-      } else if (activeEmote === 'inspect' && emoteEnv > 0.01) {
+        targetMouthOpen += 0.0045 * emoteEnv;
+        targetMouthWidth = 1.0 + 0.16 * emoteEnv;
+        targetGazeX *= 1 - 0.65 * emoteEnv;
+        targetGazeY += 0.0022 * emoteEnv;
+      } else if (resolvedEmote === 'celebrate' && emoteEnv > 0.01) {
+        targetBrowY += 0.014 * emoteEnv;
+        targetSquint = Math.max(targetSquint, 0.22 * emoteEnv);
+        targetMouthOpen += 0.012 * emoteEnv;
+        targetMouthWidth = 1.0 + 0.2 * emoteEnv;
+        targetGazeY += 0.0042 * emoteEnv;
+      } else if (resolvedEmote === 'think' && emoteEnv > 0.01) {
+        // Asymmetric inquisitive brow lift, thoughtful upward-sideways gaze, gentle pursed mouth
+        const gazeDrift = Math.sin(resolvedEmoteProgress * Math.PI * 2) * 0.0014;
+        targetBrowY += 0.0065 * emoteEnv;
+        targetBrowRotX += 0.055 * emoteEnv;
+        targetBrowRotZ += 0.125 * emoteEnv;
+        targetSquint = Math.max(targetSquint, 0.16 * emoteEnv);
+        targetMouthOpen = 0.0012 * emoteEnv;
+        targetMouthWidth = 1.0 - 0.16 * emoteEnv;
+        targetGazeX = 0.0062 * emoteEnv + gazeDrift;
+        targetGazeY = 0.004 * emoteEnv;
+      } else if (resolvedEmote === 'inspect' && emoteEnv > 0.01) {
         targetBrowY -= 0.003 * emoteEnv;
         targetBrowRotX += 0.1 * emoteEnv;
         targetBrowRotZ -= 0.05 * emoteEnv;

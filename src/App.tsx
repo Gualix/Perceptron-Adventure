@@ -13,6 +13,15 @@ import {
   type NavigationState,
   type ScreenId,
 } from './core/navigation';
+import {
+  getAtmosphericVeilGradient,
+  resolveScreenTransition,
+  TRANSITION_CURVES,
+  WORLD_VEIL_COVER_MS,
+  WORLD_VEIL_REVEAL_MS,
+  type ScreenTransitionDirection,
+  type ScreenTransitionPhase,
+} from './core/screenTransitions';
 import { createDefaultSettings, type AppSettings } from './core/settings';
 import type { ProtagonistProfile } from './core/avatar';
 import {
@@ -59,6 +68,7 @@ import {
   saveStoredProtagonistProfile,
   saveStoredSettings,
 } from './adapters/storage';
+import { createMenuAudioEngine, type MenuAudioEngine } from './adapters/menuAudioEngine';
 import { ProceduralArchipelagoCanvas } from './components/diorama/ProceduralArchipelagoCanvas';
 import { SplashScreen } from './screens/SplashScreen';
 import { MainMenuScreen } from './screens/MainMenuScreen';
@@ -122,6 +132,46 @@ function AppContent() {
   const [nav, setNav] = useState<NavigationState>(() =>
     createInitialNavigation(typeof window !== 'undefined' ? window.location.search : '')
   );
+  const navRef = useRef<NavigationState>(nav);
+  const [worldVeil, setWorldVeil] = useState<{
+    readonly phase: ScreenTransitionPhase;
+    readonly direction: ScreenTransitionDirection;
+    readonly coverMs: number;
+    readonly revealMs: number;
+    readonly coverEasing: string;
+    readonly revealEasing: string;
+  }>({
+    phase: 'idle',
+    direction: 'to-world',
+    coverMs: WORLD_VEIL_COVER_MS,
+    revealMs: WORLD_VEIL_REVEAL_MS,
+    coverEasing: TRANSITION_CURVES.veilCover,
+    revealEasing: TRANSITION_CURVES.veilReveal,
+  });
+  const coverTimerRef = useRef<number | null>(null);
+  const revealTimerRef = useRef<number | null>(null);
+  const revealRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    navRef.current = nav;
+  }, [nav]);
+
+  const clearVeilTimers = useCallback(() => {
+    if (coverTimerRef.current !== null) {
+      window.clearTimeout(coverTimerRef.current);
+      coverTimerRef.current = null;
+    }
+    if (revealTimerRef.current !== null) {
+      window.clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+    if (revealRafRef.current !== null) {
+      window.cancelAnimationFrame(revealRafRef.current);
+      revealRafRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => clearVeilTimers, [clearVeilTimers]);
 
   const t = useCallback(
     (key: string, params?: Readonly<Record<string, string | number>>) =>
@@ -151,6 +201,95 @@ function AppContent() {
     setSettings(reset);
     saveStoredSettings(reset);
   }, []);
+
+  const menuAudioRef = useRef<MenuAudioEngine | null>(null);
+
+  useEffect(() => {
+    const engine = createMenuAudioEngine({
+      initialScreen: nav.current,
+      initialPalette: settings.dioramaPalette,
+      initialPreferences: {
+        masterVolume: settings.masterVolume,
+        musicVolume: settings.musicVolume,
+        sfxVolume: settings.sfxVolume,
+        muted: settings.audioMuted,
+      },
+      reducedMotion: settings.reducedMotion,
+    });
+    menuAudioRef.current = engine;
+
+    const handleFirstGesture = () => {
+      engine.unlock();
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+    };
+
+    const handleVisibilityChange = () => {
+      engine.setTabHidden(document.visibilityState === 'hidden');
+    };
+
+    window.addEventListener('pointerdown', handleFirstGesture, { passive: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.removeEventListener('pointerdown', handleFirstGesture);
+      window.removeEventListener('keydown', handleFirstGesture);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      engine.dispose();
+      menuAudioRef.current = null;
+    };
+    // Initialize procedural menu audio manager once for the app lifetime
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const activeMenuScreen = nav.current;
+
+  useEffect(() => {
+    menuAudioRef.current?.setSceneState(activeMenuScreen, settings.dioramaPalette);
+  }, [activeMenuScreen, settings.dioramaPalette]);
+
+  useEffect(() => {
+    menuAudioRef.current?.setPreferences({
+      masterVolume: settings.masterVolume,
+      musicVolume: settings.musicVolume,
+      sfxVolume: settings.sfxVolume,
+      muted: settings.audioMuted,
+    });
+  }, [
+    settings.masterVolume,
+    settings.musicVolume,
+    settings.sfxVolume,
+    settings.audioMuted,
+  ]);
+
+  useEffect(() => {
+    menuAudioRef.current?.setReducedMotion(settings.reducedMotion);
+  }, [settings.reducedMotion]);
+
+  const handleToggleAudioMuted = useCallback(() => {
+    const nextMuted = !settings.audioMuted;
+    handleUpdateSettings({ audioMuted: nextMuted });
+    const engine = menuAudioRef.current;
+    if (engine) {
+      engine.setPreferences({
+        masterVolume: settings.masterVolume,
+        musicVolume: settings.musicVolume,
+        sfxVolume: settings.sfxVolume,
+        muted: nextMuted,
+      });
+      if (!nextMuted) {
+        engine.unlock();
+        engine.playUiSound('toggle');
+      }
+    }
+  }, [
+    handleUpdateSettings,
+    settings.audioMuted,
+    settings.masterVolume,
+    settings.musicVolume,
+    settings.sfxVolume,
+  ]);
 
   const telemetryClientRef = useRef<ApiTelemetryClient | null>(null);
   if (telemetryClientRef.current === null) {
@@ -276,13 +415,79 @@ function AppContent() {
     ]
   );
 
-  const handleNavigate = useCallback((target: ScreenId) => {
-    setNav((prev) => navigateToScreen(prev, target));
-  }, []);
+  const commitNavigationWithTransition = useCallback(
+    (computeNext: (prev: NavigationState) => NavigationState) => {
+      const currentNav = navRef.current;
+      const nextNav = computeNext(currentNav);
+      if (nextNav.current === currentNav.current) {
+        navRef.current = nextNav;
+        setNav(nextNav);
+        return;
+      }
+
+      const plan = resolveScreenTransition(
+        currentNav.current,
+        nextNav.current,
+        settings.reducedMotion
+      );
+
+      clearVeilTimers();
+
+      if (plan.kind !== 'world-veil') {
+        setWorldVeil((prev) =>
+          prev.phase === 'idle' ? prev : { ...prev, phase: 'idle' }
+        );
+        navRef.current = nextNav;
+        setNav(nextNav);
+        return;
+      }
+
+      // Start harmonic audio crossfade together with the cinematic veil
+      menuAudioRef.current?.setSceneState(nextNav.current, settings.dioramaPalette);
+
+      setWorldVeil({
+        phase: 'covering',
+        direction: plan.direction,
+        coverMs: plan.coverMs,
+        revealMs: plan.revealMs,
+        coverEasing: plan.coverEasing,
+        revealEasing: plan.revealEasing,
+      });
+
+      coverTimerRef.current = window.setTimeout(() => {
+        coverTimerRef.current = null;
+        navRef.current = nextNav;
+        setNav(nextNav);
+
+        revealRafRef.current = window.requestAnimationFrame(() => {
+          revealRafRef.current = window.requestAnimationFrame(() => {
+            revealRafRef.current = null;
+            setWorldVeil((prev) => ({ ...prev, phase: 'revealing' }));
+            revealTimerRef.current = window.setTimeout(() => {
+              revealTimerRef.current = null;
+              setWorldVeil((prev) => ({ ...prev, phase: 'idle' }));
+            }, plan.revealMs);
+          });
+        });
+      }, plan.coverMs);
+    },
+    [clearVeilTimers, settings.dioramaPalette, settings.reducedMotion]
+  );
+
+  const handleNavigate = useCallback(
+    (target: ScreenId) => {
+      menuAudioRef.current?.playUiSound(
+        target === 'menu' || target === 'character-creator' ? 'confirm' : 'navigate'
+      );
+      commitNavigationWithTransition((prev) => navigateToScreen(prev, target));
+    },
+    [commitNavigationWithTransition]
+  );
 
   const handleBack = useCallback(() => {
-    setNav((prev) => navigateBack(prev));
-  }, []);
+    menuAudioRef.current?.playUiSound('back');
+    commitNavigationWithTransition((prev) => navigateBack(prev));
+  }, [commitNavigationWithTransition]);
 
   const handleFinishIntro = useCallback(() => {
     setIntroCompleted(true);
@@ -296,8 +501,8 @@ function AppContent() {
       });
       void client.flush();
     }
-    setNav((prev) => navigateToScreen(prev, 'character-creator'));
-  }, [locale, settings.telemetryConsent]);
+    commitNavigationWithTransition((prev) => navigateToScreen(prev, 'character-creator'));
+  }, [commitNavigationWithTransition, locale, settings.telemetryConsent]);
 
   // Sync document language, accessibility attributes, and lazy CJK/Devanagari fonts
   useEffect(() => {
@@ -328,12 +533,29 @@ function AppContent() {
     const handleGlobalKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && currentScreen !== 'splash') {
         event.preventDefault();
-        setNav((prev) => navigateBack(prev));
+        commitNavigationWithTransition((prev) => navigateBack(prev));
       }
     };
     window.addEventListener('keydown', handleGlobalKeyDown);
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [currentScreen]);
+  }, [commitNavigationWithTransition, currentScreen]);
+
+  const handleStartPlay = useCallback(() => {
+    setActiveSlotNumber(null);
+    resetNarrative();
+    setActiveWorldTarget({
+      zoneId: 'aldea_brisa_casa',
+      spawnPointId: 'mito_desk',
+    });
+    handleNavigate(introCompleted ? 'character-creator' : 'intro');
+  }, [handleNavigate, introCompleted, resetNarrative]);
+
+  const handleOpenSplashDemo3d = useCallback(() => {
+    setActiveWorldTarget({
+      zoneId: 'aldea_brisa_plaza',
+    });
+    handleNavigate('tech-demo-3d');
+  }, [handleNavigate]);
 
   return (
     <div className="relative min-h-screen w-full overflow-x-hidden">
@@ -342,99 +564,139 @@ function AppContent() {
           palette={settings.dioramaPalette}
           uiTheme={settings.uiTheme}
           reducedMotion={settings.reducedMotion}
+          ambientParticlesEnabled={settings.ambientParticlesEnabled}
+          layoutMode={
+            nav.current === 'splash'
+              ? 'splash'
+              : nav.current === 'menu'
+                ? 'menu'
+                : nav.current === 'character-creator'
+                  ? 'creator'
+                  : 'subscreen'
+          }
           ariaLabel={t('diorama.ariaLabel')}
         />
       ) : null}
 
-      {nav.current === 'splash' ? (
-        <SplashScreen onEnterMenu={() => handleNavigate('menu')} t={t} />
-      ) : null}
+      {nav.current !== 'admin-mock' && nav.current !== 'tech-demo-3d' ? (
+        <div key={nav.current} className="screen-transition-stage relative z-10">
+          {nav.current === 'splash' ? (
+            <SplashScreen
+              audioMuted={settings.audioMuted}
+              onToggleAudioMuted={handleToggleAudioMuted}
+              onEnterMenu={() => handleNavigate('menu')}
+              onOpenSettings={() => handleNavigate('settings')}
+              onOpenAdmin={() => handleNavigate('admin-mock')}
+              onOpenTechDemo={handleOpenSplashDemo3d}
+              onOpenAccount={() => handleNavigate('account-mock')}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'menu' ? (
-        <MainMenuScreen
-          protagonistName={profile.name}
-          onNavigate={handleNavigate}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'menu' ? (
+            <MainMenuScreen
+              protagonistName={profile.name}
+              audioMuted={settings.audioMuted}
+              onToggleAudioMuted={handleToggleAudioMuted}
+              onStartPlay={handleStartPlay}
+              onNavigate={handleNavigate}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'new-adventure' ? (
-        <NewAdventureScreen
-          profile={profile}
-          introCompleted={introCompleted}
-          onStartIntro={() => handleNavigate('intro')}
-          onOpenCreator={() => handleNavigate('character-creator')}
-          onOpenDemoSaves={() => handleNavigate('continue')}
-          onEnterWorld={() => {
-            setActiveSlotNumber(null);
-            resetNarrative();
-            setActiveWorldTarget({
-              zoneId: 'aldea_brisa_casa',
-              spawnPointId: 'mito_desk',
-            });
-            handleNavigate('tech-demo-3d');
-          }}
-          onBack={handleBack}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'new-adventure' ? (
+            <NewAdventureScreen
+              profile={profile}
+              introCompleted={introCompleted}
+              onStartIntro={() => handleNavigate('intro')}
+              onOpenCreator={() => handleNavigate('character-creator')}
+              onOpenDemoSaves={() => handleNavigate('continue')}
+              onEnterWorld={() => {
+                setActiveSlotNumber(null);
+                resetNarrative();
+                setActiveWorldTarget({
+                  zoneId: 'aldea_brisa_casa',
+                  spawnPointId: 'mito_desk',
+                });
+                handleNavigate('tech-demo-3d');
+              }}
+              onBack={handleBack}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'intro' ? (
-        <IntroScreen
-          reducedMotion={settings.reducedMotion}
-          onComplete={handleFinishIntro}
-          onSkip={handleFinishIntro}
-          onBack={handleBack}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'intro' ? (
+            <IntroScreen
+              reducedMotion={settings.reducedMotion}
+              onComplete={handleFinishIntro}
+              onSkip={handleFinishIntro}
+              onBack={handleBack}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'character-creator' ? (
-        <CharacterCreatorScreen
-          profile={profile}
-          reducedMotion={settings.reducedMotion}
-          onSaveProfile={handleSaveProfile}
-          onEnterWorld={() => handleNavigate('tech-demo-3d')}
-          onReplayIntro={() => handleNavigate('intro')}
-          onBack={handleBack}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'character-creator' ? (
+            <CharacterCreatorScreen
+              profile={profile}
+              reducedMotion={settings.reducedMotion}
+              onSaveProfile={handleSaveProfile}
+              onEnterWorld={() => {
+                setActiveWorldTarget({
+                  zoneId: 'aldea_brisa_casa',
+                  spawnPointId: 'mito_desk',
+                });
+                handleNavigate('tech-demo-3d');
+              }}
+              onReplayIntro={() => handleNavigate('intro')}
+              onBack={handleBack}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'continue' ? (
-        <ContinueScreen
-          profile={profile}
-          introCompleted={introCompleted}
-          activeSlotNumber={activeSlotNumber}
-          onLoadSlot={handleLoadDemoSlot}
-          onOpenNewAdventure={() => handleNavigate('new-adventure')}
-          onEnterWorld={() => handleNavigate('tech-demo-3d')}
-          onBack={handleBack}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'continue' ? (
+            <ContinueScreen
+              profile={profile}
+              introCompleted={introCompleted}
+              activeSlotNumber={activeSlotNumber}
+              onLoadSlot={handleLoadDemoSlot}
+              onOpenNewAdventure={() => handleNavigate('new-adventure')}
+              onEnterWorld={() => handleNavigate('tech-demo-3d')}
+              onBack={handleBack}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'settings' ? (
-        <SettingsScreen
-          locale={locale}
-          settings={settings}
-          onChangeLocale={handleChangeLocale}
-          onUpdateSettings={handleUpdateSettings}
-          onResetSettings={handleResetSettings}
-          onBack={handleBack}
-          t={t}
-        />
-      ) : null}
+          {nav.current === 'settings' ? (
+            <SettingsScreen
+              locale={locale}
+              settings={settings}
+              onChangeLocale={handleChangeLocale}
+              onUpdateSettings={handleUpdateSettings}
+              onResetSettings={handleResetSettings}
+              onBack={handleBack}
+              t={t}
+            />
+          ) : null}
 
-      {nav.current === 'credits' ? <CreditsScreen onBack={handleBack} t={t} /> : null}
+          {nav.current === 'credits' ? <CreditsScreen onBack={handleBack} t={t} /> : null}
 
-      {nav.current === 'account-mock' ? (
-        <AccountMockScreen locale={locale} onBack={handleBack} t={t} />
+          {nav.current === 'account-mock' ? (
+            <AccountMockScreen locale={locale} onBack={handleBack} t={t} />
+          ) : null}
+        </div>
       ) : null}
 
       {nav.current === 'admin-mock' ? (
         <AdminMockScreen
           locale={locale}
+          atmosphere={{
+            timeCycleMode: settings.timeCycleMode,
+            fixedTimeHour: settings.fixedTimeHour,
+            weatherMode: settings.weatherMode,
+            ambientParticlesEnabled: settings.ambientParticlesEnabled,
+          }}
+          reducedMotion={settings.reducedMotion}
+          onUpdateAtmosphere={handleUpdateSettings}
           onBack={handleBack}
           onOpenAccount={() => handleNavigate('account-mock')}
           onWalkTestZone={(zoneId) => {
@@ -446,31 +708,62 @@ function AppContent() {
       ) : null}
 
       {nav.current === 'tech-demo-3d' ? (
-        <BabylonTechTestScreen
-          locale={locale}
-          profile={profile}
-          initialZoneId={activeWorldTarget.zoneId}
-          initialSpawnPointId={activeWorldTarget.spawnPointId}
-          activeSlotNumber={activeSlotNumber}
-          teamRoster={teamRoster}
-          onUpdateTeamRoster={setTeamRoster}
-          workshopState={workshopState}
-          onUpdateWorkshopState={setWorkshopState}
-          palette={settings.dioramaPalette}
-          reducedMotion={settings.reducedMotion}
-          masterVolume={settings.masterVolume}
-          musicVolume={settings.musicVolume}
-          sfxVolume={settings.sfxVolume}
-          audioMuted={settings.audioMuted}
-          onToggleAudioMuted={() =>
-            handleUpdateSettings({ audioMuted: !settings.audioMuted })
-          }
-          onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}
-          onSaveSafePoint={handleSaveSafePoint}
-          onBack={handleBack}
-          t={t}
-        />
+        <div className="world-transition-stage relative z-10">
+          <BabylonTechTestScreen
+            locale={locale}
+            profile={profile}
+            initialZoneId={activeWorldTarget.zoneId}
+            initialSpawnPointId={activeWorldTarget.spawnPointId}
+            activeSlotNumber={activeSlotNumber}
+            teamRoster={teamRoster}
+            onUpdateTeamRoster={setTeamRoster}
+            workshopState={workshopState}
+            onUpdateWorkshopState={setWorkshopState}
+            palette={settings.dioramaPalette}
+            reducedMotion={settings.reducedMotion}
+            masterVolume={settings.masterVolume}
+            musicVolume={settings.musicVolume}
+            sfxVolume={settings.sfxVolume}
+            audioMuted={settings.audioMuted}
+            timeCycleMode={settings.timeCycleMode}
+            fixedTimeHour={settings.fixedTimeHour}
+            weatherMode={settings.weatherMode}
+            ambientParticlesEnabled={settings.ambientParticlesEnabled}
+            onUpdateAtmosphere={handleUpdateSettings}
+            onToggleAudioMuted={() =>
+              handleUpdateSettings({ audioMuted: !settings.audioMuted })
+            }
+            onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}
+            onSaveSafePoint={handleSaveSafePoint}
+            onBack={handleBack}
+            t={t}
+          />
+        </div>
       ) : null}
+
+      {/* Cinematic atmospheric veil for Menu <-> 3D World transitions (~450 ms) */}
+      <div
+        aria-hidden="true"
+        data-testid="world-transition-veil"
+        data-phase={worldVeil.phase}
+        className={`world-transition-veil ${
+          worldVeil.phase === 'covering' ? 'pointer-events-auto' : 'pointer-events-none'
+        }`}
+        style={{
+          background: getAtmosphericVeilGradient(
+            settings.dioramaPalette,
+            worldVeil.direction
+          ),
+          opacity: worldVeil.phase === 'covering' ? 1 : 0,
+          transform: worldVeil.phase === 'covering' ? 'scale(1)' : 'scale(1.018)',
+          transition:
+            settings.reducedMotion || worldVeil.phase === 'idle'
+              ? 'none'
+              : worldVeil.phase === 'covering'
+                ? `opacity ${worldVeil.coverMs}ms ${worldVeil.coverEasing}, transform ${worldVeil.coverMs}ms ${worldVeil.coverEasing}`
+                : `opacity ${worldVeil.revealMs}ms ${worldVeil.revealEasing}, transform ${worldVeil.revealMs}ms ${worldVeil.revealEasing}`,
+        }}
+      />
     </div>
   );
 }

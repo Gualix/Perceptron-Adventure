@@ -2,7 +2,8 @@ import {
   CANONICAL_MITO_APPEARANCE,
   EYE_COLOR_OPTIONS,
   HAIR_COLOR_OPTIONS,
-  OUTFIT_OPTIONS,
+  resolveAccessoryPalette,
+  resolveOutfitPalette,
   SKIN_TONE_OPTIONS,
   type AvatarAppearance,
 } from '../../content/avatarCatalog';
@@ -28,7 +29,8 @@ export function ProtagonistPortrait({
   const hair = findColor(HAIR_COLOR_OPTIONS, appearance.hairColor);
   const eyes = findColor(EYE_COLOR_OPTIONS, appearance.eyeColor);
   const skin = findColor(SKIN_TONE_OPTIONS, appearance.skinTone);
-  const outfit = findColor(OUTFIT_OPTIONS, appearance.outfit);
+  const outfit = resolveOutfitPalette(appearance.outfit, appearance.outfitColor);
+  const accPalette = resolveAccessoryPalette(appearance.accessoryColor);
 
   return (
     <div className="glass-inset shrink-0 w-24 h-24 sm:w-28 sm:h-28 p-1.5 border-[var(--panel-border-gold)]">
@@ -40,7 +42,10 @@ export function ProtagonistPortrait({
 
           {/* Travel cape backdrop if selected */}
           {appearance.backGear === 'travel-cape' ? (
-            <polygon points="16,100 26,64 74,64 84,100" fill="#8f4539" />
+            <polygon
+              points="16,100 26,64 74,64 84,100"
+              fill={accPalette.isCustom ? accPalette.primaryHex : '#8f4539'}
+            />
           ) : null}
 
           {/* Outfit shoulders */}
@@ -58,15 +63,29 @@ export function ProtagonistPortrait({
           ) : null}
 
           {appearance.accessory === 'green-scarf' ? (
-            <polygon points="34,62 66,62 62,74 38,74" fill="#3a7d44" />
+            <polygon
+              points="34,62 66,62 62,74 38,74"
+              fill={accPalette.isCustom ? accPalette.primaryHex : '#3a7d44'}
+            />
+          ) : null}
+          {appearance.accessory === 'bandana-neckerchief' ? (
+            <polygon
+              points="34,63 66,63 50,80"
+              fill={accPalette.isCustom ? accPalette.primaryHex : '#b84539'}
+            />
           ) : null}
 
           {/* Back hair for longer styles */}
           {appearance.hairstyle === 'wavy-shoulder' ||
-          appearance.hairstyle === 'side-part-bob' ? (
+          appearance.hairstyle === 'side-part-bob' ||
+          appearance.hairstyle === 'layered-wolf' ||
+          appearance.hairstyle === 'twin-braids' ||
+          appearance.hairstyle === 'explorer-locs' ||
+          appearance.hairstyle === 'half-up-braid' ? (
             <polygon points="26,38 30,22 70,22 74,38 72,64 28,64" fill={hair.shadeHex} />
           ) : null}
-          {appearance.hairstyle === 'high-ponytail' ? (
+          {appearance.hairstyle === 'high-ponytail' ||
+          appearance.hairstyle === 'windswept-waves' ? (
             <polygon points="56,14 76,20 78,48 64,44 62,24" fill={hair.shadeHex} />
           ) : null}
           {appearance.hairstyle === 'twin-buns' ? (
@@ -88,24 +107,87 @@ export function ProtagonistPortrait({
           />
           <polygon points="36,24 50,13 64,22 50,24" fill={hair.shadeHex} />
 
-          {/* Headband or explorer hat */}
+          {/* Headband, beret, crystal earrings, or explorer hat */}
           {appearance.accessory === 'headband' ? (
-            <rect x="33" y="29" width="34" height="4.5" fill="#4ab5aa" />
+            <rect
+              x="33"
+              y="29"
+              width="34"
+              height="4.5"
+              fill={accPalette.isCustom ? accPalette.primaryHex : '#c4583c'}
+            />
+          ) : null}
+          {appearance.accessory === 'workshop-beret' ? (
+            <polygon
+              points="28,26 38,12 66,14 72,26"
+              fill={accPalette.isCustom ? accPalette.primaryHex : '#7d353c'}
+            />
+          ) : null}
+          {appearance.accessory === 'crystal-earrings' ? (
+            <>
+              <polygon
+                points="32,46 35,51 32,56 29,51"
+                fill={accPalette.isCustom ? accPalette.accentHex : '#45bfb5'}
+              />
+              <polygon
+                points="68,46 71,51 68,56 65,51"
+                fill={accPalette.isCustom ? accPalette.accentHex : '#45bfb5'}
+              />
+            </>
           ) : null}
           {appearance.accessory === 'explorer-hat' ? (
             <>
-              <ellipse cx="50" cy="24" rx="28" ry="5" fill="#7a5436" />
-              <polygon points="33,24 38,10 62,10 67,24" fill="#8f6542" />
-              <rect x="36" y="20" width="28" height="3.5" fill="#d4b262" />
+              <ellipse
+                cx="50"
+                cy="24"
+                rx="28"
+                ry="5"
+                fill={accPalette.isCustom ? accPalette.shadeHex : '#7a5436'}
+              />
+              <polygon
+                points="33,24 38,10 62,10 67,24"
+                fill={accPalette.isCustom ? accPalette.primaryHex : '#8f6542'}
+              />
+              <rect
+                x="36"
+                y="20"
+                width="28"
+                height="3.5"
+                fill={accPalette.isCustom ? accPalette.accentHex : '#d4b262'}
+              />
             </>
           ) : null}
 
           {appearance.accessory === 'wind-goggles' ? (
             <>
-              <rect x="33" y="24" width="14" height="8" fill="#d4b262" />
-              <rect x="35" y="26" width="10" height="4" fill="#4ab5aa" />
-              <rect x="53" y="24" width="14" height="8" fill="#d4b262" />
-              <rect x="55" y="26" width="10" height="4" fill="#4ab5aa" />
+              <rect
+                x="33"
+                y="24"
+                width="14"
+                height="8"
+                fill={accPalette.isCustom ? accPalette.primaryHex : '#d4b262'}
+              />
+              <rect
+                x="35"
+                y="26"
+                width="10"
+                height="4"
+                fill={accPalette.isCustom ? accPalette.accentHex : '#4ab5aa'}
+              />
+              <rect
+                x="53"
+                y="24"
+                width="14"
+                height="8"
+                fill={accPalette.isCustom ? accPalette.primaryHex : '#d4b262'}
+              />
+              <rect
+                x="55"
+                y="26"
+                width="10"
+                height="4"
+                fill={accPalette.isCustom ? accPalette.accentHex : '#4ab5aa'}
+              />
             </>
           ) : null}
 
@@ -167,7 +249,7 @@ export function ProtagonistPortrait({
                 width="11"
                 height="7.5"
                 fill="none"
-                stroke="#231910"
+                stroke={accPalette.isCustom ? accPalette.shadeHex : '#231910'}
                 strokeWidth="1.6"
               />
               <rect
@@ -176,10 +258,17 @@ export function ProtagonistPortrait({
                 width="11"
                 height="7.5"
                 fill="none"
-                stroke="#231910"
+                stroke={accPalette.isCustom ? accPalette.shadeHex : '#231910'}
                 strokeWidth="1.6"
               />
-              <line x1="48" y1="43" x2="52" y2="43" stroke="#231910" strokeWidth="1.6" />
+              <line
+                x1="48"
+                y1="43"
+                x2="52"
+                y2="43"
+                stroke={accPalette.isCustom ? accPalette.shadeHex : '#231910'}
+                strokeWidth="1.6"
+              />
             </>
           ) : null}
 

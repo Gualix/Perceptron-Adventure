@@ -1,6 +1,18 @@
+import {
+  clampTimeHour,
+  DEFAULT_ATMOSPHERE_PREFERENCES,
+  VALID_TIME_CYCLE_MODES,
+  VALID_WEATHER_MODES,
+  type TimeCycleMode,
+  type WeatherMode,
+} from './weatherSystem';
+
 export type DioramaPalette = 'adventure' | 'dusk' | 'frost';
 export type TextScale = 'normal' | 'large';
 export type UiThemeMode = 'dark' | 'light';
+
+export type { TimeCycleMode, WeatherMode };
+export { VALID_TIME_CYCLE_MODES, VALID_WEATHER_MODES };
 
 export interface AppSettings {
   readonly reducedMotion: boolean;
@@ -8,6 +20,10 @@ export interface AppSettings {
   readonly textScale: TextScale;
   readonly uiTheme: UiThemeMode;
   readonly dioramaPalette: DioramaPalette;
+  readonly timeCycleMode: TimeCycleMode;
+  readonly fixedTimeHour: number;
+  readonly weatherMode: WeatherMode;
+  readonly ambientParticlesEnabled: boolean;
   readonly masterVolume: number;
   readonly musicVolume: number;
   readonly sfxVolume: number;
@@ -32,6 +48,10 @@ export function createDefaultSettings(prefersReducedMotion = false): AppSettings
     textScale: 'normal',
     uiTheme: 'dark',
     dioramaPalette: 'adventure',
+    timeCycleMode: DEFAULT_ATMOSPHERE_PREFERENCES.timeCycleMode,
+    fixedTimeHour: DEFAULT_ATMOSPHERE_PREFERENCES.fixedTimeHour,
+    weatherMode: DEFAULT_ATMOSPHERE_PREFERENCES.weatherMode,
+    ambientParticlesEnabled: DEFAULT_ATMOSPHERE_PREFERENCES.ambientParticlesEnabled,
     masterVolume: 75,
     musicVolume: 65,
     sfxVolume: 80,
@@ -74,6 +94,19 @@ export function sanitizeSettings(
       ? record.uiTheme
       : defaults.uiTheme;
 
+  const timeCycleMode: TimeCycleMode =
+    record.timeCycleMode === 'auto' || record.timeCycleMode === 'fixed'
+      ? record.timeCycleMode
+      : defaults.timeCycleMode;
+
+  const weatherMode: WeatherMode =
+    record.weatherMode === 'auto' ||
+    record.weatherMode === 'clear' ||
+    record.weatherMode === 'mist' ||
+    record.weatherMode === 'light_rain'
+      ? record.weatherMode
+      : defaults.weatherMode;
+
   return {
     reducedMotion:
       typeof record.reducedMotion === 'boolean'
@@ -86,6 +119,13 @@ export function sanitizeSettings(
     textScale,
     uiTheme,
     dioramaPalette,
+    timeCycleMode,
+    fixedTimeHour: clampTimeHour(record.fixedTimeHour, defaults.fixedTimeHour),
+    weatherMode,
+    ambientParticlesEnabled:
+      typeof record.ambientParticlesEnabled === 'boolean'
+        ? record.ambientParticlesEnabled
+        : defaults.ambientParticlesEnabled,
     masterVolume: clampVolume(record.masterVolume, defaults.masterVolume),
     musicVolume: clampVolume(record.musicVolume, defaults.musicVolume),
     sfxVolume: clampVolume(record.sfxVolume, defaults.sfxVolume),

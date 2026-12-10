@@ -22,12 +22,92 @@ import {
 } from '../core/worldGenerator';
 
 const LOCAL_STORAGE_KEY = 'perceptron.worldMaps.v1';
+const LOCAL_DRAFTS_KEY = 'perceptron.worldMapDrafts.v1';
+
+export interface WorldMapDraftRecord {
+  readonly zoneId: string;
+  readonly blueprint: WorldMapBlueprint;
+  readonly savedAt: string;
+}
 
 export interface SaveWorldBlueprintResult {
   readonly ok: boolean;
   readonly persistedToServer: boolean;
   readonly record: AdminWorldMapRecord;
   readonly errorMessage?: string;
+}
+
+function readLocalDrafts(): Record<string, WorldMapDraftRecord> {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return {};
+  }
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DRAFTS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const valid: Record<string, WorldMapDraftRecord> = {};
+    for (const [k, val] of Object.entries(parsed)) {
+      if (val && typeof val === 'object' && 'blueprint' in val) {
+        const obj = val as Record<string, unknown>;
+        const bp = WorldMapBlueprintSchema.safeParse(obj.blueprint);
+        if (bp.success) {
+          valid[k] = {
+            zoneId: k,
+            blueprint: bp.data,
+            savedAt:
+              typeof obj.savedAt === 'string' ? obj.savedAt : new Date().toISOString(),
+          };
+        }
+      }
+    }
+    return valid;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalDrafts(drafts: Record<string, WorldMapDraftRecord>): void {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return;
+  }
+  try {
+    window.localStorage.setItem(LOCAL_DRAFTS_KEY, JSON.stringify(drafts));
+  } catch {
+    // Ignore quota errors cleanly
+  }
+}
+
+export function loadWorldMapDraft(zoneId: string): WorldMapDraftRecord | null {
+  const drafts = readLocalDrafts();
+  return drafts[zoneId] ?? null;
+}
+
+export function listWorldMapDraftIds(): string[] {
+  return Object.keys(readLocalDrafts());
+}
+
+export function saveWorldMapDraft(
+  blueprintInput: WorldMapBlueprint
+): WorldMapDraftRecord {
+  const blueprint = WorldMapBlueprintSchema.parse(blueprintInput);
+  const key = blueprint.targetZoneId ?? blueprint.id;
+  const drafts = readLocalDrafts();
+  const record: WorldMapDraftRecord = {
+    zoneId: key,
+    blueprint,
+    savedAt: new Date().toISOString(),
+  };
+  drafts[key] = record;
+  writeLocalDrafts(drafts);
+  return record;
+}
+
+export function clearWorldMapDraft(zoneId: string): void {
+  const drafts = readLocalDrafts();
+  if (zoneId in drafts) {
+    delete drafts[zoneId];
+    writeLocalDrafts(drafts);
+  }
 }
 
 function readLocalRecords(): Record<string, AdminWorldMapRecord> {
@@ -158,6 +238,7 @@ export async function saveWorldMapBlueprint(
 
   localMap[blueprint.id] = localRecord;
   writeLocalRecords(localMap);
+  clearWorldMapDraft(blueprint.targetZoneId ?? blueprint.id);
   applyRecordsToRuntimeWorld(Object.values(localMap));
 
   const apiBase = (options?.apiBaseUrl ?? resolveConfiguredApiBaseUrl())?.replace(
@@ -230,6 +311,7 @@ export async function removeWorldMapBlueprint(
   const localMap = readLocalRecords();
   delete localMap[mapId];
   writeLocalRecords(localMap);
+  clearWorldMapDraft(mapId);
   applyRecordsToRuntimeWorld(Object.values(localMap));
 
   const apiBase = (options?.apiBaseUrl ?? resolveConfiguredApiBaseUrl())?.replace(

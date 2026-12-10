@@ -111,6 +111,25 @@ test('navigation transitions across all implemented screens and returns cleanly'
   const backToSplash = navigateBack(nav);
   assert.equal(backToSplash.current, 'splash');
   assert.equal(navigateBack(backToSplash).current, 'splash');
+
+  // Splash shortcuts (settings gear, bottom-right Admin & Dev Mode) return cleanly to splash
+  const splashNav = createInitialNavigation('');
+  for (const shortcut of [
+    'settings',
+    'admin-mock',
+    'tech-demo-3d',
+    'account-mock',
+  ] as const) {
+    const openedFromSplash = navigateToScreen(splashNav, shortcut);
+    assert.equal(openedFromSplash.current, shortcut);
+    assert.equal(navigateBack(openedFromSplash).current, 'splash');
+  }
+
+  // Play-first direct start from main menu returns cleanly to menu
+  const directIntro = navigateToScreen(nav, 'intro');
+  assert.equal(navigateBack(directIntro).current, 'menu');
+  const directCreator = navigateToScreen(nav, 'character-creator');
+  assert.equal(navigateBack(directCreator).current, 'menu');
 });
 
 test('keyboard arrow focus cycling wraps cleanly across menu actions', () => {

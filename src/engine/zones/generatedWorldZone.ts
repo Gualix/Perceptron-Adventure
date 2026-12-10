@@ -13,6 +13,7 @@ import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
 import {
   computeGeneratedGroundHeight,
   computeGeneratedGroundSlope,
+  computeSafeSpawnForBlueprint,
   getRiverProximity,
   isPointNearAnyPath,
   mapUnitDiskToWorld,
@@ -23,6 +24,7 @@ import {
   type WorldMapBlueprint,
 } from '../../core/worldGenerator';
 import type { WorldZoneId } from '../../core/worldManifest';
+import type { WorldStudioLayerVisibility } from '../../core/worldStudioState';
 import {
   buildHighAltitudeClouds,
   buildScenicArenalHorizon,
@@ -33,13 +35,14 @@ import { createBeveledBoxGeometry } from '../mitoRigBuilder';
 import { buildPrimaryRig, type PrimaryRigHandle } from '../primaryRigFactory';
 import { buildThemedPortal, type ThemedPortalTheme } from '../themedPortalBuilder';
 import {
-  BIOME_ASSET_COLORS,
   buildGeneratedAnimalsGroup,
   buildGeneratedArchitectureGroup,
   buildGeneratedFencesGroup,
   buildGeneratedPathFlagstones,
   buildGeneratedRiversGroup,
   buildGeneratedVegetationGroup,
+  buildGeneratedVillagePropsGroup,
+  resolveBiomeAssetColors,
 } from '../worldGeneratorAssets';
 import type { WorldZoneInstance, ZoneBuildContext } from './types';
 
@@ -314,13 +317,24 @@ export function buildGeneratedWorldZone(
   const { assetManager, scopeId, theme, quality } = ctx;
 
   const spec = BIOME_TERRAIN_SPECS[blueprint.biome];
-  const assetColors = BIOME_ASSET_COLORS[blueprint.biome];
+  const assetColors = resolveBiomeAssetColors(blueprint.biome, blueprint.customPalette);
   const layout = solveGeneratedWorldLayout(blueprint, connectedZones);
   const groundHeightAt = (x: number, z: number) =>
     computeGeneratedGroundHeight(blueprint, x, z);
 
   const root = new THREE.Group();
   root.name = `zone_generated_${zoneId}`;
+
+  // Semantic Layer Containers for instant live toggling in World Studio
+  const terrainLayer = new THREE.Group();
+  terrainLayer.name = 'layer_terrain';
+  const vegetationLayer = new THREE.Group();
+  vegetationLayer.name = 'layer_vegetation';
+  const structuresLayer = new THREE.Group();
+  structuresLayer.name = 'layer_structures';
+  const gameplayLayer = new THREE.Group();
+  gameplayLayer.name = 'layer_gameplay';
+  root.add(terrainLayer, vegetationLayer, structuresLayer, gameplayLayer);
 
   // 1. Deformed Non-Circular Terrain + Watertight 360° Rim Lip & Cliff Skirt
   const { geometry: terrainGeo, rimPoints } = buildDeformedHexTerrain(
@@ -337,8 +351,9 @@ export function buildGeneratedWorldZone(
       flatShading: true,
     })
   );
+  terrainMesh.name = 'generated_terrain_surface';
   terrainMesh.receiveShadow = true;
-  root.add(terrainMesh);
+  terrainLayer.add(terrainMesh);
   assetManager.trackInScope(scopeId, terrainMesh);
 
   const { lipGeo, cliffGeo } = buildWatertightNonCircularCliff(rimPoints);
@@ -363,18 +378,18 @@ export function buildGeneratedWorldZone(
   lipMesh.receiveShadow = true;
   cliffMesh.castShadow = true;
   cliffMesh.receiveShadow = true;
-  root.add(lipMesh, cliffMesh);
+  terrainLayer.add(lipMesh, cliffMesh);
   assetManager.trackInScope(scopeId, lipMesh);
   assetManager.trackInScope(scopeId, cliffMesh);
 
-  // 2. Scenic Horizon & Clouds
+  // 2. Scenic Horizon & Clouds (always visible backdrop)
   const scenicHorizon = buildScenicArenalHorizon(theme);
   const skyClouds = buildHighAltitudeClouds(theme);
   root.add(scenicHorizon.group, skyClouds.group);
   assetManager.trackInScope(scopeId, scenicHorizon.group);
   assetManager.trackInScope(scopeId, skyClouds.group);
 
-  // 3. Central Biome Beacon Monument at hub
+  // 3. Central Biome Beacon Monument & Spawn Pad Medallion (Gameplay Layer)
   const hubPt = mapUnitDiskToWorld(blueprint, 0, 0);
   const centerY = groundHeightAt(hubPt.x, hubPt.z);
   const plinth = createBeveledBoxGeometry(3.2, 1.35, 3.2, 0.1);
@@ -392,7 +407,7 @@ export function buildGeneratedWorldZone(
   );
   monumentMesh.castShadow = true;
   monumentMesh.receiveShadow = true;
-  root.add(monumentMesh);
+  gameplayLayer.add(monumentMesh);
   assetManager.trackInScope(scopeId, monumentMesh);
 
   const beaconCrystal = new THREE.Mesh(
@@ -406,8 +421,23 @@ export function buildGeneratedWorldZone(
   );
   beaconCrystal.position.set(hubPt.x, centerY + 3.9, hubPt.z);
   beaconCrystal.castShadow = true;
-  root.add(beaconCrystal);
+  gameplayLayer.add(beaconCrystal);
   assetManager.trackInScope(scopeId, beaconCrystal);
+
+  const safeSpawn = computeSafeSpawnForBlueprint(blueprint);
+  const spawnPad = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.15, 1.25, 0.12, 8),
+    new THREE.MeshStandardMaterial({
+      color: spec.accentHex,
+      roughness: 0.82,
+      metalness: 0.06,
+      flatShading: true,
+    })
+  );
+  spawnPad.position.set(safeSpawn.x, safeSpawn.y + 0.02, safeSpawn.z);
+  spawnPad.receiveShadow = true;
+  gameplayLayer.add(spawnPad);
+  assetManager.trackInScope(scopeId, spawnPad);
 
   // Optional Resident Primary Rig on Canonical Encounter Islands
   let residentRig: PrimaryRigHandle | null = null;
@@ -417,22 +447,23 @@ export function buildGeneratedWorldZone(
     const rz = hubPt.z + 2.4;
     residentRig.root.position.set(rx, groundHeightAt(rx, rz), rz);
     residentRig.root.rotation.y = -0.45;
-    root.add(residentRig.root);
+    gameplayLayer.add(residentRig.root);
   }
 
-  // 4. Path Flagstones settled onto slopes
+  // 4. Path Flagstones & Curbs settled onto slopes (Terrain Layer)
   const flagstonesMesh = buildGeneratedPathFlagstones(
     layout.paths,
     groundHeightAt,
     layout,
-    assetColors
+    assetColors,
+    blueprint.paths?.style ?? 'cobble'
   );
   if (flagstonesMesh) {
-    root.add(flagstonesMesh);
+    terrainLayer.add(flagstonesMesh);
     assetManager.trackInScope(scopeId, flagstonesMesh);
   }
 
-  // 5. Themed 3D Portals
+  // 5. Themed 3D Portals (Gameplay Layer)
   const portals = layout.portals.map((p) => {
     const portal = buildThemedPortal({
       id: `portal_${zoneId}_to_${p.targetZoneId}`,
@@ -444,52 +475,65 @@ export function buildGeneratedWorldZone(
       scale: 0.94,
       groundHeightAt,
     });
-    root.add(portal.group);
+    gameplayLayer.add(portal.group);
     assetManager.trackInScope(scopeId, portal.group);
     return portal;
   });
 
-  // 6. Rivers, Arched Bridges & Cliff Waterfall
+  // 6. Rivers (Terrain Layer) & Arched Bridges (Structures Layer)
   const riverSystem = buildGeneratedRiversGroup(
     layout.rivers,
     layout.bridges,
     assetColors
   );
-  if (riverSystem.group.children.length > 0) {
-    root.add(riverSystem.group);
-    assetManager.trackInScope(scopeId, riverSystem.group);
+  if (riverSystem.waterGroup.children.length > 0) {
+    terrainLayer.add(riverSystem.waterGroup);
+    assetManager.trackInScope(scopeId, riverSystem.waterGroup);
+  }
+  if (riverSystem.bridgesGroup.children.length > 0) {
+    structuresLayer.add(riverSystem.bridgesGroup);
+    assetManager.trackInScope(scopeId, riverSystem.bridgesGroup);
   }
 
-  // 7. Houses & 3D Workshop Building
+  // 7. Varied Houses, 3D Workshop & Village Life Props (Structures Layer)
   const architecture = buildGeneratedArchitectureGroup(
     layout.houses,
     layout.workshop,
     assetColors
   );
   if (architecture.group.children.length > 0) {
-    root.add(architecture.group);
+    structuresLayer.add(architecture.group);
     assetManager.trackInScope(scopeId, architecture.group);
   }
 
-  // 8. Pasture Fences & Dry-Stone Walls
+  const villagePropsGroup = buildGeneratedVillagePropsGroup(
+    layout.villageProps,
+    assetColors
+  );
+  if (villagePropsGroup.children.length > 0) {
+    structuresLayer.add(villagePropsGroup);
+    assetManager.trackInScope(scopeId, villagePropsGroup);
+  }
+
+  // 8. Pasture Fences & Dry-Stone Walls (Structures Layer)
   const fencesGroup = buildGeneratedFencesGroup(
     layout.fences,
     groundHeightAt,
     assetColors
   );
   if (fencesGroup.children.length > 0) {
-    root.add(fencesGroup);
+    structuresLayer.add(fencesGroup);
     assetManager.trackInScope(scopeId, fencesGroup);
   }
 
-  // 9. Procedural Animals (Cows, Sheep, Chickens)
+  // 9. Procedural Animals (Gameplay Layer)
   const animalsHandle = buildGeneratedAnimalsGroup(layout.animals);
   if (animalsHandle.group.children.length > 0) {
-    root.add(animalsHandle.group);
+    gameplayLayer.add(animalsHandle.group);
     assetManager.trackInScope(scopeId, animalsHandle.group);
   }
 
-  // 10. Multi-Species Trees, Bushes, Fallen Logs & Rocks
+  // 10. Multi-Species Trees, Bushes, Fallen Logs & Rocks (Vegetation Layer)
   const vegetation = buildGeneratedVegetationGroup(
     layout.trees,
     layout.rocks,
@@ -497,7 +541,7 @@ export function buildGeneratedWorldZone(
     assetColors,
     quality
   );
-  root.add(vegetation.group);
+  vegetationLayer.add(vegetation.group);
   assetManager.trackInScope(scopeId, vegetation.group);
 
   return {
@@ -535,6 +579,12 @@ export function buildGeneratedWorldZone(
         fogColor,
         goldenFactor
       );
+    },
+    setLayerVisibility(layers: WorldStudioLayerVisibility): void {
+      terrainLayer.visible = layers.terrain;
+      vegetationLayer.visible = layers.vegetation;
+      structuresLayer.visible = layers.structures;
+      gameplayLayer.visible = layers.gameplay;
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
       scenicHorizon.applyPalette(nextTheme);

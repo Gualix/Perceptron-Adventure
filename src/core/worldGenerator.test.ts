@@ -138,3 +138,142 @@ test('E28 runtime blueprint overrides dynamically update walkable non-circular b
     clearRuntimeZoneBlueprintOverrides();
   }
 });
+
+test('E28 World Studio blueprints support varied house architectures, village props, configurable path styles, rock densities, and legacy JSON defaults', () => {
+  const base = getDefaultTerritoryBlueprint('aldea_brisa_plaza');
+  const legacyRaw = {
+    id: 'aldea_brisa_plaza',
+    targetZoneId: 'aldea_brisa_plaza',
+    name: 'Legacy Aldea',
+    seed: 12345,
+    topology: 'organic_archipelago',
+    sizeTier: 'standard',
+    biome: 'breeze_plaza',
+    elevation: { profile: 'gentle_rolling', amplitude: 1.5, terraceLevels: 2 },
+    river: { mode: 'meandering_stream', width: 2.5, bridges: 1, waterfall: true },
+    assets: {
+      housesCount: 6,
+      includeWorkshop: true,
+      treeDensity: 'balanced',
+      fenceStyle: 'wood_pasture',
+      fenceEnclosures: 2,
+      animals: { cows: 2, sheep: 2, chickens: 3 },
+    },
+  };
+
+  // Legacy JSON without paths / houseVariety / villageProps / rockDensity / reliefStamps / customPalette parses cleanly with defaults
+  const parsedLegacy = WorldMapBlueprintSchema.parse(legacyRaw);
+  assert.equal(parsedLegacy.paths.style, 'cobble');
+  assert.equal(parsedLegacy.paths.width, 1.45);
+  assert.equal(parsedLegacy.assets.houseVariety, 'mixed');
+  assert.equal(parsedLegacy.assets.villageProps, 'cozy');
+  assert.equal(parsedLegacy.assets.rockDensity, 'balanced');
+  assert.deepEqual(parsedLegacy.reliefStamps, []);
+  assert.equal(parsedLegacy.customPalette, null);
+
+  const rich = WorldMapBlueprintSchema.parse({
+    ...base,
+    sizeTier: 'large',
+    paths: { style: 'curbed', width: 1.8 },
+    assets: {
+      ...base.assets,
+      housesCount: 8,
+      houseVariety: 'mixed',
+      villageProps: 'bustling',
+      rockDensity: 'abundant',
+    },
+  });
+
+  const layout = solveGeneratedWorldLayout(rich, ['sendero_cristales', 'bosque_datos']);
+  assert.ok(layout.houses.length >= 6, 'Expected at least 6 placed houses');
+  const styles = new Set(layout.houses.map((h) => h.architecture));
+  assert.ok(
+    styles.size >= 2,
+    `Mixed house variety must produce multiple architectural typologies (got ${Array.from(styles).join(', ')})`
+  );
+  assert.ok(
+    layout.villageProps.length >= 6,
+    `Bustling village props should place wells, lanterns, benches, barrels, and signposts (got ${layout.villageProps.length})`
+  );
+  const propKinds = new Set(layout.villageProps.map((p) => p.kind));
+  assert.ok(propKinds.has('well'), 'Expected central stone village well');
+  assert.ok(layout.rocks.length >= 18, 'Abundant rock density should increase rocks');
+  assert.ok(
+    layout.paths.every((p) => p.halfWidth >= 1.15),
+    'Configured path width must scale generated path curves'
+  );
+});
+
+test('E28 direct 3D reliefStamps (raise, lower, flatten, smooth) deform terrain smoothly while preserving rim watertightness', () => {
+  const base = WorldMapBlueprintSchema.parse({
+    ...getDefaultTerritoryBlueprint('plaza_ciencia'),
+    river: { mode: 'none', width: 2.2, bridges: 1, waterfall: false },
+    reliefStamps: [],
+  });
+
+  const samplePt = mapUnitDiskToWorld(base, 0.25, -0.2);
+  const baseY = computeGeneratedGroundHeight(base, samplePt.x, samplePt.z);
+
+  const raisedBp = WorldMapBlueprintSchema.parse({
+    ...base,
+    reliefStamps: [
+      {
+        x: samplePt.x,
+        z: samplePt.z,
+        radius: 6.0,
+        mode: 'raise',
+        delta: 2.0,
+      },
+    ],
+  });
+  const raisedY = computeGeneratedGroundHeight(raisedBp, samplePt.x, samplePt.z);
+  assert.ok(
+    raisedY > baseY + 1.4,
+    `Raise stamp must lift terrain at stamp center (base=${baseY.toFixed(2)}, raised=${raisedY.toFixed(2)})`
+  );
+
+  // Outside the stamp radius, terrain height must remain untouched
+  const farPt = mapUnitDiskToWorld(base, -0.5, 0.5);
+  assert.equal(
+    computeGeneratedGroundHeight(raisedBp, farPt.x, farPt.z),
+    computeGeneratedGroundHeight(base, farPt.x, farPt.z)
+  );
+
+  const loweredBp = WorldMapBlueprintSchema.parse({
+    ...base,
+    reliefStamps: [
+      {
+        x: samplePt.x,
+        z: samplePt.z,
+        radius: 6.0,
+        mode: 'lower',
+        delta: -1.8,
+      },
+    ],
+  });
+  const loweredY = computeGeneratedGroundHeight(loweredBp, samplePt.x, samplePt.z);
+  assert.ok(
+    loweredY < baseY - 0.8,
+    `Lower stamp must carve terrain below base (base=${baseY.toFixed(2)}, lowered=${loweredY.toFixed(2)})`
+  );
+
+  const flattenedBp = WorldMapBlueprintSchema.parse({
+    ...raisedBp,
+    reliefStamps: [
+      ...raisedBp.reliefStamps,
+      {
+        x: samplePt.x,
+        z: samplePt.z,
+        radius: 6.0,
+        mode: 'flatten',
+        delta: 2.4,
+        targetHeight: baseY,
+      },
+    ],
+  });
+  const flattenedY = computeGeneratedGroundHeight(flattenedBp, samplePt.x, samplePt.z);
+  assert.ok(
+    Math.abs(flattenedY - baseY) < Math.abs(raisedY - baseY) * 0.35,
+    `Flatten stamp must converge height toward targetHeight (base=${baseY.toFixed(2)}, flattened=${flattenedY.toFixed(2)})`
+  );
+});

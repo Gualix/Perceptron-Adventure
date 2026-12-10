@@ -113,7 +113,13 @@ export function navigateBack(state: NavigationState): NavigationState {
   }
   if (state.current === 'intro' || state.current === 'character-creator') {
     return {
-      current: 'new-adventure',
+      current: state.previous === 'menu' ? 'menu' : 'new-adventure',
+      previous: state.current,
+    };
+  }
+  if (state.previous === 'splash') {
+    return {
+      current: 'splash',
       previous: state.current,
     };
   }

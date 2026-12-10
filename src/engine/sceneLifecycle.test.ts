@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { CANONICAL_MITO_APPEARANCE, SKIN_TONE_OPTIONS } from '../content/avatarCatalog';
+import {
+  ACCESSORY_COLOR_OPTIONS,
+  ACCESSORY_OPTIONS,
+  BACK_GEAR_OPTIONS,
+  CANONICAL_MITO_APPEARANCE,
+  FOOTWEAR_OPTIONS,
+  HAIRSTYLE_OPTIONS,
+  MATERIAL_FINISH_OPTIONS,
+  OUTFIT_COLOR_OPTIONS,
+  OUTFIT_OPTIONS,
+  OUTFIT_PATTERN_OPTIONS,
+  SKIN_TONE_OPTIONS,
+} from '../content/avatarCatalog';
 import {
   ALDEA_BRISA_NARRATIVE_CATALOG,
   getNpcsForZone,
@@ -36,7 +48,13 @@ import {
   generateProceduralFlagstonePaths,
 } from './flagstonePathGenerator';
 import { createFootstepParticleSystem } from './footstepParticleSystem';
-import { createMitoRig } from './mitoRigBuilder';
+import { createWeatherParticleSystem } from './weatherParticleSystem';
+import {
+  createContouredHeadbandRingGeometry,
+  createFacetedWedgeGeometry,
+  createMitoRig,
+} from './mitoRigBuilder';
+import { createProceduralFabricTexture } from './proceduralFabricTextures';
 import { ALL_PRIMARY_AGENT_IDS } from '../core/companionCatalog';
 import { buildPrimaryRig } from './primaryRigFactory';
 import { buildEcoRig } from './ecoRigBuilder';
@@ -334,6 +352,367 @@ test('E16 strict Minimal Soft Neumorphism audit: zero glow, zero clearcoat, matt
     mito.animate(1.2, false, 0.8, 0.016, false, 0.4);
     assertStrictMatteTree(mito.root, `mitoRig/${sample.hairstyle}/${sample.outfit}`);
   }
+  mito.dispose();
+});
+
+test('Character creator 3D overhaul: all 14 hairstyles, 12 outfits, 9 dyes, 7 back gear, 6 footwear, and 10 accessories maintain matte PBR and zero arm clipping', () => {
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+
+  // 1. All 14 hairstyles build cleanly and obey strict matte PBR
+  for (const hair of HAIRSTYLE_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      hairstyle: hair.id,
+    });
+    mito.animate(0.6, true, 0.7, 0.016, false, 0.25);
+    assertStrictMatteTree(mito.root, `mitoHair/${hair.id}`);
+  }
+
+  // 2. All 12 outfits obey strict matte PBR AND arm-clearance anti-clipping bounds in torso local space
+  const invTorsoMatrix = new THREE.Matrix4();
+  const relMatrix = new THREE.Matrix4();
+  const vertex = new THREE.Vector3();
+  const torsoNode = mito.root.getObjectByName('MitoTorso');
+  const outfitSlot = mito.root.getObjectByName('Slot_MitoOutfit');
+  assert.ok(torsoNode, 'MitoTorso must exist on Mito rig');
+  assert.ok(outfitSlot, 'Slot_MitoOutfit must exist on Mito rig');
+
+  for (let i = 0; i < OUTFIT_OPTIONS.length; i += 1) {
+    const outfit = OUTFIT_OPTIONS[i]!;
+    const dye = OUTFIT_COLOR_OPTIONS[i % OUTFIT_COLOR_OPTIONS.length]!;
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      outfit: outfit.id,
+      outfitColor: dye.id,
+    });
+    mito.animate(0, false, 0, 0, true, 0);
+    mito.root.updateMatrixWorld(true);
+    invTorsoMatrix.copy(torsoNode.matrixWorld).invert();
+
+    let outfitMeshCount = 0;
+    let maxLowerHalfWidth = 0;
+    outfitSlot.traverse((node) => {
+      if (!(node as THREE.Mesh).isMesh) return;
+      const mesh = node as THREE.Mesh;
+      const pos = mesh.geometry.getAttribute('position');
+      if (!pos) return;
+      outfitMeshCount += 1;
+      relMatrix.multiplyMatrices(invTorsoMatrix, mesh.matrixWorld);
+      for (let v = 0; v < pos.count; v += 1) {
+        vertex.fromBufferAttribute(pos, v).applyMatrix4(relMatrix);
+        // Below shoulder line (y < 0.43 in torsoGroup space), garment must stay clear of arms/hands
+        if (vertex.y < 0.43) {
+          const absX = Math.abs(vertex.x);
+          if (absX > maxLowerHalfWidth) {
+            maxLowerHalfWidth = absX;
+          }
+        }
+      }
+    });
+
+    assert.ok(outfitMeshCount > 0, `Outfit "${outfit.id}" must generate 3D geometry`);
+    assert.ok(
+      maxLowerHalfWidth <= 0.305,
+      `Outfit "${outfit.id}" lower torso half-width (${maxLowerHalfWidth.toFixed(3)}) must stay <= 0.305 to avoid arm/hand clipping`
+    );
+    assertStrictMatteTree(mito.root, `mitoOutfit/${outfit.id}/${dye.id}`);
+  }
+
+  // 3. All 9 outfit dyes, 7 back gear (including on hills-poncho), 6 footwear, and 10 accessories
+  for (const dye of OUTFIT_COLOR_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      outfit: 'aero-pilot-jacket',
+      outfitColor: dye.id,
+    });
+    assertStrictMatteTree(mito.root, `mitoDye/${dye.id}`);
+  }
+
+  for (const gear of BACK_GEAR_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      outfit: 'hills-poncho',
+      backGear: gear.id,
+    });
+    mito.animate(0.8, true, 0.9, 0.016, false, 0.35);
+    assertStrictMatteTree(mito.root, `mitoBackGear/${gear.id}`);
+  }
+
+  for (const footwear of FOOTWEAR_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      footwear: footwear.id,
+    });
+    assertStrictMatteTree(mito.root, `mitoFootwear/${footwear.id}`);
+  }
+
+  for (const accessory of ACCESSORY_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      accessory: accessory.id,
+    });
+    assertStrictMatteTree(mito.root, `mitoAccessory/${accessory.id}`);
+  }
+
+  // 4. Procedural matte fabric textures: canonical solid+matte-cloth returns null; all other patterns & finishes generate valid 64x64 sRGB DataTextures
+  const canonicalTex = createProceduralFabricTexture({
+    pattern: 'solid',
+    finish: 'matte-cloth',
+    primaryHex: '#2c3138',
+    shadeHex: '#1c2026',
+    accentHex: '#469943',
+  });
+  assert.equal(
+    canonicalTex,
+    null,
+    'Canonical solid + matte-cloth must stay pure flat-shaded (no DataTexture)'
+  );
+
+  for (const pattern of OUTFIT_PATTERN_OPTIONS) {
+    const tex = createProceduralFabricTexture({
+      pattern: pattern.id,
+      finish: 'matte-cloth',
+      primaryHex: '#346194',
+      shadeHex: '#214166',
+      accentHex: '#e2b859',
+    });
+    if (pattern.id === 'solid') {
+      assert.equal(tex, null);
+    } else {
+      assert.ok(
+        tex instanceof THREE.DataTexture,
+        `Pattern "${pattern.id}" must generate a DataTexture`
+      );
+      assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
+      assert.equal(tex.image.width, 64);
+      assert.equal(tex.image.height, 64);
+      tex.dispose();
+    }
+
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      outfit: 'cartographer-tunic',
+      outfitColor: 'cobalt-sky',
+      outfitPattern: pattern.id,
+    });
+    assertStrictMatteTree(mito.root, `mitoPattern/${pattern.id}`);
+  }
+
+  for (const finish of MATERIAL_FINISH_OPTIONS) {
+    const tex = createProceduralFabricTexture({
+      pattern: 'solid',
+      finish: finish.id,
+      primaryHex: '#32754f',
+      shadeHex: '#205035',
+      accentHex: '#dfb45c',
+    });
+    if (finish.id === 'matte-cloth') {
+      assert.equal(tex, null);
+    } else {
+      assert.ok(
+        tex instanceof THREE.DataTexture,
+        `Finish "${finish.id}" must generate a tactile weave DataTexture`
+      );
+      assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
+      tex.dispose();
+    }
+
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      outfit: 'ranger-parka',
+      outfitPattern: 'hills-diamond',
+      materialFinish: finish.id,
+    });
+    assertStrictMatteTree(mito.root, `mitoFinish/${finish.id}`);
+  }
+
+  for (const accColor of ACCESSORY_COLOR_OPTIONS) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      backGear: 'travel-cape',
+      accessory: 'explorer-hat',
+      accessoryColor: accColor.id,
+      materialFinish: 'mountain-wool',
+    });
+    assertStrictMatteTree(mito.root, `mitoAccessoryColor/${accColor.id}`);
+  }
+
+  mito.dispose();
+});
+
+test('Avatar 3D polish regression: organic beveled hair locks, contoured headband/goggles, continuous short-beard clearance, and grounded anatomical ridge-sandals', () => {
+  // 1. Contoured headband ring hugs elliptical skull with zero rectangular corner overhang
+  const ringGeo = createContouredHeadbandRingGeometry(
+    0.228,
+    0.232,
+    0.222,
+    0.056,
+    0.024,
+    0.007
+  );
+  const ringPos = ringGeo.getAttribute('position');
+  assert.ok(
+    ringPos && ringPos.count > 100,
+    'Contoured headband ring must produce faceted vertices'
+  );
+  let maxRingRadius = 0;
+  for (let i = 0; i < ringPos.count; i += 1) {
+    const r = Math.hypot(ringPos.getX(i), ringPos.getZ(i));
+    if (r > maxRingRadius) maxRingRadius = r;
+  }
+  assert.ok(
+    maxRingRadius <= 0.236,
+    `Contoured headband ring radial extent (${maxRingRadius.toFixed(4)}) must hug skull contour without box corners`
+  );
+  ringGeo.dispose();
+
+  // 2. Organic hair lock wedge terminates in a blunted beveled crest (not a needle apex)
+  const wedgeGeo = createFacetedWedgeGeometry(0.11, 0.09, 0.16, 0.02, -0.02);
+  const wedgePos = wedgeGeo.getAttribute('position');
+  assert.ok(
+    wedgePos && wedgePos.count > 60,
+    'Beveled hair lock must contain multi-tier geometry'
+  );
+  let tipMinX = Infinity;
+  let tipMaxX = -Infinity;
+  for (let i = 0; i < wedgePos.count; i += 1) {
+    if (wedgePos.getY(i) >= 0.16 * 0.91) {
+      const x = wedgePos.getX(i);
+      if (x < tipMinX) tipMinX = x;
+      if (x > tipMaxX) tipMaxX = x;
+    }
+  }
+  assert.ok(
+    tipMaxX - tipMinX >= 0.025,
+    `Beveled hair lock tip width (${(tipMaxX - tipMinX).toFixed(4)}) must be blunted instead of a razor spike`
+  );
+  wedgeGeo.dispose();
+
+  // 3. Full rig spatial audit in head & foot local spaces
+  const mito = createMitoRig(CANONICAL_MITO_APPEARANCE);
+  const headNode = mito.root.getObjectByName('MitoHead')!;
+  const hairSlot = mito.root.getObjectByName('Slot_MitoHair')!;
+  const headAccSlot = mito.root.getObjectByName('Slot_MitoHeadAccessory')!;
+  const facialSlot = mito.root.getObjectByName('Slot_MitoFacialFeature')!;
+  const leftFootSlot = mito.root.getObjectByName('Slot_MitoLeftFoot')!;
+  const rightFootSlot = mito.root.getObjectByName('Slot_MitoRightFoot')!;
+  assert.ok(
+    headNode && hairSlot && headAccSlot && facialSlot && leftFootSlot && rightFootSlot
+  );
+
+  const invRef = new THREE.Matrix4();
+  const relMat = new THREE.Matrix4();
+  const v = new THREE.Vector3();
+
+  const measureSlotInRef = (slot: THREE.Object3D, ref: THREE.Object3D) => {
+    mito.root.updateMatrixWorld(true);
+    invRef.copy(ref.matrixWorld).invert();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let maxAbsX = 0;
+    let maxRad = 0;
+    let meshCount = 0;
+    slot.traverse((node) => {
+      if (!(node as THREE.Mesh).isMesh) return;
+      const mesh = node as THREE.Mesh;
+      const pos = mesh.geometry.getAttribute('position');
+      if (!pos) return;
+      meshCount += 1;
+      relMat.multiplyMatrices(invRef, mesh.matrixWorld);
+      for (let i = 0; i < pos.count; i += 1) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(relMat);
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+        const absX = Math.abs(v.x);
+        if (absX > maxAbsX) maxAbsX = absX;
+        const r = Math.hypot(v.x, v.z);
+        if (r > maxRad) maxRad = r;
+      }
+    });
+    return { minY, maxY, maxAbsX, maxRad, meshCount };
+  };
+
+  // Organic mito-spiky & braided-crown stay compact without protruding needle spikes
+  for (const hairstyle of ['mito-spiky', 'braided-crown'] as const) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      hairstyle,
+    });
+    mito.animate(0, true, 0, 0, false, 0);
+    const hairBounds = measureSlotInRef(hairSlot, headNode);
+    assert.ok(hairBounds.meshCount > 0);
+    assert.ok(
+      hairBounds.maxY <= 0.415,
+      `Hairstyle "${hairstyle}" top height (${hairBounds.maxY.toFixed(3)}) must avoid excessive spike height`
+    );
+    assert.ok(
+      hairBounds.maxRad <= 0.33,
+      `Hairstyle "${hairstyle}" radial reach (${hairBounds.maxRad.toFixed(3)}) must hug head organically`
+    );
+  }
+
+  // Contoured headband & wind-goggles stay flush to skull without protruding flat shelf corners
+  for (const accessory of ['headband', 'wind-goggles'] as const) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      hairstyle: 'mito-spiky',
+      accessory,
+    });
+    mito.animate(0, true, 0, 0, false, 0);
+    const accBounds = measureSlotInRef(headAccSlot, headNode);
+    assert.ok(accBounds.meshCount > 0);
+    assert.ok(
+      accBounds.maxAbsX <= 0.255,
+      `Accessory "${accessory}" half-width (${accBounds.maxAbsX.toFixed(3)}) must hug head sides`
+    );
+    assert.ok(
+      accBounds.maxRad <= 0.295,
+      `Accessory "${accessory}" radial reach (${accBounds.maxRad.toFixed(3)}) must avoid boxy overhang`
+    );
+  }
+
+  // Short beard stays continuous up to sideburns and clears chest collars/scarves
+  mito.updateAppearance({
+    ...CANONICAL_MITO_APPEARANCE,
+    facialFeature: 'short-beard',
+    accessory: 'green-scarf',
+  });
+  mito.animate(0, true, 0, 0, false, 0);
+  const beardBounds = measureSlotInRef(facialSlot, headNode);
+  assert.ok(beardBounds.meshCount > 0);
+  assert.ok(
+    beardBounds.minY >= -0.215,
+    `short-beard bottom (${beardBounds.minY.toFixed(3)}) must stay above neck collar/scarf`
+  );
+  assert.ok(
+    beardBounds.maxAbsX >= 0.19,
+    `short-beard jaw width (${beardBounds.maxAbsX.toFixed(3)}) must bridge seamlessly to sideburns`
+  );
+
+  // Ridge sandals stand flush on Y=0, include anatomical foot/ankle bridge overlapping trouser cuff, and remain matte
+  mito.updateAppearance({
+    ...CANONICAL_MITO_APPEARANCE,
+    footwear: 'ridge-sandals',
+  });
+  mito.animate(0, true, 0, 0, false, 0);
+  mito.root.updateMatrixWorld(true);
+  const sandalRigBox = new THREE.Box3().setFromObject(mito.root);
+  assert.ok(
+    Math.abs(sandalRigBox.min.y) < 0.006,
+    `ridge-sandals must rest flush at Y=0.00 (got min.y=${sandalRigBox.min.y.toFixed(4)})`
+  );
+  const leftFootBounds = measureSlotInRef(leftFootSlot, leftFootSlot);
+  const rightFootBounds = measureSlotInRef(rightFootSlot, rightFootSlot);
+  assert.ok(
+    leftFootBounds.maxY >= 0.16 && rightFootBounds.maxY >= 0.16,
+    `ridge-sandals ankle core must tuck into trouser calf without floating gap (L=${leftFootBounds.maxY.toFixed(3)}, R=${rightFootBounds.maxY.toFixed(3)})`
+  );
+  assertStrictMatteTree(mito.root, 'mitoPolishAudit');
+  assert.ok(
+    countActiveMeshDrawCalls(mito.root) < 60,
+    'Mito rig draw call count must stay lean after avatar polish'
+  );
+
   mito.dispose();
 });
 
@@ -772,13 +1151,53 @@ test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes w
     `Celebrate emote should lift eyebrows and open mouth (browY=${eyebrows.position.y.toFixed(4)}, lipY=${lowerLip.position.y.toFixed(4)})`
   );
 
+  // Trigger think emote & continuous looping: verify chin-rest arm pose, contemplative head tilt, asymmetric brow, upward gaze, and sustained loop beyond one-shot duration
+  mito.setLoopingEmote('think');
+  for (let step = 0; step < 30; step += 1) {
+    mito.animate(5.0 + step * 0.1, false, 0, 0.1, false, 0);
+  }
+  assert.ok(
+    mito.rightArm.rotation.x < -1.0 && mito.rightForearm.rotation.x < -1.0,
+    `Looping think emote must sustain raised hand-to-chin pose after 3s (armX=${mito.rightArm.rotation.x.toFixed(2)}, forearmX=${mito.rightForearm.rotation.x.toFixed(2)})`
+  );
+  assert.ok(
+    Math.abs(mito.headGroup.rotation.z) > 0.06,
+    `Think emote should tilt head contemplatively (headZ=${mito.headGroup.rotation.z.toFixed(3)})`
+  );
+  assert.ok(
+    Math.abs(eyebrows.rotation.z) > 0.02 && eyeGaze.position.y > 0.003,
+    `Think emote should apply asymmetric brow tilt and upward gaze (browZ=${eyebrows.rotation.z.toFixed(4)}, gazeY=${eyeGaze.position.y.toFixed(4)})`
+  );
+
+  // Switching loop to wave & clearing loop returns cleanly to idle
+  mito.setLoopingEmote('wave');
+  for (let step = 0; step < 12; step += 1) {
+    mito.animate(8.2 + step * 0.05, false, 0, 0.05, false, 0);
+  }
+  assert.ok(
+    mito.rightArm.rotation.x < -1.5,
+    `Looping wave emote must sustain greeting wave (armX=${mito.rightArm.rotation.x.toFixed(2)})`
+  );
+
+  mito.setLoopingEmote(null);
+  for (let step = 0; step < 24; step += 1) {
+    mito.animate(9.0 + step * 0.05, false, 0, 0.05, false, 0);
+  }
+  assert.ok(
+    Math.abs(mito.rightArm.rotation.x) < 0.25,
+    `Clearing loop must blend arms back to calm idle (armX=${mito.rightArm.rotation.x.toFixed(2)})`
+  );
+
   // reducedMotion resets active animations & facial expressions immediately
-  mito.animate(4.8, true, 0, 0.016, false, 0);
+  mito.setLoopingEmote('think');
+  mito.animate(10.5, true, 0, 0.016, false, 0);
   assert.equal(mito.hipsGroup.rotation.x, 0);
   assert.equal(mito.torsoGroup.rotation.z, 0);
   assert.equal(mito.neckGroup.rotation.y, 0);
   assert.equal(eyeGaze.position.x, 0);
+  assert.equal(eyeGaze.position.y, 0);
   assert.equal(eyebrows.position.y, 0);
+  assert.equal(eyebrows.rotation.z, 0);
 
   mito.dispose();
 });
@@ -2512,12 +2931,47 @@ test('E28 procedural world generator builds all 6 non-circular topologies at exp
         bridges: 2,
         waterfall: true,
       },
+      paths: {
+        style: 'curbed' as const,
+        width: 1.65,
+      },
+      reliefStamps: [
+        { x: 4.5, z: -3.2, radius: 5.5, mode: 'raise' as const, delta: 1.4 },
+        { x: -6.0, z: 4.0, radius: 4.8, mode: 'lower' as const, delta: -1.0 },
+      ],
+      customPalette:
+        i % 2 === 0
+          ? {
+              presetId: 'oaxaca_terracota',
+              wallHex: '#edd9b4',
+              zocaloHex: '#9e3f32',
+              roofHex: '#a5442b',
+              timberHex: '#5a3722',
+              stoneHex: '#877768',
+              foliagePrimaryHex: '#4e8349',
+              foliageSecondaryHex: '#649654',
+              waterHex: '#3c9496',
+            }
+          : {
+              presetId: 'cartagena_caribe',
+              wallHex: '#f4e5b8',
+              zocaloHex: '#2e5c7f',
+              roofHex: '#c25c38',
+              timberHex: '#5e3624',
+              stoneHex: '#968d7d',
+              foliagePrimaryHex: '#389457',
+              foliageSecondaryHex: '#54ad66',
+              waterHex: '#33a8ba',
+            },
       assets: {
         housesCount: 10,
+        houseVariety: 'mixed' as const,
         includeWorkshop: true,
         treeDensity: 'lush' as const,
         fenceStyle: 'mixed' as const,
         fenceEnclosures: 4,
+        villageProps: 'bustling' as const,
+        rockDensity: 'abundant' as const,
         animals: {
           cows: 6,
           sheep: 8,
@@ -2537,6 +2991,38 @@ test('E28 procedural world generator builds all 6 non-circular topologies at exp
         quality: 'high',
         isSoftwareWebGL: false,
       },
+    });
+
+    // Verify all 4 World Studio semantic layers toggle independently
+    assert.ok(
+      typeof zone.setLayerVisibility === 'function',
+      'Generated zone must expose setLayerVisibility for World Studio layers'
+    );
+    const layerTerrain = zone.root.getObjectByName('layer_terrain');
+    const layerVegetation = zone.root.getObjectByName('layer_vegetation');
+    const layerStructures = zone.root.getObjectByName('layer_structures');
+    const layerGameplay = zone.root.getObjectByName('layer_gameplay');
+    assert.ok(
+      layerTerrain && layerVegetation && layerStructures && layerGameplay,
+      'Generated zone must expose layer_terrain, layer_vegetation, layer_structures, layer_gameplay'
+    );
+    zone.setLayerVisibility?.({
+      terrain: true,
+      vegetation: false,
+      structures: false,
+      gameplay: true,
+      atmosphere: true,
+    });
+    assert.equal(layerTerrain.visible, true);
+    assert.equal(layerVegetation.visible, false);
+    assert.equal(layerStructures.visible, false);
+    assert.equal(layerGameplay.visible, true);
+    zone.setLayerVisibility?.({
+      terrain: true,
+      vegetation: true,
+      structures: true,
+      gameplay: true,
+      atmosphere: true,
     });
 
     let meshDrawCalls = 0;
@@ -2578,4 +3064,169 @@ test('E28 procedural world generator builds all 6 non-circular topologies at exp
     assetManager.disposeScope(scopeId);
     assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
   }
+});
+
+test('Procedural weather & ambient particle system (rain, forest fireflies, plaza dust) obeys matte/no-PointLight rules, <= 4 draw calls, and deterministic dispose', () => {
+  const particles = createWeatherParticleSystem('high', false);
+
+  // Strict matte & zero PointLight audit on particle group
+  assertStrictMatteTree(particles.group, 'weather_particles');
+
+  // Clear dry zero-particle state hides all instanced meshes (0 draw calls)
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 1.0,
+    anchorX: 0,
+    anchorZ: 0,
+    areaRadius: 24,
+    rainFactor: 0,
+    windStrength: 0.2,
+    fireflyIntensity: 0,
+    plazaDustIntensity: 0,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => 0.4,
+  });
+  const idleStats = particles.getStats();
+  assert.equal(idleStats.activeRainDrops, 0);
+  assert.equal(idleStats.activeFireflies, 0);
+  assert.equal(idleStats.activePlazaDust, 0);
+  assert.equal(idleStats.visibleMeshes, 0);
+
+  // Active rain + dusk fireflies + plaza dust populates pooled InstancedMeshes with <= 4 draw calls
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 4.2,
+    anchorX: 2.5,
+    anchorZ: -1.5,
+    areaRadius: 24,
+    rainFactor: 0.9,
+    windStrength: 0.65,
+    fireflyIntensity: 0.85,
+    plazaDustIntensity: 0.75,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => 0.4,
+  });
+  const activeStats = particles.getStats();
+  assert.ok(activeStats.activeRainDrops > 30, 'Light rain should spawn pooled streaks');
+  assert.ok(
+    activeStats.activeFireflies > 10,
+    'Forest fireflies should spawn at dusk/night'
+  );
+  assert.ok(
+    activeStats.activePlazaDust > 10,
+    'Plaza dust motes should spawn in sunlit plazas'
+  );
+  assert.ok(
+    activeStats.visibleMeshes >= 3 && activeStats.visibleMeshes <= 4,
+    `Weather particle system must use at most 4 instanced draw calls (got ${activeStats.visibleMeshes})`
+  );
+
+  // Quality scaling reduces density cleanly
+  particles.applyQuality('low', true);
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 5.0,
+    anchorX: 0,
+    anchorZ: 0,
+    areaRadius: 24,
+    rainFactor: 0.9,
+    windStrength: 0.65,
+    fireflyIntensity: 0.85,
+    plazaDustIntensity: 0.75,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => 0.4,
+  });
+  const lowStats = particles.getStats();
+  assert.ok(lowStats.activeRainDrops < activeStats.activeRainDrops);
+
+  // Adaptive FPS densityScale reduces active counts cleanly without reallocating buffers,
+  // and staggered groundHeightAt caching slashes steady-state terrain queries by >60%
+  particles.applyQuality('high', false);
+  let groundCallsWarm = 0;
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 5.5,
+    anchorX: 4.0,
+    anchorZ: 2.0,
+    areaRadius: 24,
+    rainFactor: 0.85,
+    windStrength: 0.7,
+    fireflyIntensity: 0.9,
+    plazaDustIntensity: 0.9,
+    densityScale: 1.0,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => {
+      groundCallsWarm += 1;
+      return 0.4;
+    },
+  });
+  const fullDensityStats = particles.getStats();
+
+  let groundCallsSteady = 0;
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 5.516,
+    anchorX: 4.1,
+    anchorZ: 2.05,
+    areaRadius: 24,
+    rainFactor: 0.85,
+    windStrength: 0.7,
+    fireflyIntensity: 0.9,
+    plazaDustIntensity: 0.9,
+    densityScale: 1.0,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => {
+      groundCallsSteady += 1;
+      return 0.4;
+    },
+  });
+  assert.ok(
+    groundCallsSteady <= Math.ceil(groundCallsWarm * 0.42),
+    `Expected staggered terrain caching to cut steady-state queries (warm=${groundCallsWarm}, steady=${groundCallsSteady})`
+  );
+
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 5.6,
+    anchorX: 4.1,
+    anchorZ: 2.05,
+    areaRadius: 24,
+    rainFactor: 0.85,
+    windStrength: 0.7,
+    fireflyIntensity: 0.9,
+    plazaDustIntensity: 0.9,
+    densityScale: 0.45,
+    visible: true,
+    reducedMotion: false,
+    groundHeightAt: () => 0.4,
+  });
+  const scaledStats = particles.getStats();
+  assert.ok(scaledStats.activeRainDrops < fullDensityStats.activeRainDrops);
+  assert.ok(scaledStats.activeFireflies < fullDensityStats.activeFireflies);
+  assert.ok(scaledStats.activePlazaDust < fullDensityStats.activePlazaDust);
+
+  // reducedMotion reduces/pauses rain jitter cleanly and visible=false culls all meshes to 0 DC
+  particles.update({
+    dt: 0.016,
+    elapsedSec: 6.0,
+    anchorX: 0,
+    anchorZ: 0,
+    areaRadius: 24,
+    rainFactor: 0.9,
+    windStrength: 0.65,
+    fireflyIntensity: 0.85,
+    plazaDustIntensity: 0.75,
+    visible: false,
+    reducedMotion: true,
+    groundHeightAt: () => 0.4,
+  });
+  assert.equal(particles.getStats().visibleMeshes, 0);
+
+  particles.dispose();
+  assert.equal(particles.group.children.length, 0);
 });

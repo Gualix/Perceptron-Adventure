@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import type { WorldZoneId } from '../../core/worldManifest';
+import type { WorldStudioLayerVisibility } from '../../core/worldStudioState';
 import type { ProceduralAssetManager } from '../assetManager';
 import type { DioramaPaletteTheme } from '../dioramaProps';
 
@@ -24,6 +25,7 @@ export interface WorldZoneInstance {
     fogColor: THREE.Color,
     goldenFactor: number
   ): void;
+  setLayerVisibility?(layers: WorldStudioLayerVisibility): void;
   applyPalette(theme: DioramaPaletteTheme): void;
   applyQuality(quality: RenderQualityPreset): void;
   getInstanceCount(): number;

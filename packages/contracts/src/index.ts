@@ -670,6 +670,18 @@ export type WorldFenceStyle = z.infer<typeof WorldFenceStyleSchema>;
 export const WorldTreeDensitySchema = z.enum(['sparse', 'balanced', 'lush']);
 export type WorldTreeDensity = z.infer<typeof WorldTreeDensitySchema>;
 
+export const WorldPathStyleSchema = z.enum(['dirt', 'cobble', 'curbed']);
+export type WorldPathStyle = z.infer<typeof WorldPathStyleSchema>;
+
+export const WorldHouseVarietySchema = z.enum(['classic', 'mixed', 'highland']);
+export type WorldHouseVariety = z.infer<typeof WorldHouseVarietySchema>;
+
+export const WorldVillagePropsDensitySchema = z.enum(['minimal', 'cozy', 'bustling']);
+export type WorldVillagePropsDensity = z.infer<typeof WorldVillagePropsDensitySchema>;
+
+export const WorldRockDensitySchema = z.enum(['sparse', 'balanced', 'abundant']);
+export type WorldRockDensity = z.infer<typeof WorldRockDensitySchema>;
+
 export const WorldMapIdSchema = z
   .string()
   .trim()
@@ -679,6 +691,40 @@ export const WorldMapIdSchema = z
     /^[a-z0-9_]+$/,
     'Map ID must contain lowercase letters, numbers, and underscores.'
   );
+
+export const WorldReliefStampModeSchema = z.enum(['raise', 'lower', 'smooth', 'flatten']);
+export type WorldReliefStampMode = z.infer<typeof WorldReliefStampModeSchema>;
+
+export const WorldReliefStampSchema = z
+  .object({
+    x: z.number().min(-240).max(240),
+    z: z.number().min(-240).max(240),
+    radius: z.number().min(1.5).max(24),
+    delta: z.number().min(-3.5).max(3.5),
+    mode: WorldReliefStampModeSchema,
+    targetHeight: z.number().min(-4).max(14).optional(),
+  })
+  .strict();
+export type WorldReliefStamp = z.infer<typeof WorldReliefStampSchema>;
+
+const WorldHexColorSchema = z
+  .string()
+  .regex(/^#[0-9a-fA-F]{6}$/, 'Color must be a 6-digit hex code');
+
+export const WorldCustomPaletteSchema = z
+  .object({
+    presetId: z.string().trim().min(1).max(40).optional(),
+    wallHex: WorldHexColorSchema.optional(),
+    zocaloHex: WorldHexColorSchema.optional(),
+    roofHex: WorldHexColorSchema.optional(),
+    timberHex: WorldHexColorSchema.optional(),
+    stoneHex: WorldHexColorSchema.optional(),
+    foliagePrimaryHex: WorldHexColorSchema.optional(),
+    foliageSecondaryHex: WorldHexColorSchema.optional(),
+    waterHex: WorldHexColorSchema.optional(),
+  })
+  .strict();
+export type WorldCustomPalette = z.infer<typeof WorldCustomPaletteSchema>;
 
 export const WorldMapBlueprintSchema = z
   .object({
@@ -704,11 +750,21 @@ export const WorldMapBlueprintSchema = z
         waterfall: z.boolean(),
       })
       .strict(),
+    paths: z
+      .object({
+        style: WorldPathStyleSchema.default('cobble'),
+        width: z.number().min(1.0).max(2.4).default(1.45),
+      })
+      .strict()
+      .default({ style: 'cobble', width: 1.45 }),
     assets: z
       .object({
         housesCount: z.number().int().min(0).max(12),
+        houseVariety: WorldHouseVarietySchema.default('mixed'),
         includeWorkshop: z.boolean(),
+        villageProps: WorldVillagePropsDensitySchema.default('cozy'),
         treeDensity: WorldTreeDensitySchema,
+        rockDensity: WorldRockDensitySchema.default('balanced'),
         fenceStyle: WorldFenceStyleSchema,
         fenceEnclosures: z.number().int().min(0).max(4),
         animals: z
@@ -720,6 +776,8 @@ export const WorldMapBlueprintSchema = z
           .strict(),
       })
       .strict(),
+    reliefStamps: z.array(WorldReliefStampSchema).max(64).default([]),
+    customPalette: WorldCustomPaletteSchema.nullable().default(null),
   })
   .strict();
 export type WorldMapBlueprint = z.infer<typeof WorldMapBlueprintSchema>;

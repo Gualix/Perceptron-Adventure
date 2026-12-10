@@ -1,4 +1,16 @@
-import { ArrowLeft, Globe, Moon, RotateCcw, ShieldCheck, Sun } from 'lucide-react';
+import {
+  ArrowLeft,
+  CloudFog,
+  CloudRain,
+  Globe,
+  Moon,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Sun,
+  Sunrise,
+  Sunset,
+} from 'lucide-react';
 import type { LocaleCode } from '../core/i18n';
 import type {
   AppSettings,
@@ -6,7 +18,18 @@ import type {
   TextScale,
   UiThemeMode,
 } from '../core/settings';
-import { VALID_PALETTES, VALID_TEXT_SCALES, VALID_UI_THEMES } from '../core/settings';
+import {
+  VALID_PALETTES,
+  VALID_TEXT_SCALES,
+  VALID_TIME_CYCLE_MODES,
+  VALID_UI_THEMES,
+  VALID_WEATHER_MODES,
+} from '../core/settings';
+import {
+  formatTimeOfDay,
+  TIME_PRESET_HOURS,
+  type TimePresetId,
+} from '../core/weatherSystem';
 import { LanguageSelector } from '../components/ui/LanguageSelector';
 import {
   ParchmentPanel,
@@ -190,6 +213,215 @@ export function SettingsScreen({
                     </button>
                   );
                 })}
+              </div>
+            </section>
+
+            {/* 3D Dynamic Weather, 24h Day/Night Cycle & Ambient Particles */}
+            <section
+              aria-labelledby="settings-weather-heading"
+              className="pt-5 border-t glass-divider space-y-4"
+            >
+              <div>
+                <h2
+                  id="settings-weather-heading"
+                  className="text-xs font-bold uppercase tracking-[0.14em] text-[var(--accent-sky)]"
+                >
+                  {t('weather.settingsSection')}
+                </h2>
+                <p className="mt-1 text-xs sm:text-sm text-[var(--ink-muted)] leading-relaxed">
+                  {t('weather.settingsDesc')}
+                </p>
+              </div>
+
+              {/* 24h Cycle vs Fixed Hour */}
+              <div className="glass-subcard p-3.5 sm:p-4 space-y-3.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span
+                      id="time-cycle-label"
+                      className="block text-sm font-semibold text-[var(--ink-primary)]"
+                    >
+                      {t('weather.timeCycleLabel')}
+                    </span>
+                    <span className="block text-xs text-[var(--ink-muted)] mt-0.5">
+                      {t('weather.timeCycleDesc')}
+                    </span>
+                  </div>
+                  <div
+                    role="group"
+                    aria-labelledby="time-cycle-label"
+                    className="segmented-track inline-grid grid-cols-2 gap-1 min-w-[230px] shrink-0"
+                  >
+                    {VALID_TIME_CYCLE_MODES.map((mode) => {
+                      const active = settings.timeCycleMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          data-testid={`settings-time-mode-${mode}`}
+                          aria-pressed={active}
+                          onClick={() => onUpdateSettings({ timeCycleMode: mode })}
+                          className={`btn-tactile segmented-item min-h-[38px] px-3 py-1.5 text-xs font-bold whitespace-nowrap cursor-pointer ${
+                            active ? 'segmented-item-active' : 'segmented-item-idle'
+                          }`}
+                        >
+                          {t(`weather.timeModes.${mode}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Hour Scrubber & Quick Presets */}
+                <div className="space-y-2.5 pt-2 border-t glass-divider">
+                  <div className="grid grid-cols-[1fr_auto] sm:grid-cols-[180px_1fr_64px] items-center gap-2 sm:gap-4">
+                    <label
+                      htmlFor="settings-fixed-hour"
+                      className="text-sm font-semibold text-[var(--ink-primary)]"
+                    >
+                      {t('weather.hourSliderLabel')}
+                    </label>
+                    <input
+                      id="settings-fixed-hour"
+                      data-testid="settings-hour-slider"
+                      type="range"
+                      min={0}
+                      max={23.75}
+                      step={0.25}
+                      value={settings.fixedTimeHour}
+                      onChange={(event) =>
+                        onUpdateSettings({
+                          timeCycleMode: 'fixed',
+                          fixedTimeHour: Number(event.target.value),
+                        })
+                      }
+                      className="tactile-range w-full col-span-2 sm:col-span-1"
+                    />
+                    <span className="text-sm font-semibold text-[var(--accent-sky)] tabular-nums text-right row-start-1 col-start-2 sm:row-start-auto sm:col-start-auto">
+                      {formatTimeOfDay(settings.fixedTimeHour)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {(
+                      [
+                        { id: 'dawn', icon: Sunrise },
+                        { id: 'noon', icon: Sun },
+                        { id: 'dusk', icon: Sunset },
+                        { id: 'night', icon: Moon },
+                      ] as readonly {
+                        readonly id: TimePresetId;
+                        readonly icon: typeof Sun;
+                      }[]
+                    ).map(({ id, icon: Icon }) => {
+                      const presetHour = TIME_PRESET_HOURS[id];
+                      const active =
+                        settings.timeCycleMode === 'fixed' &&
+                        Math.abs(settings.fixedTimeHour - presetHour) < 0.35;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          data-testid={`settings-time-preset-${id}`}
+                          aria-pressed={active}
+                          onClick={() =>
+                            onUpdateSettings({
+                              timeCycleMode: 'fixed',
+                              fixedTimeHour: presetHour,
+                            })
+                          }
+                          className={`btn-tactile min-h-[40px] px-3 py-1.5 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                            active ? 'pill-option pill-option-active' : 'pill-option'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{t(`weather.presets.${id}`)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Procedural Weather Selector */}
+              <div className="glass-subcard p-3.5 sm:p-4 space-y-3">
+                <div>
+                  <span
+                    id="weather-mode-label"
+                    className="block text-sm font-semibold text-[var(--ink-primary)]"
+                  >
+                    {t('weather.weatherModeLabel')}
+                  </span>
+                  <span className="block text-xs text-[var(--ink-muted)] mt-0.5">
+                    {t('weather.weatherModeDesc')}
+                  </span>
+                </div>
+                <div
+                  role="group"
+                  aria-labelledby="weather-mode-label"
+                  className="grid grid-cols-2 sm:grid-cols-4 gap-2"
+                >
+                  {VALID_WEATHER_MODES.map((mode) => {
+                    const active = settings.weatherMode === mode;
+                    const Icon =
+                      mode === 'light_rain'
+                        ? CloudRain
+                        : mode === 'mist'
+                          ? CloudFog
+                          : mode === 'clear'
+                            ? Sun
+                            : Sparkles;
+                    return (
+                      <button
+                        key={mode}
+                        type="button"
+                        data-testid={`settings-weather-${mode}`}
+                        aria-pressed={active}
+                        onClick={() => onUpdateSettings({ weatherMode: mode })}
+                        className={`btn-tactile min-h-[42px] px-3 py-2 text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                          active ? 'pill-option pill-option-active' : 'pill-option'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{t(`weather.modes.${mode}`)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Forest Fireflies & Plaza Suspended Dust Toggle */}
+              <div className="glass-subcard p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span
+                    id="ambient-particles-label"
+                    className="block text-sm font-semibold text-[var(--ink-primary)]"
+                  >
+                    {t('weather.particlesLabel')}
+                  </span>
+                  <span className="block text-xs text-[var(--ink-muted)] mt-0.5">
+                    {t('weather.particlesHint')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  data-testid="settings-ambient-particles-switch"
+                  aria-checked={settings.ambientParticlesEnabled}
+                  aria-labelledby="ambient-particles-label"
+                  onClick={() =>
+                    onUpdateSettings({
+                      ambientParticlesEnabled: !settings.ambientParticlesEnabled,
+                    })
+                  }
+                  className={`btn-tactile min-w-[120px] min-h-[42px] px-4 py-2 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                    settings.ambientParticlesEnabled ? 'btn-lime-cta' : 'pill-option'
+                  }`}
+                >
+                  {settings.ambientParticlesEnabled
+                    ? t('common.enabled')
+                    : t('common.disabled')}
+                </button>
               </div>
             </section>
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { AvatarAppearance } from '../content/avatarCatalog';
-import type { PreviewAnimationPose } from '../core/avatar';
+import type { CreatorEmoteActionId, PreviewAnimationPose } from '../core/avatar';
 import { sharedAssetManager } from './assetManager';
 import { createMitoRig } from './mitoRigBuilder';
 import { createManagedWebGLContext, disposeObject3DTree } from './webglRuntime';
@@ -31,6 +31,8 @@ export interface MitoStudioController {
   updateAppearance(appearance: AvatarAppearance): void;
   setViewPreset(angle: StudioAnglePreset, zoom: StudioZoomPreset): void;
   setAnimationPose(pose: PreviewAnimationPose): void;
+  triggerAction(action: CreatorEmoteActionId): void;
+  setLoopingAction(action: CreatorEmoteActionId | null): void;
   setReducedMotion(reducedMotion: boolean): void;
   getTelemetry(): MitoStudioTelemetry;
   dispose(): void;
@@ -41,9 +43,9 @@ function getPresetCameraFrame(
   zoom: StudioZoomPreset
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
   const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.62 : Math.PI;
-  const distance = zoom === 1 ? 3.15 : zoom === 1.25 ? 2.15 : 1.28;
-  const targetY = zoom === 1 ? 0.76 : zoom === 1.25 ? 0.96 : 1.22;
-  const cameraY = targetY + (zoom === 1 ? 0.2 : zoom === 1.25 ? 0.12 : 0.03);
+  const distance = zoom === 1 ? 5.05 : zoom === 1.25 ? 2.95 : 1.65;
+  const targetY = zoom === 1 ? 0.22 : zoom === 1.25 ? 0.84 : 1.18;
+  const cameraY = targetY + (zoom === 1 ? 0.42 : zoom === 1.25 ? 0.18 : 0.06);
   return {
     position: new THREE.Vector3(
       Math.sin(yaw) * distance,
@@ -56,71 +58,188 @@ function getPresetCameraFrame(
 
 function buildStudioPedestal(): THREE.Group {
   const pedestal = new THREE.Group();
-  pedestal.name = 'AldeaBrisaStudioPedestal';
+  pedestal.name = 'AldeaBrisaFloatingIslandPedestal';
 
-  // Terracotta stone base ring
-  const stoneBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.95, 1.08, 0.18, 9),
-    new THREE.MeshStandardMaterial({
-      color: '#b47449',
-      roughness: 0.9,
-      metalness: 0.04,
-      flatShading: true,
-    })
-  );
-  stoneBase.position.y = -0.14;
-  stoneBase.receiveShadow = true;
-  pedestal.add(stoneBase);
-
-  // Soft beveled Low Poly grass cap flush at Y = 0
-  const grassCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.88, 0.96, 0.08, 9),
-    new THREE.MeshStandardMaterial({
-      color: '#5fa843',
-      roughness: 0.85,
-      metalness: 0.02,
-      flatShading: true,
-    })
-  );
-  grassCap.position.y = -0.04;
-  grassCap.receiveShadow = true;
-  pedestal.add(grassCap);
-
-  // Decorative perimeter stone pebbles & wildflowers
-  const pebbleMat = new THREE.MeshStandardMaterial({
-    color: '#8f969e',
-    roughness: 0.88,
+  // Faceted tapering floating cliff body underneath
+  const cliffMainMat = new THREE.MeshStandardMaterial({
+    color: '#9e6b49',
+    roughness: 0.92,
+    metalness: 0.03,
     flatShading: true,
   });
-  const flowerMat = new THREE.MeshStandardMaterial({
-    color: '#d4b262',
-    roughness: 0.84,
-    metalness: 0.04,
+  const cliffShadeMat = new THREE.MeshStandardMaterial({
+    color: '#6e4c3a',
+    roughness: 0.94,
+    metalness: 0.03,
     flatShading: true,
   });
 
-  const pebblePositions: readonly [number, number, number][] = [
-    [-0.62, 0.02, 0.42],
-    [0.65, 0.02, 0.35],
-    [-0.55, 0.02, -0.52],
-    [0.54, 0.02, -0.48],
+  const cliffCore = new THREE.Mesh(new THREE.ConeGeometry(1.16, 0.94, 9), cliffMainMat);
+  cliffCore.rotation.x = Math.PI;
+  cliffCore.position.y = -0.58;
+  cliffCore.receiveShadow = true;
+  pedestal.add(cliffCore);
+
+  // Secondary angular rock wedges for sculpted floating silhouette
+  const wedgeSpecs: readonly [number, number, number, number, number][] = [
+    [-0.54, -0.44, 0.34, 0.42, 0.56],
+    [0.58, -0.42, 0.28, 0.38, 0.52],
+    [0.12, -0.5, -0.52, 0.46, 0.6],
+    [-0.22, -0.68, 0.18, 0.28, 0.42],
   ];
-  for (const [x, y, z] of pebblePositions) {
-    const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 0), pebbleMat);
-    pebble.scale.set(1.25, 0.65, 1);
-    pebble.position.set(x, y, z);
-    pedestal.add(pebble);
+  for (let i = 0; i < wedgeSpecs.length; i += 1) {
+    const [x, y, z, radius, height] = wedgeSpecs[i];
+    const wedge = new THREE.Mesh(
+      new THREE.ConeGeometry(radius, height, 6),
+      i % 2 === 0 ? cliffShadeMat : cliffMainMat
+    );
+    wedge.rotation.x = Math.PI;
+    wedge.rotation.y = i * 0.9;
+    wedge.position.set(x, y, z);
+    pedestal.add(wedge);
   }
 
-  const flowerPositions: readonly [number, number][] = [
-    [-0.68, 0.14],
-    [0.7, -0.1],
-    [0.45, 0.58],
+  // Stepped vivid lime-emerald polygonal grass rim flush below Y = 0
+  const grassEdgeMat = new THREE.MeshStandardMaterial({
+    color: '#67b43b',
+    roughness: 0.86,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const grassTopMat = new THREE.MeshStandardMaterial({
+    color: '#88cf46',
+    roughness: 0.84,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const grassUnderRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.18, 1.12, 0.14, 10),
+    grassEdgeMat
+  );
+  grassUnderRim.position.y = -0.11;
+  grassUnderRim.receiveShadow = true;
+  pedestal.add(grassUnderRim);
+
+  const grassTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.14, 1.2, 0.07, 10),
+    grassTopMat
+  );
+  grassTop.position.y = -0.035;
+  grassTop.receiveShadow = true;
+  pedestal.add(grassTop);
+
+  // Warm circular stone-paved courtyard flush at Y = 0 so Mito's boots sit grounded
+  const plazaStoneMat = new THREE.MeshStandardMaterial({
+    color: '#d9ccb0',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const plazaBorderMat = new THREE.MeshStandardMaterial({
+    color: '#b8a98d',
+    roughness: 0.92,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const stoneOuter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.84, 0.88, 0.03, 10),
+    plazaBorderMat
+  );
+  stoneOuter.position.y = -0.015;
+  stoneOuter.receiveShadow = true;
+  pedestal.add(stoneOuter);
+
+  const stoneCenter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.76, 0.78, 0.022, 10),
+    plazaStoneMat
+  );
+  stoneCenter.position.y = -0.008;
+  stoneCenter.receiveShadow = true;
+  pedestal.add(stoneCenter);
+
+  // Angular boulders along rim
+  const boulderMat = new THREE.MeshStandardMaterial({
+    color: '#8c949c',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const boulderSpecs: readonly [number, number, number, number][] = [
+    [-0.82, 0.04, 0.42, 0.11],
+    [0.86, 0.05, 0.34, 0.13],
+    [-0.74, 0.03, -0.58, 0.1],
+    [0.72, 0.04, -0.56, 0.11],
   ];
-  for (const [x, z] of flowerPositions) {
-    const bloom = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), flowerMat);
-    bloom.position.set(x, 0.045, z);
-    pedestal.add(bloom);
+  for (const [x, y, z, r] of boulderSpecs) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), boulderMat);
+    rock.scale.set(1.25, 0.72, 1.05);
+    rock.position.set(x, y, z);
+    rock.receiveShadow = true;
+    pedestal.add(rock);
+  }
+
+  // Stylized low-poly grass blades & white daisy wildflowers with warm gold centers
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: '#4e9b34',
+    roughness: 0.86,
+    metalness: 0.02,
+    flatShading: true,
+  });
+  const petalMat = new THREE.MeshStandardMaterial({
+    color: '#f8fafc',
+    roughness: 0.82,
+    metalness: 0.01,
+    flatShading: true,
+  });
+  const centerMat = new THREE.MeshStandardMaterial({
+    color: '#f2c144',
+    roughness: 0.8,
+    metalness: 0.02,
+    flatShading: true,
+  });
+
+  const tuftCoords: readonly [number, number, number][] = [
+    [-0.92, 0.16, 0.25],
+    [-0.84, 0.28, -0.35],
+    [0.92, 0.14, -0.25],
+    [0.82, 0.38, 0.4],
+    [-0.58, 0.72, 0.15],
+    [0.54, 0.74, -0.2],
+  ];
+  for (const [x, z, tilt] of tuftCoords) {
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.22, 4), bladeMat);
+    blade.position.set(x, 0.09, z);
+    blade.rotation.z = tilt;
+    pedestal.add(blade);
+  }
+
+  const flowerCoords: readonly [number, number][] = [
+    [-0.78, 0.44],
+    [-0.88, 0.24],
+    [0.82, 0.42],
+    [0.92, 0.18],
+    [0.56, -0.74],
+  ];
+  for (const [x, z] of flowerCoords) {
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.01, 0.012, 0.1, 4),
+      bladeMat
+    );
+    stem.position.set(x, 0.04, z);
+    pedestal.add(stem);
+
+    const petals = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.036, 0.02, 6),
+      petalMat
+    );
+    petals.position.set(x, 0.095, z);
+    pedestal.add(petals);
+
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.022, 0), centerMat);
+    core.position.set(x, 0.11, z);
+    pedestal.add(core);
   }
 
   return pedestal;
@@ -135,6 +254,8 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   let disposed = false;
   let currentReducedMotion = options.reducedMotion;
   let currentPose: PreviewAnimationPose = options.initialPose ?? 'idle';
+  let loopingAction: CreatorEmoteActionId | null = null;
+  let jumpLoopCooldown = 0;
 
   const scene = new THREE.Scene();
   scene.environment = managed.environmentTexture;
@@ -155,8 +276,8 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   controls.enablePan = false;
   controls.enableDamping = !isSoftwareWebGL;
   controls.dampingFactor = 0.08;
-  controls.minDistance = 1.15;
-  controls.maxDistance = 5.0;
+  controls.minDistance = 1.25;
+  controls.maxDistance = 6.0;
   controls.minPolarAngle = 0.45;
   controls.maxPolarAngle = Math.PI * 0.56;
   controls.update();
@@ -250,6 +371,14 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
         camera.position.copy(targetCameraPos);
         controls.target.copy(targetLookAt);
         transitioningCamera = false;
+      }
+    }
+
+    if (!currentReducedMotion && loopingAction === 'jump') {
+      jumpLoopCooldown -= dt;
+      if (jumpLoopCooldown <= 0) {
+        rig.triggerJump();
+        jumpLoopCooldown = 0.92;
       }
     }
 
@@ -349,8 +478,39 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
       requestImmediateRefresh();
     },
 
+    triggerAction(action: CreatorEmoteActionId) {
+      if (disposed || currentReducedMotion) return;
+      loopingAction = null;
+      rig.setLoopingEmote(null);
+      if (action === 'jump') {
+        rig.triggerJump();
+      } else {
+        rig.triggerEmote(action);
+      }
+      requestImmediateRefresh();
+    },
+
+    setLoopingAction(action: CreatorEmoteActionId | null) {
+      if (disposed) return;
+      loopingAction = currentReducedMotion ? null : action;
+      if (!loopingAction) {
+        rig.setLoopingEmote(null);
+      } else if (loopingAction === 'jump') {
+        rig.setLoopingEmote(null);
+        rig.triggerJump();
+        jumpLoopCooldown = 0.92;
+      } else {
+        rig.setLoopingEmote(loopingAction);
+      }
+      requestImmediateRefresh();
+    },
+
     setReducedMotion(reducedMotion: boolean) {
       currentReducedMotion = reducedMotion;
+      if (reducedMotion) {
+        loopingAction = null;
+        rig.setLoopingEmote(null);
+      }
       requestImmediateRefresh();
     },
 

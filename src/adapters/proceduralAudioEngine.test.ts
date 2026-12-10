@@ -189,6 +189,27 @@ test('createProceduralAudioEngine lazily unlocks, updates spatial mix, fires dif
     'Forest portal travel must synthesize ascending crystal bell arpeggio + harmonics'
   );
 
+  // Rain audio bed reacts smoothly to outdoor drizzle vs muffled indoor roof rain
+  const rainOutdoorMix = engine.updateSpatialListener({
+    zoneId: 'aldea_brisa_plaza',
+    x: 0,
+    z: 0,
+    cameraYaw: 0,
+    rainIntensity: 0.9,
+  });
+  assert.ok(rainOutdoorMix.weatherAudio.rainOutdoor > 0.1);
+  assert.equal(rainOutdoorMix.weatherAudio.rainIndoorMuffled, 0);
+
+  const rainIndoorMix = engine.updateSpatialListener({
+    zoneId: 'aldea_brisa_casa',
+    x: 0,
+    z: 0,
+    cameraYaw: 0,
+    rainIntensity: 0.9,
+  });
+  assert.equal(rainIndoorMix.weatherAudio.rainOutdoor, 0);
+  assert.ok(rainIndoorMix.weatherAudio.rainIndoorMuffled > 0.05);
+
   // Muting zeroes master gain cleanly without disposing
   engine.setPreferences({
     masterVolume: 80,

@@ -28,6 +28,8 @@ export interface AudioListenerState {
   readonly x: number;
   readonly z: number;
   readonly cameraYaw: number;
+  /** Optional 0..1 dynamic procedural rain intensity from weather system. */
+  readonly rainIntensity?: number;
 }
 
 export interface AudioVolumePreferences {
@@ -57,10 +59,17 @@ export interface ZoneAtmosphereWeights {
   readonly islandHeights: number;
 }
 
+export interface WeatherAudioWeights {
+  readonly rainOutdoor: number;
+  readonly rainIndoorMuffled: number;
+  readonly dropletChance: number;
+}
+
 export interface SpatialAudioMixSnapshot {
   readonly zoneId: WorldZoneId;
   readonly atmosphereProfile: ZoneAtmosphereProfile;
   readonly atmosphereWeights: ZoneAtmosphereWeights;
+  readonly weatherAudio: WeatherAudioWeights;
   readonly abandonedPortal: SpatialChannelState;
   readonly forestPortal: SpatialChannelState;
   readonly villagePortal: SpatialChannelState;
@@ -325,10 +334,19 @@ export function computeSpatialAudioMix(
     islandHeights: atmosphereProfile === 'island_heights' ? 1 : 0,
   };
 
+  const rawRain = clamp01(listener.rainIntensity ?? 0);
+  const isIndoor = atmosphereProfile === 'interior_warm';
+  const weatherAudio: WeatherAudioWeights = {
+    rainOutdoor: isIndoor ? 0 : rawRain,
+    rainIndoorMuffled: isIndoor ? rawRain * 0.58 : 0,
+    dropletChance: isIndoor ? 0 : clamp01((rawRain - 0.12) / 0.88),
+  };
+
   return {
     zoneId: listener.zoneId,
     atmosphereProfile,
     atmosphereWeights,
+    weatherAudio,
     abandonedPortal,
     forestPortal,
     villagePortal,

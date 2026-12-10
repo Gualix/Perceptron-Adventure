@@ -31,11 +31,15 @@ import {
 } from '../../core/adminAccess';
 import { SUPPORTED_LOCALES, type LocaleCode } from '../../core/i18n';
 import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
+import type { AtmospherePreferences } from '../../core/weatherSystem';
 import { WorldGeneratorStudio } from './WorldGeneratorStudio';
 
 interface RealAdminPanelProps {
   readonly apiBaseUrl: string;
   readonly locale: LocaleCode;
+  readonly atmosphere?: AtmospherePreferences;
+  readonly reducedMotion?: boolean;
+  readonly onUpdateAtmosphere?: (patch: Partial<AtmospherePreferences>) => void;
   readonly onBack: () => void;
   readonly onOpenAccount?: () => void;
   readonly onWalkTestZone?: (zoneId: ExtendedWorldZoneId) => void;
@@ -71,6 +75,9 @@ const ALL_USER_ROLES: readonly UserRole[] = [
 export function RealAdminPanel({
   apiBaseUrl,
   locale,
+  atmosphere,
+  reducedMotion,
+  onUpdateAtmosphere,
   onBack,
   onOpenAccount,
   onWalkTestZone,
@@ -467,18 +474,14 @@ export function RealAdminPanel({
       </header>
 
       {gateState !== 'ready' && localStudioOpen ? (
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6 space-y-4">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setLocalStudioOpen(false)}
-              className="btn-tactile pill-option px-3.5 py-1.5 text-xs font-semibold cursor-pointer"
-            >
-              {t('adminReal.openAccountCta')}
-            </button>
-          </div>
-          <WorldGeneratorStudio onWalkTestZone={onWalkTestZone} t={t} />
-        </main>
+        <WorldGeneratorStudio
+          initialAtmosphere={atmosphere}
+          onAtmosphereChange={onUpdateAtmosphere}
+          reducedMotion={reducedMotion}
+          onWalkTestZone={onWalkTestZone}
+          onExit={() => setLocalStudioOpen(false)}
+          t={t}
+        />
       ) : null}
 
       {!localStudioOpen && gateState === 'loading' ? (
@@ -1313,7 +1316,11 @@ export function RealAdminPanel({
               {activeTab === 'world_generator' ? (
                 <WorldGeneratorStudio
                   apiBaseUrl={apiBaseUrl}
+                  initialAtmosphere={atmosphere}
+                  onAtmosphereChange={onUpdateAtmosphere}
+                  reducedMotion={reducedMotion}
                   onWalkTestZone={onWalkTestZone}
+                  onExit={() => setActiveTab('metrics')}
                   t={t}
                 />
               ) : null}

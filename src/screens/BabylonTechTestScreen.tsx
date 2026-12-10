@@ -6,15 +6,21 @@ import {
   Box,
   ChevronDown,
   ChevronUp,
+  Clock,
   Cloud,
+  CloudFog,
+  CloudRain,
   Compass,
   Eye,
+  Moon,
   Play,
   RotateCcw,
   Save,
   ShieldCheck,
   Signpost,
+  Sparkles,
   Sun,
+  Sunrise,
   Sunset,
   Video,
   Volume2,
@@ -83,6 +89,17 @@ import type { PrimaryAgentSlug } from '../core/saveMigrations';
 import type { SaveSlotNumber } from '../core/saves';
 import type { DioramaPalette } from '../core/settings';
 import {
+  DEFAULT_ATMOSPHERE_PREFERENCES,
+  formatTimeOfDay,
+  TIME_PRESET_HOURS,
+  VALID_TIME_CYCLE_MODES,
+  VALID_WEATHER_MODES,
+  type AtmospherePreferences,
+  type TimeCycleMode,
+  type TimePresetId,
+  type WeatherMode,
+} from '../core/weatherSystem';
+import {
   E08_BUDGET_LIMITS,
   evaluateSceneBudgetCompliance,
   type RenderQualityPreset,
@@ -132,6 +149,11 @@ interface BabylonTechTestScreenProps {
   readonly musicVolume?: number;
   readonly sfxVolume?: number;
   readonly audioMuted?: boolean;
+  readonly timeCycleMode?: TimeCycleMode;
+  readonly fixedTimeHour?: number;
+  readonly weatherMode?: WeatherMode;
+  readonly ambientParticlesEnabled?: boolean;
+  readonly onUpdateAtmosphere?: (patch: Partial<AtmospherePreferences>) => void;
   readonly onToggleAudioMuted?: () => void;
   readonly onChangePalette: (palette: DioramaPalette) => void;
   readonly onSaveSafePoint: (
@@ -172,6 +194,11 @@ export function BabylonTechTestScreen({
   musicVolume = 65,
   sfxVolume = 80,
   audioMuted,
+  timeCycleMode,
+  fixedTimeHour,
+  weatherMode,
+  ambientParticlesEnabled,
+  onUpdateAtmosphere,
   onToggleAudioMuted,
   onChangePalette,
   onSaveSafePoint,
@@ -210,6 +237,32 @@ export function BabylonTechTestScreen({
   const initialIndicatorsRef = useRef(npcIndicators);
   const [localAudioMuted, setLocalAudioMuted] = useState(false);
   const effectiveAudioMuted = audioMuted ?? localAudioMuted;
+  const [localAtmosphere, setLocalAtmosphere] = useState<AtmospherePreferences>(() => ({
+    timeCycleMode: timeCycleMode ?? DEFAULT_ATMOSPHERE_PREFERENCES.timeCycleMode,
+    fixedTimeHour: fixedTimeHour ?? DEFAULT_ATMOSPHERE_PREFERENCES.fixedTimeHour,
+    weatherMode: weatherMode ?? DEFAULT_ATMOSPHERE_PREFERENCES.weatherMode,
+    ambientParticlesEnabled:
+      ambientParticlesEnabled ?? DEFAULT_ATMOSPHERE_PREFERENCES.ambientParticlesEnabled,
+  }));
+  const effectiveAtmosphere = useMemo<AtmospherePreferences>(
+    () => ({
+      timeCycleMode: timeCycleMode ?? localAtmosphere.timeCycleMode,
+      fixedTimeHour: fixedTimeHour ?? localAtmosphere.fixedTimeHour,
+      weatherMode: weatherMode ?? localAtmosphere.weatherMode,
+      ambientParticlesEnabled:
+        ambientParticlesEnabled ?? localAtmosphere.ambientParticlesEnabled,
+    }),
+    [timeCycleMode, fixedTimeHour, weatherMode, ambientParticlesEnabled, localAtmosphere]
+  );
+  const initialAtmosphereRef = useRef<AtmospherePreferences>(effectiveAtmosphere);
+  const handleUpdateAtmosphere = useCallback(
+    (patch: Partial<AtmospherePreferences>) => {
+      setLocalAtmosphere((prev) => ({ ...prev, ...patch }));
+      onUpdateAtmosphere?.(patch);
+    },
+    [onUpdateAtmosphere]
+  );
+  const [weatherMenuOpen, setWeatherMenuOpen] = useState(false);
   const initialAudioPrefsRef = useRef({
     masterVolume,
     musicVolume,
@@ -368,6 +421,7 @@ export function BabylonTechTestScreen({
           initialNpcIndicators: initialIndicatorsRef.current,
           initialNimboFollowing: Boolean(storyFlagsRef.current.flag_nimbo_joined),
           initialFirstEcoCleared: Boolean(storyFlagsRef.current.flag_first_eco_cleared),
+          initialAtmosphere: initialAtmosphereRef.current,
           reducedMotion: initialReducedRef.current,
           onTelemetry: (snap) => {
             if (!cancelled) {
@@ -464,6 +518,10 @@ export function BabylonTechTestScreen({
   useEffect(() => {
     controllerRef.current?.setAppearance(profile.appearance);
   }, [profile.appearance]);
+
+  useEffect(() => {
+    controllerRef.current?.setAtmospherePreferences(effectiveAtmosphere);
+  }, [effectiveAtmosphere]);
 
   const nimboJoined = Boolean(storyFlags.flag_nimbo_joined);
   const firstEcoCleared = Boolean(storyFlags.flag_first_eco_cleared);
@@ -882,6 +940,10 @@ export function BabylonTechTestScreen({
   const playerYaw = telemetry?.playerYaw ?? 0;
   const solarCycleMode = telemetry?.solarCycleMode ?? 'auto';
   const solarPhase = telemetry?.solarPhase ?? 0.14;
+  const liveTimeOfDayHours =
+    telemetry?.timeOfDayHours ?? effectiveAtmosphere.fixedTimeHour;
+  const liveWeatherCondition = telemetry?.weatherCondition ?? 'clear';
+  const liveDiurnalPeriod = telemetry?.diurnalPeriod ?? 'day';
   const isTransitioning =
     telemetry?.transitionState === 'loading' ||
     telemetry?.transitionState === 'disposing';
@@ -918,6 +980,8 @@ export function BabylonTechTestScreen({
       data-tracked-quest={trackedQuest?.def.id ?? 'none'}
       data-active-quests={activeQuestCount}
       data-active-objectives={activeObjectives.length}
+      data-weather-condition={liveWeatherCondition}
+      data-time-of-day={liveTimeOfDayHours.toFixed(2)}
       data-completed-quests={completedQuestCount}
       data-dialogue-open={activeDialogue ? 'true' : 'false'}
       data-journal-open={journalOpen ? 'true' : 'false'}
@@ -981,6 +1045,223 @@ export function BabylonTechTestScreen({
                 : t('audio.soundOn')}
             </span>
           </button>
+
+          {/* Compact Live Time & Weather HUD Control */}
+          <div className="relative">
+            <button
+              type="button"
+              data-testid="hud-weather-toggle-btn"
+              aria-expanded={weatherMenuOpen}
+              aria-label={t('weather.hudButtonAria')}
+              onClick={() => setWeatherMenuOpen((prev) => !prev)}
+              className={`btn-tactile inline-flex min-h-[44px] items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                weatherMenuOpen ? 'pill-option pill-option-active' : 'btn-neu-stone'
+              }`}
+            >
+              {liveWeatherCondition === 'light_rain' ? (
+                <CloudRain
+                  className="h-4 w-4 shrink-0 text-[var(--accent-sky)]"
+                  aria-hidden="true"
+                />
+              ) : liveWeatherCondition === 'mist' ? (
+                <CloudFog
+                  className="h-4 w-4 shrink-0 text-[var(--accent-sky)]"
+                  aria-hidden="true"
+                />
+              ) : liveDiurnalPeriod === 'night' ? (
+                <Moon
+                  className="h-4 w-4 shrink-0 text-[var(--accent-sky)]"
+                  aria-hidden="true"
+                />
+              ) : liveDiurnalPeriod === 'dusk' ? (
+                <Sunset
+                  className="h-4 w-4 shrink-0 text-[var(--accent-gold)]"
+                  aria-hidden="true"
+                />
+              ) : liveDiurnalPeriod === 'dawn' ? (
+                <Sunrise
+                  className="h-4 w-4 shrink-0 text-[var(--accent-gold)]"
+                  aria-hidden="true"
+                />
+              ) : (
+                <Sun
+                  className="h-4 w-4 shrink-0 text-[var(--accent-gold)]"
+                  aria-hidden="true"
+                />
+              )}
+              <span className="tabular-nums">{formatTimeOfDay(liveTimeOfDayHours)}</span>
+              <span className="hidden sm:inline text-[11px] opacity-80">
+                · {t(`weather.conditions.${liveWeatherCondition}`)}
+              </span>
+            </button>
+
+            {weatherMenuOpen ? (
+              <div
+                data-testid="hud-weather-popover"
+                className="glass-modal elevation-3 absolute left-0 mt-2 w-72 sm:w-80 p-3.5 space-y-3 z-40"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-[var(--accent-sky)]">
+                    <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('weather.hudTitle')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setWeatherMenuOpen(false)}
+                    aria-label={t('common.close')}
+                    className="btn-tactile pill-option h-7 w-7 inline-flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
+                {/* 24h Cycle Mode */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-bold text-[var(--ink-secondary)]">
+                      {t('weather.timeCycleLabel')}
+                    </span>
+                    <span className="font-mono font-bold text-[var(--accent-gold)] tabular-nums">
+                      {formatTimeOfDay(liveTimeOfDayHours)} ·{' '}
+                      {t(`weather.periods.${liveDiurnalPeriod}`)}
+                    </span>
+                  </div>
+                  <div className="segmented-track grid grid-cols-2 gap-1">
+                    {VALID_TIME_CYCLE_MODES.map((mode) => {
+                      const active = effectiveAtmosphere.timeCycleMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            handleUpdateAtmosphere({
+                              timeCycleMode: mode,
+                              fixedTimeHour:
+                                mode === 'fixed'
+                                  ? liveTimeOfDayHours
+                                  : effectiveAtmosphere.fixedTimeHour,
+                            })
+                          }
+                          className={`btn-tactile segmented-item min-h-[32px] px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                            active ? 'segmented-item-active' : 'segmented-item-idle'
+                          }`}
+                        >
+                          {t(`weather.timeModes.${mode}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={23.75}
+                    step={0.25}
+                    value={Number(liveTimeOfDayHours.toFixed(2))}
+                    aria-label={t('weather.hourSliderLabel')}
+                    onChange={(event) => {
+                      const hour = Number(event.target.value);
+                      if (Number.isFinite(hour)) {
+                        handleUpdateAtmosphere({
+                          timeCycleMode: 'fixed',
+                          fixedTimeHour: hour,
+                        });
+                      }
+                    }}
+                    className="w-full accent-[var(--accent-gold)] cursor-pointer"
+                  />
+                  <div className="grid grid-cols-4 gap-1">
+                    {(['dawn', 'noon', 'dusk', 'night'] as readonly TimePresetId[]).map(
+                      (preset) => {
+                        const presetHour = TIME_PRESET_HOURS[preset];
+                        const active =
+                          effectiveAtmosphere.timeCycleMode === 'fixed' &&
+                          Math.abs(effectiveAtmosphere.fixedTimeHour - presetHour) < 0.4;
+                        return (
+                          <button
+                            key={preset}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              handleUpdateAtmosphere({
+                                timeCycleMode: 'fixed',
+                                fixedTimeHour: presetHour,
+                              })
+                            }
+                            className={`btn-tactile min-h-[30px] px-1.5 py-1 text-[10px] font-bold cursor-pointer ${
+                              active ? 'pill-option pill-option-active' : 'pill-option'
+                            }`}
+                          >
+                            {t(`weather.presets.${preset}`)}
+                          </button>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+
+                {/* Weather Mode */}
+                <div className="space-y-1.5 pt-2 border-t glass-divider">
+                  <span className="block text-[11px] font-bold text-[var(--ink-secondary)]">
+                    {t('weather.weatherModeLabel')}
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {VALID_WEATHER_MODES.map((mode) => {
+                      const active = effectiveAtmosphere.weatherMode === mode;
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => handleUpdateAtmosphere({ weatherMode: mode })}
+                          className={`btn-tactile min-h-[32px] px-2 py-1 text-[11px] font-bold cursor-pointer ${
+                            active ? 'pill-option pill-option-active' : 'pill-option'
+                          }`}
+                        >
+                          {t(`weather.modes.${mode}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Ambient Fireflies & Plaza Dust Toggle */}
+                <div className="flex items-center justify-between gap-2 pt-2 border-t glass-divider">
+                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-[var(--ink-primary)]">
+                    <Sparkles
+                      className="h-3.5 w-3.5 shrink-0 text-[var(--accent-lime)]"
+                      aria-hidden="true"
+                    />
+                    <span>{t('weather.particlesLabel')}</span>
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={effectiveAtmosphere.ambientParticlesEnabled}
+                    onClick={() =>
+                      handleUpdateAtmosphere({
+                        ambientParticlesEnabled:
+                          !effectiveAtmosphere.ambientParticlesEnabled,
+                      })
+                    }
+                    className={`btn-tactile relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border-2 transition-colors cursor-pointer ${
+                      effectiveAtmosphere.ambientParticlesEnabled
+                        ? 'border-[var(--accent-emerald)] bg-[var(--accent-lime)]'
+                        : 'border-[var(--panel-border-strong)] bg-[var(--inset-bg)]'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                        effectiveAtmosphere.ambientParticlesEnabled
+                          ? 'translate-x-5'
+                          : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
         </div>
 
         {telemetry ? (
@@ -2026,9 +2307,8 @@ export function BabylonTechTestScreen({
                           <span>{t('techDemo3d.solarCycleLabel')}</span>
                         </span>
                         <span className="text-[10px] font-bold tabular-nums text-[var(--ink-muted)]">
-                          {solarPhase < 0.35
-                            ? t('techDemo3d.solarNoon')
-                            : t('techDemo3d.solarGoldenSunset')}
+                          {formatTimeOfDay(liveTimeOfDayHours)} ·{' '}
+                          {t(`weather.conditions.${liveWeatherCondition}`)}
                         </span>
                       </div>
                       <div className="grid grid-cols-[0.72fr_0.95fr_1.33fr] gap-1.5">
@@ -2036,7 +2316,10 @@ export function BabylonTechTestScreen({
                           type="button"
                           data-testid="solar-auto-btn"
                           aria-pressed={solarCycleMode === 'auto'}
-                          onClick={() => controllerRef.current?.setSolarCycleMode('auto')}
+                          onClick={() => {
+                            handleUpdateAtmosphere({ timeCycleMode: 'auto' });
+                            controllerRef.current?.setSolarCycleMode('auto');
+                          }}
                           className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold cursor-pointer ${
                             solarCycleMode === 'auto'
                               ? 'pill-option pill-option-active'
@@ -2049,7 +2332,13 @@ export function BabylonTechTestScreen({
                           type="button"
                           data-testid="solar-noon-btn"
                           aria-pressed={solarCycleMode === 'manual' && solarPhase <= 0.12}
-                          onClick={() => controllerRef.current?.setSolarPhase(0)}
+                          onClick={() => {
+                            handleUpdateAtmosphere({
+                              timeCycleMode: 'fixed',
+                              fixedTimeHour: 12,
+                            });
+                            controllerRef.current?.setSolarPhase(0);
+                          }}
                           className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                             solarCycleMode === 'manual' && solarPhase <= 0.12
                               ? 'pill-option pill-option-active'
@@ -2063,7 +2352,13 @@ export function BabylonTechTestScreen({
                           type="button"
                           data-testid="solar-sunset-btn"
                           aria-pressed={solarCycleMode === 'manual' && solarPhase >= 0.88}
-                          onClick={() => controllerRef.current?.setSolarPhase(1)}
+                          onClick={() => {
+                            handleUpdateAtmosphere({
+                              timeCycleMode: 'fixed',
+                              fixedTimeHour: 18.2,
+                            });
+                            controllerRef.current?.setSolarPhase(1);
+                          }}
                           className={`btn-tactile min-h-[34px] px-2 py-1 text-[11px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer ${
                             solarCycleMode === 'manual' && solarPhase >= 0.88
                               ? 'pill-option pill-option-active'
@@ -2087,11 +2382,37 @@ export function BabylonTechTestScreen({
                         onChange={(event) => {
                           const pct = Number(event.target.value);
                           if (Number.isFinite(pct)) {
-                            controllerRef.current?.setSolarPhase(pct / 100);
+                            const nextPhase = pct / 100;
+                            handleUpdateAtmosphere({
+                              timeCycleMode: 'fixed',
+                              fixedTimeHour: 12 + nextPhase * 6.2,
+                            });
+                            controllerRef.current?.setSolarPhase(nextPhase);
                           }
                         }}
                         className="w-full accent-[var(--accent-gold)] cursor-pointer"
                       />
+                      <div className="grid grid-cols-4 gap-1 pt-1">
+                        {VALID_WEATHER_MODES.map((mode) => {
+                          const active = effectiveAtmosphere.weatherMode === mode;
+                          return (
+                            <button
+                              key={mode}
+                              type="button"
+                              data-testid={`dock-weather-${mode}-btn`}
+                              aria-pressed={active}
+                              onClick={() =>
+                                handleUpdateAtmosphere({ weatherMode: mode })
+                              }
+                              className={`btn-tactile min-h-[30px] px-1.5 py-1 text-[10px] font-bold cursor-pointer truncate ${
+                                active ? 'pill-option pill-option-active' : 'pill-option'
+                              }`}
+                            >
+                              {t(`weather.modes.${mode}`)}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
                   </div>
                 </div>

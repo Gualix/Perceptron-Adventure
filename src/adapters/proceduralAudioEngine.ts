@@ -140,6 +140,10 @@ interface ActiveGraph {
   readonly forestPulseGain: GainNode;
   readonly islandHeightsGain: GainNode;
 
+  // Weather ambience beds (gentle light rain + warm muffled interior rain)
+  readonly rainOutdoorGain: GainNode;
+  readonly rainIndoorGain: GainNode;
+
   // Spatial portal continuous channels
   readonly abandonedWindGain: GainNode;
   readonly abandonedPanner: ReturnType<typeof createStereoPannerOrFallback>;
@@ -389,6 +393,55 @@ function buildAudioGraph(ctx: AudioContext): ActiveGraph {
   villageOsc.start(now);
   stoppables.push(villageOsc);
 
+  // 9. Procedural Soft Light Rain Bed (dual-bandpass outdoor drizzle + warm roof hush indoors)
+  const rainNoiseFine = createLoopingNoise(1.24);
+  const rainFineFilter = ctx.createBiquadFilter();
+  rainFineFilter.type = 'bandpass';
+  rainFineFilter.frequency.setValueAtTime(1850, now);
+  rainFineFilter.Q.setValueAtTime(0.75, now);
+
+  const rainNoiseBody = createLoopingNoise(0.92);
+  const rainBodyFilter = ctx.createBiquadFilter();
+  rainBodyFilter.type = 'bandpass';
+  rainBodyFilter.frequency.setValueAtTime(540, now);
+  rainBodyFilter.Q.setValueAtTime(0.6, now);
+
+  const rainGustLfo = ctx.createOscillator();
+  rainGustLfo.type = 'sine';
+  rainGustLfo.frequency.setValueAtTime(0.14, now);
+  const rainGustDepth = ctx.createGain();
+  rainGustDepth.gain.setValueAtTime(240, now);
+  rainGustLfo.connect(rainGustDepth);
+  rainGustDepth.connect(rainFineFilter.frequency);
+  rainGustLfo.start(now);
+  stoppables.push(rainGustLfo);
+
+  const rainFineMix = ctx.createGain();
+  rainFineMix.gain.setValueAtTime(0.65, now);
+  const rainBodyMix = ctx.createGain();
+  rainBodyMix.gain.setValueAtTime(0.5, now);
+
+  const rainOutdoorGain = ctx.createGain();
+  rainOutdoorGain.gain.setValueAtTime(0, now);
+
+  rainNoiseFine.connect(rainFineFilter);
+  rainFineFilter.connect(rainFineMix);
+  rainFineMix.connect(rainOutdoorGain);
+  rainNoiseBody.connect(rainBodyFilter);
+  rainBodyFilter.connect(rainBodyMix);
+  rainBodyMix.connect(rainOutdoorGain);
+  rainOutdoorGain.connect(ambienceBus);
+
+  const rainIndoorNoise = createLoopingNoise(0.82);
+  const rainIndoorFilter = ctx.createBiquadFilter();
+  rainIndoorFilter.type = 'lowpass';
+  rainIndoorFilter.frequency.setValueAtTime(340, now);
+  const rainIndoorGain = ctx.createGain();
+  rainIndoorGain.gain.setValueAtTime(0, now);
+  rainIndoorNoise.connect(rainIndoorFilter);
+  rainIndoorFilter.connect(rainIndoorGain);
+  rainIndoorGain.connect(ambienceBus);
+
   return {
     ctx,
     noiseBuffer,
@@ -401,6 +454,8 @@ function buildAudioGraph(ctx: AudioContext): ActiveGraph {
     forestFoliageGain,
     forestPulseGain,
     islandHeightsGain,
+    rainOutdoorGain,
+    rainIndoorGain,
     abandonedWindGain,
     abandonedPanner,
     forestPortalGain,
@@ -426,6 +481,7 @@ export function createProceduralAudioEngine(
 
   let nextRuinedCreakAt = 0;
   let nextForestChimeAt = 0;
+  let nextRainDropletAt = 0;
   let schedulerTimer: ReturnType<typeof setInterval> | null = null;
 
   const isSupported =
@@ -474,6 +530,18 @@ export function createProceduralAudioEngine(
       mix.atmosphereWeights.islandHeights * 0.16,
       now,
       0.25
+    );
+
+    // Gentle procedural light rain (outdoor breeze drizzle vs cozy muffled interior hush)
+    active.rainOutdoorGain.gain.setTargetAtTime(
+      mix.weatherAudio.rainOutdoor * (reducedMotion ? 0.12 : 0.2),
+      now,
+      0.38
+    );
+    active.rainIndoorGain.gain.setTargetAtTime(
+      mix.weatherAudio.rainIndoorMuffled * 0.14,
+      now,
+      0.38
     );
 
     // Spatial portal channels
@@ -645,6 +713,37 @@ export function createProceduralAudioEngine(
       const baseGap = reducedMotion ? 4.8 : 2.1;
       const densityScale = 1.25 - Math.min(0.6, forestChimeIntensity * 0.55);
       nextForestChimeAt = now + (baseGap + nextPseudoRandom() * 2.1) * densityScale;
+    }
+
+    // 3. Soft intermittent rain droplet accents when light rain is active outdoors
+    if (
+      !reducedMotion &&
+      lastMix.weatherAudio.dropletChance > 0.15 &&
+      now >= nextRainDropletAt
+    ) {
+      const dropPan = (nextPseudoRandom() * 2 - 1) * 0.78;
+      const panner = createStereoPannerOrFallback(graph.ctx);
+      panner.setPan(dropPan, now);
+      panner.output.connect(graph.ambienceBus);
+      const dropOsc = graph.ctx.createOscillator();
+      dropOsc.type = 'sine';
+      const baseFreq = 920 + nextPseudoRandom() * 680;
+      dropOsc.frequency.setValueAtTime(baseFreq, now);
+      dropOsc.frequency.exponentialRampToValueAtTime(baseFreq * 1.48, now + 0.045);
+      const dropEnv = graph.ctx.createGain();
+      const peak = 0.022 * lastMix.weatherAudio.dropletChance;
+      dropEnv.gain.setValueAtTime(0.0001, now);
+      dropEnv.gain.linearRampToValueAtTime(peak, now + 0.006);
+      dropEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.065);
+      dropOsc.connect(dropEnv);
+      dropEnv.connect(panner.input);
+      dropOsc.start(now);
+      dropOsc.stop(now + 0.075);
+
+      nextRainDropletAt =
+        now +
+        (0.65 + nextPseudoRandom() * 1.4) *
+          (1.2 - lastMix.weatherAudio.dropletChance * 0.45);
     }
   };
 

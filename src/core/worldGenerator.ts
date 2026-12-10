@@ -13,25 +13,39 @@
 import {
   WorldMapBlueprintSchema,
   type WorldBiomeKind,
+  type WorldCustomPalette,
   type WorldElevationProfile,
   type WorldFenceStyle,
+  type WorldHouseVariety,
   type WorldMapBlueprint,
+  type WorldPathStyle,
+  type WorldReliefStamp,
+  type WorldReliefStampMode,
   type WorldRiverMode,
+  type WorldRockDensity,
   type WorldSizeTier,
   type WorldTopologyKind,
   type WorldTreeDensity,
+  type WorldVillagePropsDensity,
 } from '../../packages/contracts/src/index';
 import { TERRITORY_LOCATION_DOSSIERS, type ExtendedWorldZoneId } from './territoryAtlas';
 
 export type {
   WorldBiomeKind,
+  WorldCustomPalette,
   WorldElevationProfile,
   WorldFenceStyle,
+  WorldHouseVariety,
   WorldMapBlueprint,
+  WorldPathStyle,
+  WorldReliefStamp,
+  WorldReliefStampMode,
   WorldRiverMode,
+  WorldRockDensity,
   WorldSizeTier,
   WorldTopologyKind,
   WorldTreeDensity,
+  WorldVillagePropsDensity,
 };
 
 export interface WorldSizeSpec {
@@ -79,6 +93,8 @@ export interface BridgePlacement {
   readonly width: number;
 }
 
+export type HouseArchitectureStyle = 'cottage' | 'two_story' | 'l_wing';
+
 export interface HousePlacement {
   readonly id: string;
   readonly x: number;
@@ -88,8 +104,18 @@ export interface HousePlacement {
   readonly width: number;
   readonly depth: number;
   readonly wallHeight: number;
+  readonly architecture: HouseArchitectureStyle;
   readonly accentStyle: 'bench' | 'firewood' | 'planter';
   readonly colliderRadius: number;
+}
+
+export interface VillagePropPlacement {
+  readonly id: string;
+  readonly kind: 'well' | 'lantern' | 'bench' | 'barrel_cluster' | 'signpost';
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly rotY: number;
 }
 
 export interface WorkshopPlacement {
@@ -162,6 +188,7 @@ export interface SolvedGeneratedWorldLayout {
   readonly bridges: readonly BridgePlacement[];
   readonly workshop: WorkshopPlacement | null;
   readonly houses: readonly HousePlacement[];
+  readonly villageProps: readonly VillagePropPlacement[];
   readonly fences: readonly FenceSegmentPlacement[];
   readonly animals: readonly AnimalPlacement[];
   readonly trees: readonly TreePlacement[];
@@ -415,7 +442,43 @@ export function computeBaseTerrainHeight(
 
   // Soft rim taper on outermost 8% so lip meets cliff cleanly
   const rimTaper = 1 - smoothstep(0.9, 1.04, r) * 0.35;
-  return 0.42 + (field01 * amp + organicWave * Math.min(1.2, amp * 0.35)) * rimTaper;
+  let height =
+    0.42 + (field01 * amp + organicWave * Math.min(1.2, amp * 0.35)) * rimTaper;
+
+  // Apply interactive 3D sculpted radial relief stamps deterministically
+  const stamps = blueprint.reliefStamps;
+  if (stamps && stamps.length > 0) {
+    const edgeGuard = 1 - smoothstep(0.84, 1.02, r);
+    for (let i = 0; i < stamps.length; i += 1) {
+      const s = stamps[i];
+      const dx = x - s.x;
+      const dz = z - s.z;
+      const distSq = dx * dx + dz * dz;
+      const radSq = s.radius * s.radius;
+      if (distSq >= radSq) continue;
+      const dist = Math.sqrt(distSq);
+      // Smooth C1 cosine falloff from 1 at center to 0 at radius
+      const falloff = 0.5 * (1 + Math.cos((Math.PI * dist) / s.radius)) * edgeGuard;
+      if (falloff <= 0) continue;
+
+      if (s.mode === 'raise') {
+        height += Math.abs(s.delta) * falloff;
+      } else if (s.mode === 'lower') {
+        height -= Math.abs(s.delta) * falloff;
+      } else if (s.mode === 'flatten') {
+        const target = s.targetHeight ?? height;
+        const blend = Math.min(1, Math.max(0.25, Math.abs(s.delta) * 0.72)) * falloff;
+        height = height + (target - height) * blend;
+      } else if (s.mode === 'smooth') {
+        const target = s.targetHeight ?? 0.42 + amp * 0.45 * rimTaper;
+        const blend = Math.min(0.85, Math.max(0.2, Math.abs(s.delta) * 0.55)) * falloff;
+        height = height + (target - height) * blend;
+      }
+    }
+    height = Math.max(0.18, Math.min(11.5, height));
+  }
+
+  return height;
 }
 
 function buildRiverControlPolylinesUnit(
@@ -756,6 +819,7 @@ export function solveGeneratedWorldLayout(
 
   // 3. Organic Path Network connecting Center Hub -> Bridges -> Portals
   const hubPt = mapUnitDiskToWorld(blueprint, 0, 0);
+  const pathHalfW = blueprint.paths?.width ?? 1.45;
   const paths: PathPolyline[] = [];
   for (const portal of portals) {
     const midBridge = bridges[0];
@@ -767,7 +831,7 @@ export function solveGeneratedWorldLayout(
         blueprint.river.width * 2.2
     ) {
       paths.push({
-        halfWidth: 1.45,
+        halfWidth: pathHalfW,
         points: [hubPt, { x: midBridge.x, z: midBridge.z }, { x: portal.x, z: portal.z }],
       });
     } else {
@@ -776,7 +840,7 @@ export function solveGeneratedWorldLayout(
         z: (hubPt.z + portal.z) * 0.5 + (rand() - 0.5) * 2.2,
       };
       paths.push({
-        halfWidth: 1.45,
+        halfWidth: pathHalfW,
         points: [hubPt, mid, { x: portal.x, z: portal.z }],
       });
     }
@@ -784,7 +848,7 @@ export function solveGeneratedWorldLayout(
   if (paths.length === 0) {
     const west = mapUnitDiskToWorld(blueprint, -0.68, 0);
     const east = mapUnitDiskToWorld(blueprint, 0.68, 0);
-    paths.push({ halfWidth: 1.45, points: [west, hubPt, east] });
+    paths.push({ halfWidth: pathHalfW, points: [west, hubPt, east] });
   }
 
   const safeSpawn = computeSafeSpawnForBlueprint(blueprint);
@@ -852,13 +916,25 @@ export function solveGeneratedWorldLayout(
     }
   }
 
-  // 5. Village Houses (0..12)
+  // 5. Village Houses (0..12) with varied Low Poly architectural typologies
   const houses: HousePlacement[] = [];
   const accents: readonly ('bench' | 'firewood' | 'planter')[] = [
     'bench',
     'firewood',
     'planter',
   ];
+  const houseVariety = blueprint.assets.houseVariety ?? 'mixed';
+  const pickHouseArchitecture = (idx: number): HouseArchitectureStyle => {
+    if (houseVariety === 'classic') {
+      return idx % 4 === 3 ? 'l_wing' : 'cottage';
+    }
+    if (houseVariety === 'highland') {
+      return idx % 2 === 0 ? 'two_story' : 'l_wing';
+    }
+    const cycle: readonly HouseArchitectureStyle[] = ['cottage', 'two_story', 'l_wing'];
+    return cycle[idx % cycle.length];
+  };
+
   for (
     let attempt = 0;
     attempt < 180 && houses.length < blueprint.assets.housesCount;
@@ -870,9 +946,14 @@ export function solveGeneratedWorldLayout(
     if (!isClearSpot(pt.x, pt.z, 2.9, 0.56, true)) {
       continue;
     }
+    const architecture = pickHouseArchitecture(houses.length);
     const width = Number((3.3 + (houses.length % 3) * 0.35).toFixed(2));
     const depth = Number((2.8 + ((houses.length + 1) % 2) * 0.35).toFixed(2));
-    const wallHeight = Number((2.15 + (houses.length % 2) * 0.22).toFixed(2));
+    const wallHeight = Number(
+      ((architecture === 'two_story' ? 2.45 : 2.15) + (houses.length % 2) * 0.2).toFixed(
+        2
+      )
+    );
     const rotY = Math.atan2(hubPt.x - pt.x, hubPt.z - pt.z) + (rand() - 0.5) * 0.35;
     houses.push({
       id: `house_${houses.length}`,
@@ -883,10 +964,149 @@ export function solveGeneratedWorldLayout(
       width,
       depth,
       wallHeight,
+      architecture,
       accentStyle: accents[houses.length % accents.length],
-      colliderRadius: Math.max(width, depth) * 0.52,
+      colliderRadius: Math.max(width, depth) * 0.54,
     });
     occupiedCircles.push({ x: pt.x, z: pt.z, r: 3.45 });
+
+    // Subtle feeder path connecting front door toward hub if clear of river
+    const frontX = pt.x + Math.sin(rotY) * (depth * 0.65);
+    const frontZ = pt.z + Math.cos(rotY) * (depth * 0.65);
+    const midX = (frontX + hubPt.x) * 0.5;
+    const midZ = (frontZ + hubPt.z) * 0.5;
+    if (
+      houses.length <= 5 &&
+      !getRiverProximity(blueprint, midX, midZ).inChannel &&
+      Math.hypot(frontX - hubPt.x, frontZ - hubPt.z) < sizeSpec.baseRadius * 0.9
+    ) {
+      paths.push({
+        halfWidth: Math.max(0.95, pathHalfW * 0.72),
+        points: [{ x: frontX, z: frontZ }, hubPt],
+      });
+    }
+  }
+
+  // 5b. Village Life Props (well, lanterns, benches, barrels, signposts)
+  const villageProps: VillagePropPlacement[] = [];
+  const propsDensity = blueprint.assets.villageProps ?? 'cozy';
+  const maxLanterns = propsDensity === 'minimal' ? 2 : propsDensity === 'cozy' ? 6 : 11;
+  const maxBenches = propsDensity === 'minimal' ? 1 : propsDensity === 'cozy' ? 3 : 5;
+
+  // Village well near central hub plaza (when cozy or bustling and clear of river)
+  if (propsDensity !== 'minimal' && (houses.length > 0 || workshop !== null)) {
+    for (let attempt = 0; attempt < 16; attempt += 1) {
+      const ang = attempt * 0.78 + 0.35;
+      const wx = hubPt.x + Math.cos(ang) * 4.4;
+      const wz = hubPt.z + Math.sin(ang) * 4.4;
+      if (
+        !getRiverProximity(blueprint, wx, wz).inChannel &&
+        !isPointNearAnyPath(paths, wx, wz, 0.75) &&
+        computeGeneratedGroundSlope(blueprint, wx, wz) < 0.45
+      ) {
+        villageProps.push({
+          id: 'prop_well_0',
+          kind: 'well',
+          x: Number(wx.toFixed(2)),
+          y: groundAt(wx, wz),
+          z: Number(wz.toFixed(2)),
+          rotY: Math.atan2(hubPt.x - wx, hubPt.z - wz),
+        });
+        occupiedCircles.push({ x: wx, z: wz, r: 1.45 });
+        break;
+      }
+    }
+  }
+
+  // Directional signpost at plaza edge
+  if (portals.length > 0) {
+    const sx = hubPt.x - 2.6;
+    const sz = hubPt.z + 2.3;
+    if (!getRiverProximity(blueprint, sx, sz).inChannel) {
+      villageProps.push({
+        id: 'prop_signpost_0',
+        kind: 'signpost',
+        x: Number(sx.toFixed(2)),
+        y: groundAt(sx, sz),
+        z: Number(sz.toFixed(2)),
+        rotY: 0.45,
+      });
+    }
+  }
+
+  // Lanterns along bridge approaches and path midpoints
+  let lanternsPlaced = 0;
+  for (const br of bridges) {
+    if (lanternsPlaced >= maxLanterns) break;
+    const lx =
+      br.x +
+      Math.cos(br.rotY) * (br.width * 0.68) +
+      Math.sin(br.rotY) * (br.spanLength * 0.55);
+    const lz =
+      br.z -
+      Math.sin(br.rotY) * (br.width * 0.68) +
+      Math.cos(br.rotY) * (br.spanLength * 0.55);
+    if (!getRiverProximity(blueprint, lx, lz).inWater) {
+      villageProps.push({
+        id: `prop_lantern_${lanternsPlaced}`,
+        kind: 'lantern',
+        x: Number(lx.toFixed(2)),
+        y: groundAt(lx, lz),
+        z: Number(lz.toFixed(2)),
+        rotY: br.rotY,
+      });
+      lanternsPlaced += 1;
+    }
+  }
+  for (let pIdx = 0; pIdx < paths.length && lanternsPlaced < maxLanterns; pIdx += 1) {
+    const path = paths[pIdx];
+    if (path.points.length < 2) continue;
+    const a = path.points[0];
+    const b = path.points[1];
+    const mx = (a.x + b.x) * 0.5;
+    const mz = (a.z + b.z) * 0.5;
+    const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+    const side = pIdx % 2 === 0 ? 1 : -1;
+    const lx = mx + Math.cos(yaw) * (path.halfWidth + 0.55) * side;
+    const lz = mz - Math.sin(yaw) * (path.halfWidth + 0.55) * side;
+    const inv = inverseWorldToUnitDisk(blueprint, lx, lz);
+    if (
+      inv.r < 0.84 &&
+      !getRiverProximity(blueprint, lx, lz).inChannel &&
+      computeGeneratedGroundSlope(blueprint, lx, lz) < 0.55
+    ) {
+      villageProps.push({
+        id: `prop_lantern_${lanternsPlaced}`,
+        kind: 'lantern',
+        x: Number(lx.toFixed(2)),
+        y: groundAt(lx, lz),
+        z: Number(lz.toFixed(2)),
+        rotY: yaw,
+      });
+      lanternsPlaced += 1;
+    }
+  }
+
+  // Benches & barrel clusters near houses and plaza
+  let benchesPlaced = 0;
+  for (let hIdx = 0; hIdx < houses.length && benchesPlaced < maxBenches; hIdx += 1) {
+    const h = houses[hIdx];
+    const bx = h.x + Math.cos(h.rotY) * (h.width * 0.65 + 0.55);
+    const bz = h.z - Math.sin(h.rotY) * (h.width * 0.65 + 0.55);
+    if (
+      inverseWorldToUnitDisk(blueprint, bx, bz).r < 0.82 &&
+      !getRiverProximity(blueprint, bx, bz).inChannel
+    ) {
+      villageProps.push({
+        id: `prop_bench_${benchesPlaced}`,
+        kind: benchesPlaced % 2 === 0 ? 'bench' : 'barrel_cluster',
+        x: Number(bx.toFixed(2)),
+        y: groundAt(bx, bz),
+        z: Number(bz.toFixed(2)),
+        rotY: h.rotY + Math.PI * 0.5,
+      });
+      benchesPlaced += 1;
+    }
   }
 
   // 6. Pasture Fence Enclosures (with open walkable gate facing center!)
@@ -1061,7 +1281,10 @@ export function solveGeneratedWorldLayout(
     });
   }
 
-  const targetRocks = Math.round(18 * sizeSpec.treeMultiplier);
+  const rockDensity = blueprint.assets.rockDensity ?? 'balanced';
+  const baseRockCount =
+    rockDensity === 'sparse' ? 10 : rockDensity === 'balanced' ? 18 : 30;
+  const targetRocks = Math.round(baseRockCount * sizeSpec.treeMultiplier);
   const rocks: RockPlacement[] = [];
   for (
     let attempt = 0;
@@ -1094,6 +1317,7 @@ export function solveGeneratedWorldLayout(
     bridges,
     workshop,
     houses,
+    villageProps,
     fences,
     animals,
     trees,
@@ -1277,10 +1501,14 @@ export const WORLD_GENERATOR_PRESETS: readonly WorldGeneratorQuickPreset[] = [
       sizeTier: 'large',
       elevation: { profile: 'stepped_plateaus', amplitude: 2.8, terraceLevels: 3 },
       river: { mode: 'meandering_stream', width: 2.8, bridges: 2, waterfall: true },
+      paths: { style: 'curbed', width: 1.55 },
       assets: {
         housesCount: 6,
+        houseVariety: 'mixed',
         includeWorkshop: true,
+        villageProps: 'cozy',
         treeDensity: 'lush',
+        rockDensity: 'balanced',
         fenceStyle: 'wood_pasture',
         fenceEnclosures: 3,
         animals: { cows: 5, sheep: 6, chickens: 8 },
@@ -1297,10 +1525,14 @@ export const WORLD_GENERATOR_PRESETS: readonly WorldGeneratorQuickPreset[] = [
       sizeTier: 'standard',
       elevation: { profile: 'highland_amphitheater', amplitude: 3.2, terraceLevels: 3 },
       river: { mode: 'central_pond_outlet', width: 3.0, bridges: 1, waterfall: true },
+      paths: { style: 'cobble', width: 1.45 },
       assets: {
         housesCount: 5,
+        houseVariety: 'classic',
         includeWorkshop: true,
+        villageProps: 'bustling',
         treeDensity: 'balanced',
+        rockDensity: 'balanced',
         fenceStyle: 'mixed',
         fenceEnclosures: 2,
         animals: { cows: 2, sheep: 4, chickens: 6 },
@@ -1317,10 +1549,14 @@ export const WORLD_GENERATOR_PRESETS: readonly WorldGeneratorQuickPreset[] = [
       sizeTier: 'expansive',
       elevation: { profile: 'stepped_plateaus', amplitude: 4.6, terraceLevels: 4 },
       river: { mode: 'twin_forks', width: 2.6, bridges: 2, waterfall: true },
+      paths: { style: 'curbed', width: 1.6 },
       assets: {
         housesCount: 4,
+        houseVariety: 'highland',
         includeWorkshop: true,
+        villageProps: 'cozy',
         treeDensity: 'balanced',
+        rockDensity: 'abundant',
         fenceStyle: 'stone_low_wall',
         fenceEnclosures: 3,
         animals: { cows: 3, sheep: 9, chickens: 4 },
@@ -1337,10 +1573,14 @@ export const WORLD_GENERATOR_PRESETS: readonly WorldGeneratorQuickPreset[] = [
       sizeTier: 'large',
       elevation: { profile: 'ridge_and_basin', amplitude: 3.8, terraceLevels: 3 },
       river: { mode: 'none', width: 2.2, bridges: 1, waterfall: false },
+      paths: { style: 'cobble', width: 1.4 },
       assets: {
         housesCount: 3,
+        houseVariety: 'highland',
         includeWorkshop: true,
+        villageProps: 'minimal',
         treeDensity: 'sparse',
+        rockDensity: 'abundant',
         fenceStyle: 'stone_low_wall',
         fenceEnclosures: 2,
         animals: { cows: 0, sheep: 6, chickens: 0 },

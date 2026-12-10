@@ -262,7 +262,8 @@ export interface SkyDomeHandle {
     bottomColor: THREE.Color,
     sunDirection: THREE.Vector3,
     sunGlowColor: THREE.Color,
-    goldenFactor: number
+    goldenFactor: number,
+    starFactor?: number
   ): void;
 }
 
@@ -274,6 +275,7 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
     uSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
     uSunGlowColor: { value: new THREE.Color('#ffd392') },
     uGoldenFactor: { value: 0.0 },
+    uStarFactor: { value: 0.0 },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -295,7 +297,15 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
       uniform vec3 uSunDir;
       uniform vec3 uSunGlowColor;
       uniform float uGoldenFactor;
+      uniform float uStarFactor;
       varying vec3 vWorldPos;
+
+      float starHash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
       void main() {
         vec3 dir = normalize(vWorldPos);
         float h = dir.y;
@@ -303,12 +313,19 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
         float tHigh = smoothstep(0.10, 0.72, h);
         vec3 col = mix(uBottomColor, uMidColor, tLow);
         col = mix(col, uTopColor, tHigh);
-        // Subtle stylized matte sun-band warmth near the horizon during golden sunset
+        // Subtle stylized matte sun/moon disc and horizon glow
         float sunAlign = max(dot(dir, normalize(uSunDir)), 0.0);
         float horizonBand = 1.0 - smoothstep(0.0, 0.55, abs(h - 0.08));
         float softGlow = pow(sunAlign, 5.0) * (0.14 + uGoldenFactor * 0.34) * horizonBand;
         float sunDisc = smoothstep(0.992, 0.9985, sunAlign) * (0.28 + uGoldenFactor * 0.48);
         col = mix(col, uSunGlowColor, clamp(softGlow + sunDisc, 0.0, 0.78));
+        // Subtle procedural night stars high above the horizon (0 extra draw calls)
+        if (uStarFactor > 0.02 && h > 0.12) {
+          vec3 grid = floor(dir * 95.0);
+          float rnd = starHash(grid);
+          float spark = step(0.9935, rnd) * smoothstep(0.12, 0.42, h);
+          col += vec3(0.86, 0.91, 1.0) * spark * uStarFactor * 0.62;
+        }
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -332,7 +349,8 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
       bottomColor,
       sunDirection,
       sunGlowColor,
-      goldenFactor
+      goldenFactor,
+      starFactor = 0
     ) {
       uniforms.uTopColor.value.copy(topColor);
       uniforms.uMidColor.value.copy(midColor);
@@ -340,6 +358,7 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
       uniforms.uSunDir.value.copy(sunDirection).normalize();
       uniforms.uSunGlowColor.value.copy(sunGlowColor);
       uniforms.uGoldenFactor.value = goldenFactor;
+      uniforms.uStarFactor.value = Math.max(0, Math.min(1, starFactor));
     },
   };
 }

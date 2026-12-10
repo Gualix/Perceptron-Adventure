@@ -21,13 +21,24 @@ import type { DioramaPalette } from '../core/settings';
 import type { AudioListenerState } from '../core/spatialAudio';
 import {
   createInitialSolarCycleState,
-  evaluateSolarLighting,
   setSolarCycleManualPhase,
   setSolarCycleMode,
-  stepSolarCycleState,
   type SolarCycleMode,
   type SolarCycleState,
 } from '../core/solarCycle';
+import {
+  applyAtmospherePreferences,
+  createInitialWeatherState,
+  evaluateWorldAtmosphere,
+  stepWeatherState,
+  type AtmosphereEvaluation,
+  type AtmospherePreferences,
+  type DiurnalPeriod,
+  type TimeCycleMode,
+  type WeatherCondition,
+  type WeatherMode,
+  type WeatherSimulationState,
+} from '../core/weatherSystem';
 import {
   findNearestActiveTrigger,
   getZoneNavigationLayout,
@@ -59,7 +70,13 @@ import {
   DIORAMA_PALETTE_THEMES,
   mergeStaticGeometries,
 } from './dioramaProps';
+import {
+  createParticlePerformanceState,
+  stepParticlePerformanceState,
+  type ParticlePerformanceState,
+} from '../core/particlePerformance';
 import { createFootstepParticleSystem } from './footstepParticleSystem';
+import { createWeatherParticleSystem } from './weatherParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
 import { createProceduralNpcRig, type ProceduralNpcRig } from './npcRigBuilder';
 import {
@@ -88,6 +105,17 @@ export interface SceneManagerTelemetry extends SceneTelemetrySnapshot {
   readonly lastInteractionId: string | null;
   readonly solarCycleMode: SolarCycleMode;
   readonly solarPhase: number;
+  readonly timeCycleMode: TimeCycleMode;
+  readonly timeOfDayHours: number;
+  readonly formattedTime: string;
+  readonly diurnalPeriod: DiurnalPeriod;
+  readonly weatherMode: WeatherMode;
+  readonly weatherCondition: WeatherCondition;
+  readonly fogFactor: number;
+  readonly rainFactor: number;
+  readonly fireflyIntensity: number;
+  readonly plazaDustIntensity: number;
+  readonly ambientParticlesEnabled: boolean;
 }
 
 export interface WorldSceneManagerOptions {
@@ -96,6 +124,7 @@ export interface WorldSceneManagerOptions {
   readonly initialSpawnPointId?: string;
   readonly initialQuality: RenderQualityPreset;
   readonly initialPalette: DioramaPalette;
+  readonly initialAtmosphere?: Partial<AtmospherePreferences>;
   readonly initialAppearance?: AvatarAppearance;
   readonly initialCameraMode?: CameraControlMode;
   readonly initialNpcIndicators?: Readonly<Record<string, NpcIndicatorState>>;
@@ -119,6 +148,10 @@ export interface WorldSceneManagerController {
   loadZone(zoneId: WorldZoneId, spawnPointId?: string): Promise<void>;
   setQuality(quality: RenderQualityPreset): void;
   setPalette(palette: DioramaPalette): void;
+  setAtmospherePreferences(
+    patch: Partial<AtmospherePreferences>,
+    snapTransition?: boolean
+  ): void;
   setSolarCycleMode(mode: SolarCycleMode): void;
   setSolarPhase(phase: number): void;
   setReducedMotion(reducedMotion: boolean): void;
@@ -211,23 +244,7 @@ const _solarSkyMid = new THREE.Color();
 const _solarSkyBottom = new THREE.Color();
 const _solarFogCol = new THREE.Color();
 const _solarGlowCol = new THREE.Color();
-const _goldenSunTarget = new THREE.Color('#ffaf60');
-const _frostSunsetSun = new THREE.Color('#f4c8a6');
-const _noonSunTint = new THREE.Color('#fff9ec');
-const _goldenSkyTop = new THREE.Color('#354a73');
-const _goldenSkyMid = new THREE.Color('#b6786a');
-const _goldenSkyBottom = new THREE.Color('#f0a86b');
-const _frostSunsetTop = new THREE.Color('#3e5578');
-const _frostSunsetMid = new THREE.Color('#97859a');
-const _frostSunsetBottom = new THREE.Color('#dfbaa3');
-const _goldenFog = new THREE.Color('#d29976');
-const _frostSunsetFog = new THREE.Color('#c2a9a8');
-const _goldenHemiSky = new THREE.Color('#e8b287');
-const _goldenHemiGround = new THREE.Color('#4d3834');
-const _goldenRimCol = new THREE.Color('#869ec9');
-const _noonSkyTopBoost = new THREE.Color('#4f82b8');
-const _noonSkyMidBoost = new THREE.Color('#9bc2e0');
-const _noonSkyBotBoost = new THREE.Color('#dfeaf5');
+const _paletteScratch = new THREE.Color();
 
 function getJsHeapUsedMb(): number | null {
   const perf = performance as Performance & {
@@ -720,8 +737,30 @@ export function createWorldSceneManager(
   scene.add(footstepParticles.group);
   let pendingJumpLandingTimer = -1;
 
-  // Stable default daylight angle (prevents per-frame shadow-map texel swimming; user can enable 'auto' anytime)
-  let solarCycleState: SolarCycleState = createInitialSolarCycleState('manual', 0.18);
+  // Persistent procedural weather & ambient particles (rain, ripples, forest fireflies, plaza dust)
+  const weatherParticles = createWeatherParticleSystem(currentQuality, isSoftwareWebGL);
+  scene.add(weatherParticles.group);
+  let particlePerfState: ParticlePerformanceState = createParticlePerformanceState({
+    isMobileViewport: typeof window !== 'undefined' && window.innerWidth < 768,
+    isSoftwareWebGL,
+    reducedMotion: currentReducedMotion,
+  });
+
+  let ambientParticlesEnabled =
+    options.initialAtmosphere?.ambientParticlesEnabled ?? true;
+  let weatherState: WeatherSimulationState = createInitialWeatherState(
+    options.initialAtmosphere
+  );
+  let lastAtmosphereEval: AtmosphereEvaluation = evaluateWorldAtmosphere(weatherState, {
+    zoneId: activeZoneId,
+    ambientParticlesEnabled,
+  });
+
+  // Backward-compatible solar cycle mirror for telemetry
+  let solarCycleState: SolarCycleState = createInitialSolarCycleState(
+    weatherState.timeCycleMode === 'auto' ? 'auto' : 'manual',
+    0.18
+  );
 
   const resolveFootstepSurface = (
     zoneId: WorldZoneId,
@@ -738,11 +777,19 @@ export function createWorldSceneManager(
   };
 
   const applyDynamicSolarLighting = () => {
-    const isOutdoor = activeZoneId !== 'aldea_brisa_casa';
+    const evaluation = evaluateWorldAtmosphere(weatherState, {
+      zoneId: activeZoneId,
+      ambientParticlesEnabled,
+      baseFogDensity: 0.0046,
+    });
+    lastAtmosphereEval = evaluation;
+
+    const isOutdoor = !evaluation.isIndoor;
     if (!isOutdoor) {
       sunLight.position.set(14, 24, 14);
       sunLight.color.set(activeTheme.sunColor);
-      sunLight.intensity = activeTheme.sunIntensity;
+      sunLight.intensity =
+        activeTheme.sunIntensity * (1 - evaluation.diurnal.nightFactor * 0.22);
       hemiLight.color.set(activeTheme.hemiSky);
       hemiLight.groundColor.set(activeTheme.hemiGround);
       hemiLight.intensity = activeTheme.hemiIntensity;
@@ -751,81 +798,115 @@ export function createWorldSceneManager(
       rimLight.intensity = 0.26;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.set(activeTheme.fogColor);
+        scene.fog.density = 0.0046;
       }
       skyDome.updatePalette(activeTheme);
       return;
     }
 
-    const sample = evaluateSolarLighting(solarCycleState.phase);
-    const isFrost = currentPalette === 'frost';
-    const isDusk = currentPalette === 'dusk';
+    // Harmonize active DioramaPaletteTheme subtly into the 24h diurnal & weather evaluation
+    const paletteInfluence =
+      currentPalette === 'adventure'
+        ? 0.14
+        : (currentPalette === 'frost' ? 0.34 : 0.28) *
+          (1 - evaluation.diurnal.nightFactor * 0.55);
 
-    // Blend smoothly between crisp sunny noon and raking golden sunset while honoring active palette
-    const warmMix = isDusk
-      ? Math.min(1, 0.35 + sample.sunWarmth * 0.65)
-      : sample.sunWarmth;
-    const noonLift = (1 - sample.goldenFactor) * (isDusk ? 0.22 : isFrost ? 0.16 : 0.32);
+    _solarSunCol.setRGB(
+      evaluation.sunColor.r,
+      evaluation.sunColor.g,
+      evaluation.sunColor.b
+    );
+    _paletteScratch.set(activeTheme.sunColor);
+    _solarSunCol.lerp(_paletteScratch, paletteInfluence);
 
-    _solarSunCol.set(activeTheme.sunColor);
-    if (noonLift > 0.001) {
-      _solarSunCol.lerp(_noonSunTint, noonLift);
+    _solarHemiSky.setRGB(
+      evaluation.hemiSky.r,
+      evaluation.hemiSky.g,
+      evaluation.hemiSky.b
+    );
+    _paletteScratch.set(activeTheme.hemiSky);
+    _solarHemiSky.lerp(_paletteScratch, paletteInfluence);
+
+    _solarHemiGround.setRGB(
+      evaluation.hemiGround.r,
+      evaluation.hemiGround.g,
+      evaluation.hemiGround.b
+    );
+    _paletteScratch.set(activeTheme.hemiGround);
+    _solarHemiGround.lerp(_paletteScratch, paletteInfluence * 0.7);
+
+    _solarRimCol.setRGB(
+      evaluation.rimColor.r,
+      evaluation.rimColor.g,
+      evaluation.rimColor.b
+    );
+    _paletteScratch.set(activeTheme.rimColor);
+    _solarRimCol.lerp(_paletteScratch, paletteInfluence * 0.65);
+
+    _solarSkyTop.setRGB(evaluation.skyTop.r, evaluation.skyTop.g, evaluation.skyTop.b);
+    _solarSkyMid.setRGB(evaluation.skyMid.r, evaluation.skyMid.g, evaluation.skyMid.b);
+    _solarSkyBottom.setRGB(
+      evaluation.skyBottom.r,
+      evaluation.skyBottom.g,
+      evaluation.skyBottom.b
+    );
+    if (paletteInfluence > 0.01) {
+      _paletteScratch.set(activeTheme.skyTop);
+      _solarSkyTop.lerp(_paletteScratch, paletteInfluence * 0.65);
+      _paletteScratch.set(activeTheme.skyMid);
+      _solarSkyMid.lerp(_paletteScratch, paletteInfluence * 0.65);
+      _paletteScratch.set(activeTheme.skyBottom);
+      _solarSkyBottom.lerp(_paletteScratch, paletteInfluence * 0.65);
     }
-    _solarSunCol.lerp(
-      isFrost ? _frostSunsetSun : _goldenSunTarget,
-      warmMix * (isFrost ? 0.62 : 0.86)
+
+    _solarFogCol.setRGB(
+      evaluation.fogColor.r,
+      evaluation.fogColor.g,
+      evaluation.fogColor.b
+    );
+    _paletteScratch.set(activeTheme.fogColor);
+    _solarFogCol.lerp(_paletteScratch, paletteInfluence * 0.55);
+
+    _solarGlowCol.setRGB(
+      evaluation.sunGlow.r,
+      evaluation.sunGlow.g,
+      evaluation.sunGlow.b
     );
 
-    _solarHemiSky
-      .set(activeTheme.hemiSky)
-      .lerp(_goldenHemiSky, warmMix * (isFrost ? 0.32 : 0.56));
-    _solarHemiGround
-      .set(activeTheme.hemiGround)
-      .lerp(_goldenHemiGround, warmMix * (isFrost ? 0.25 : 0.5));
-    _solarRimCol.set(activeTheme.rimColor).lerp(_goldenRimCol, warmMix * 0.6);
-
-    _solarSkyTop.set(activeTheme.skyTop);
-    _solarSkyMid.set(activeTheme.skyMid);
-    _solarSkyBottom.set(activeTheme.skyBottom);
-    if (noonLift > 0.001 && !isFrost) {
-      _solarSkyTop.lerp(_noonSkyTopBoost, noonLift * 0.7);
-      _solarSkyMid.lerp(_noonSkyMidBoost, noonLift * 0.7);
-      _solarSkyBottom.lerp(_noonSkyBotBoost, noonLift * 0.7);
-    }
-    const skyMix = sample.skyWarmth * (isFrost ? 0.58 : isDusk ? 0.62 : 0.88);
-    _solarSkyTop.lerp(isFrost ? _frostSunsetTop : _goldenSkyTop, skyMix);
-    _solarSkyMid.lerp(isFrost ? _frostSunsetMid : _goldenSkyMid, skyMix);
-    _solarSkyBottom.lerp(isFrost ? _frostSunsetBottom : _goldenSkyBottom, skyMix);
-
-    _solarFogCol
-      .set(activeTheme.fogColor)
-      .lerp(isFrost ? _frostSunsetFog : _goldenFog, skyMix * 0.85);
-    _solarGlowCol.copy(_solarSunCol).lerp(_goldenSunTarget, 0.35);
-
-    _solarDir.set(sample.sunDirection[0], sample.sunDirection[1], sample.sunDirection[2]);
+    _solarDir.set(
+      evaluation.diurnal.lightDirection[0],
+      evaluation.diurnal.lightDirection[1],
+      evaluation.diurnal.lightDirection[2]
+    );
 
     sunLight.position.set(
-      sample.sunPosition[0],
-      sample.sunPosition[1],
-      sample.sunPosition[2]
+      evaluation.diurnal.lightPosition[0],
+      evaluation.diurnal.lightPosition[1],
+      evaluation.diurnal.lightPosition[2]
     );
     sunLight.color.copy(_solarSunCol);
-    sunLight.intensity = activeTheme.sunIntensity * sample.sunIntensityFactor;
+    sunLight.intensity = activeTheme.sunIntensity * evaluation.sunIntensityFactor;
 
     hemiLight.color.copy(_solarHemiSky);
     hemiLight.groundColor.copy(_solarHemiGround);
-    hemiLight.intensity = activeTheme.hemiIntensity * sample.hemiIntensityFactor;
+    hemiLight.intensity = activeTheme.hemiIntensity * evaluation.hemiIntensityFactor;
 
     rimLight.position.set(
-      sample.rimPosition[0],
-      sample.rimPosition[1],
-      sample.rimPosition[2]
+      evaluation.diurnal.rimPosition[0],
+      evaluation.diurnal.rimPosition[1],
+      evaluation.diurnal.rimPosition[2]
     );
     rimLight.color.copy(_solarRimCol);
-    rimLight.intensity = sample.rimIntensity;
+    rimLight.intensity = evaluation.rimIntensity;
 
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(_solarFogCol);
+      scene.fog.density = evaluation.fogDensity;
     }
+
+    const starVis =
+      evaluation.diurnal.starFactor *
+      Math.max(0, 1 - evaluation.fogFactor * 0.72 - evaluation.rainFactor * 0.85);
 
     skyDome.updateSolarAtmosphere(
       _solarSkyTop,
@@ -833,7 +914,8 @@ export function createWorldSceneManager(
       _solarSkyBottom,
       _solarDir,
       _solarGlowCol,
-      sample.goldenFactor
+      evaluation.diurnal.goldenFactor,
+      starVis
     );
 
     activeZone?.updateSolarLighting?.(
@@ -841,7 +923,7 @@ export function createWorldSceneManager(
       _solarSunCol,
       _solarSkyBottom,
       _solarFogCol,
-      sample.goldenFactor
+      evaluation.diurnal.goldenFactor
     );
   };
 
@@ -1020,8 +1102,19 @@ export function createWorldSceneManager(
       playerMoving: playerState.isMoving,
       activeTrigger,
       lastInteractionId,
-      solarCycleMode: solarCycleState.mode,
-      solarPhase: Number(solarCycleState.phase.toFixed(3)),
+      solarCycleMode: weatherState.timeCycleMode === 'auto' ? 'auto' : 'manual',
+      solarPhase: Number(lastAtmosphereEval.diurnal.goldenFactor.toFixed(3)),
+      timeCycleMode: weatherState.timeCycleMode,
+      timeOfDayHours: Number(weatherState.timeOfDayHours.toFixed(2)),
+      formattedTime: lastAtmosphereEval.diurnal.formattedTime,
+      diurnalPeriod: lastAtmosphereEval.diurnal.period,
+      weatherMode: weatherState.weatherMode,
+      weatherCondition: lastAtmosphereEval.condition,
+      fogFactor: Number(lastAtmosphereEval.fogFactor.toFixed(2)),
+      rainFactor: Number(lastAtmosphereEval.rainFactor.toFixed(2)),
+      fireflyIntensity: Number(lastAtmosphereEval.fireflyIntensity.toFixed(2)),
+      plazaDustIntensity: Number(lastAtmosphereEval.plazaDustIntensity.toFixed(2)),
+      ambientParticlesEnabled,
       quality: currentQuality,
       rendererLabel,
       isSoftwareWebGL,
@@ -1142,6 +1235,7 @@ export function createWorldSceneManager(
         x: playerState.x,
         z: playerState.z,
         cameraYaw: followYaw,
+        rainIntensity: lastAtmosphereEval.rainAudioLevel,
       });
       options.onTelemetry(buildTelemetry());
     } catch (error) {
@@ -1199,6 +1293,7 @@ export function createWorldSceneManager(
       sunLight.shadow.map = null;
     }
     footstepParticles.applyQuality(nextQuality);
+    weatherParticles.applyQuality(nextQuality, isSoftwareWebGL);
     activeZone?.applyQuality(nextQuality);
   };
 
@@ -1472,14 +1567,31 @@ export function createWorldSceneManager(
       mitoRig.animate(elapsedSeconds, currentReducedMotion, 0, dt, false, 0);
     }
 
-    // Dynamic solar arc update (smooth noon <-> golden sunset in exterior zones)
-    if (activeZoneId !== 'aldea_brisa_casa') {
-      const prevSolarPhase = solarCycleState.phase;
-      solarCycleState = stepSolarCycleState(solarCycleState, dt, currentReducedMotion);
-      if (Math.abs(solarCycleState.phase - prevSolarPhase) > 1e-6) {
-        applyDynamicSolarLighting();
-      }
-    }
+    // Dynamic 24-hour diurnal cycle & procedural weather simulation
+    weatherState = stepWeatherState(weatherState, dt, currentReducedMotion);
+    applyDynamicSolarLighting();
+
+    particlePerfState = stepParticlePerformanceState(particlePerfState, dt * 1000, {
+      isMobileViewport: typeof window !== 'undefined' && window.innerWidth < 768,
+      isSoftwareWebGL,
+      reducedMotion: currentReducedMotion,
+    });
+
+    weatherParticles.update({
+      dt,
+      elapsedSec: elapsedSeconds,
+      anchorX: cameraMode === 'orbit' ? controls.target.x : playerState.x,
+      anchorZ: cameraMode === 'orbit' ? controls.target.z : playerState.z,
+      areaRadius: activeZoneId === 'aldea_brisa_casa' ? 5.2 : 24,
+      rainFactor: lastAtmosphereEval.visualRainFactor,
+      windStrength: lastAtmosphereEval.windStrength,
+      fireflyIntensity: lastAtmosphereEval.fireflyIntensity,
+      plazaDustIntensity: lastAtmosphereEval.plazaDustIntensity,
+      densityScale: particlePerfState.densityScale,
+      visible: activeZone !== null && transitionState === 'active',
+      reducedMotion: currentReducedMotion,
+      groundHeightAt: (x, z) => activeZone?.groundHeightAt(x, z) ?? playerGroundY,
+    });
 
     // Surface-aware Low Poly footstep dust & grass blade particles
     const footstepSurface = resolveFootstepSurface(
@@ -1678,6 +1790,7 @@ export function createWorldSceneManager(
         x: playerState.x,
         z: playerState.z,
         cameraYaw: audioCameraYaw,
+        rainIntensity: lastAtmosphereEval.rainAudioLevel,
       });
     }
 
@@ -1708,13 +1821,36 @@ export function createWorldSceneManager(
       applyPaletteTheme(palette);
       options.onTelemetry(buildTelemetry());
     },
+    setAtmospherePreferences(patch, snapTransition = false) {
+      if (patch.ambientParticlesEnabled !== undefined) {
+        ambientParticlesEnabled = patch.ambientParticlesEnabled;
+      }
+      weatherState = applyAtmospherePreferences(
+        weatherState,
+        patch,
+        snapTransition || currentReducedMotion
+      );
+      applyDynamicSolarLighting();
+      options.onTelemetry(buildTelemetry());
+    },
     setSolarCycleMode(mode) {
       solarCycleState = setSolarCycleMode(solarCycleState, mode);
+      weatherState = applyAtmospherePreferences(
+        weatherState,
+        { timeCycleMode: mode === 'auto' ? 'auto' : 'fixed' },
+        false
+      );
       applyDynamicSolarLighting();
       options.onTelemetry(buildTelemetry());
     },
     setSolarPhase(phase) {
       solarCycleState = setSolarCycleManualPhase(solarCycleState, phase);
+      const mappedHour = 13.0 + Math.max(0, Math.min(1, phase)) * 5.6;
+      weatherState = applyAtmospherePreferences(
+        weatherState,
+        { timeCycleMode: 'fixed', fixedTimeHour: mappedHour },
+        false
+      );
       applyDynamicSolarLighting();
       options.onTelemetry(buildTelemetry());
     },
@@ -1856,6 +1992,8 @@ export function createWorldSceneManager(
       unloadActiveZone();
       scene.remove(footstepParticles.group);
       footstepParticles.dispose();
+      scene.remove(weatherParticles.group);
+      weatherParticles.dispose();
       scene.remove(mitoRig.root);
       mitoRig.dispose();
       scene.remove(nimboRig.root);

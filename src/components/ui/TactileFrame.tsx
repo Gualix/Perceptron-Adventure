@@ -83,7 +83,8 @@ export function RedRaizEmblem({
 }) {
   const cx = 50;
   const cy = 50;
-  const ringRadius = 34;
+  const ringRadius = 29;
+  const outerNodes = SEVEN_DOMAINS_EMBLEM.slice(0, 6);
 
   return (
     <svg
@@ -93,23 +94,64 @@ export function RedRaizEmblem({
       aria-hidden="true"
       className={className}
     >
-      {/* Faceted outer deep-navy octagon with discreet brushed gold trim */}
+      <defs>
+        <linearGradient id="redRaizGoldFrame" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#fbe39c" />
+          <stop offset="52%" stopColor="#e5b95b" />
+          <stop offset="100%" stopColor="#c78e34" />
+        </linearGradient>
+        <radialGradient id="redRaizCoreGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#8ef8ff" stopOpacity="0.9" />
+          <stop offset="55%" stopColor="#28b8e6" stopOpacity="0.32" />
+          <stop offset="100%" stopColor="#28b8e6" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+
+      {/* Crisp golden hexagonal medallion matching reference artwork */}
       <polygon
-        points="32,6 68,6 94,32 94,68 68,94 32,94 6,68 6,32"
-        fill="#142332"
-        stroke="#d4b262"
-        strokeWidth="2.6"
+        points="50,5 89,27.5 89,72.5 50,95 11,72.5 11,27.5"
+        fill="#0c1b33"
+        stroke="url(#redRaizGoldFrame)"
+        strokeWidth="3.6"
+        strokeLinejoin="round"
       />
       <polygon
-        points="36,14 64,14 86,36 86,64 64,86 36,86 14,64 14,36"
+        points="50,12 83,31 83,69 50,88 17,69 17,31"
         fill="none"
-        stroke="#7cb3de"
-        strokeOpacity="0.34"
-        strokeWidth="1.4"
+        stroke="#f3d485"
+        strokeOpacity="0.28"
+        strokeWidth="1.2"
+        strokeLinejoin="round"
       />
-      {/* Connecting spokes to NEXO center */}
-      {SEVEN_DOMAINS_EMBLEM.map((domain, index) => {
-        const angle = -Math.PI / 2 + (index * Math.PI * 2) / 7;
+
+      {/* Soft cyan center aura */}
+      <circle cx={cx} cy={cy} r="22" fill="url(#redRaizCoreGlow)" />
+
+      {/* Outer perimeter ring connecting the 6 outer domain nodes */}
+      {outerNodes.map((domain, index) => {
+        const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
+        const nextAngle = -Math.PI / 2 + (((index + 1) % 6) * Math.PI * 2) / 6;
+        const x1 = cx + Math.cos(angle) * ringRadius;
+        const y1 = cy + Math.sin(angle) * ringRadius;
+        const x2 = cx + Math.cos(nextAngle) * ringRadius;
+        const y2 = cy + Math.sin(nextAngle) * ringRadius;
+        return (
+          <line
+            key={`${domain.id}-ring`}
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}
+            stroke={domain.colorHex}
+            strokeOpacity="0.45"
+            strokeWidth="1.2"
+          />
+        );
+      })}
+
+      {/* Neural spokes & vibrant domain nodes converging on the 7th center crystal */}
+      {outerNodes.map((domain, index) => {
+        const angle = -Math.PI / 2 + (index * Math.PI * 2) / 6;
         const nx = cx + Math.cos(angle) * ringRadius;
         const ny = cy + Math.sin(angle) * ringRadius;
         return (
@@ -119,27 +161,39 @@ export function RedRaizEmblem({
               y1={cy}
               x2={nx}
               y2={ny}
-              stroke="#d4b262"
-              strokeWidth="1.5"
-              opacity="0.64"
+              stroke={domain.colorHex}
+              strokeWidth="1.6"
+              strokeOpacity="0.82"
             />
-            <polygon
-              points={`${nx},${ny - 6.5} ${nx + 6.5},${ny} ${nx},${ny + 6.5} ${nx - 6.5},${ny}`}
+            <circle
+              cx={nx}
+              cy={ny}
+              r="5.2"
               fill={domain.colorHex}
-              stroke="#0f1c29"
+              stroke="#0a1629"
               strokeWidth="1.4"
+            />
+            <circle
+              cx={nx - 1.2}
+              cy={ny - 1.2}
+              r="1.6"
+              fill="#ffffff"
+              fillOpacity="0.72"
             />
           </g>
         );
       })}
-      {/* Center faceted crystal core */}
+
+      {/* 7th Domain: Faceted cyan center crystal core */}
       <polygon
-        points="50,39 61,50 50,61 39,50"
-        fill="#4ab5aa"
-        stroke="#e5edf4"
+        points="50,35 62,50 50,65 38,50"
+        fill="#39d2f5"
+        stroke="#e8fcff"
         strokeWidth="1.8"
+        strokeLinejoin="round"
       />
-      <polygon points="50,44 56,50 50,56 44,50" fill="#e5edf4" />
+      <polygon points="50,35 58,50 50,50 42,50" fill="#a8f7ff" />
+      <polygon points="50,42 56,50 50,58 44,50" fill="#ffffff" fillOpacity="0.88" />
     </svg>
   );
 }

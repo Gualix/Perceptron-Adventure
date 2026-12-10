@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowLeft, BarChart3, Compass, Download, ShieldAlert } from 'lucide-react';
 import { SUPPORTED_LOCALES, type LocaleCode } from '../core/i18n';
 import type { ExtendedWorldZoneId } from '../core/territoryAtlas';
+import type { AtmospherePreferences } from '../core/weatherSystem';
 import type {
   AdminMetricsFilters,
   AdminMockRole,
@@ -16,6 +17,9 @@ import { WorldGeneratorStudio } from '../components/admin/WorldGeneratorStudio';
 
 interface AdminMockScreenProps {
   readonly locale: LocaleCode;
+  readonly atmosphere?: AtmospherePreferences;
+  readonly reducedMotion?: boolean;
+  readonly onUpdateAtmosphere?: (patch: Partial<AtmospherePreferences>) => void;
   readonly onBack: () => void;
   readonly onOpenAccount?: () => void;
   readonly onWalkTestZone?: (zoneId: ExtendedWorldZoneId) => void;
@@ -38,6 +42,9 @@ const VERSIONS: readonly MetricsVersionFilter[] = [
 
 export function AdminMockScreen({
   locale,
+  atmosphere,
+  reducedMotion,
+  onUpdateAtmosphere,
   onBack,
   onOpenAccount,
   onWalkTestZone,
@@ -64,6 +71,9 @@ export function AdminMockScreen({
       <RealAdminPanel
         apiBaseUrl={configuredApiBaseUrl}
         locale={locale}
+        atmosphere={atmosphere}
+        reducedMotion={reducedMotion}
+        onUpdateAtmosphere={onUpdateAtmosphere}
         onBack={onBack}
         onOpenAccount={onOpenAccount}
         onWalkTestZone={onWalkTestZone}
@@ -169,9 +179,14 @@ export function AdminMockScreen({
 
       {/* Main Workspace: Sidebar Controls + Single-Elevation Data Sections */}
       {adminView === 'world_generator' ? (
-        <main className="mx-auto max-w-7xl px-4 sm:px-6 py-6">
-          <WorldGeneratorStudio onWalkTestZone={onWalkTestZone} t={t} />
-        </main>
+        <WorldGeneratorStudio
+          initialAtmosphere={atmosphere}
+          onAtmosphereChange={onUpdateAtmosphere}
+          reducedMotion={reducedMotion}
+          onWalkTestZone={onWalkTestZone}
+          onExit={() => setAdminView('metrics')}
+          t={t}
+        />
       ) : (
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[270px_1fr] gap-6 items-start">
           {/* Sidebar: Role Preview & Live Filters */}

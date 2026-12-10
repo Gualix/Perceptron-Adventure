@@ -1,11 +1,22 @@
 /**
- * 100% Procedural Matte Low Poly Asset Builders for E28 World Generator.
+ * 100% Procedural Matte Low Poly Asset Builders for PERCEPTRON World Studio (E28).
  *
  * Strictly complies with `docs/design/ESTANDAR_ISLAS_Y_ZONAS.md`:
  * - Zero .glb assets; 100% procedural geometries merged or GPU-instanced (< 150 DC total)
- * - Strict matte PBR (`roughness >= 0.78`, `metalness <= 0.10`, `flatShading: true`, 0 emissive)
- * - Every prop/building/fence/river anchored to `groundHeightAt(x, z)` with deep foundations
- *   so zero corners float on sloped or terraced maps.
+ * - Strict matte PBR (`roughness >= 0.76`, `metalness <= 0.11`, `flatShading: true`, 0 emissive)
+ * - Deep Latin American artisanal village aesthetic:
+ *   - Houses: painted zócalos, limewashed walls, ribbed clay tejas roofs with cumbrera & wooden
+ *     canecillos rafters, porches/corredores with chamfered posts & ménsulas, deeply recessed
+ *     panelled doors with lintels & iron hardware, angled open contraventanas shutters,
+ *     wrought-iron rejas, clay flowerboxes & terracotta-capped stone chimneys.
+ *   - Trees: flared-root branched broadleaf/guayacán with blossoms & setColorAt tint variation,
+ *     4-tier mountain cypress/pines, arched multi-frond royal palms, monumental ceiba &
+ *     bougainvillea shrubs.
+ *   - Streets: multi-tone vertex-colored colonial cobblestones (adoquines), raised curbs
+ *     (bordillos), corner bollards & paved plaza apron aligned to terrain slope.
+ *   - Streetlamps & Props: wrought-iron colonial faroles with stone pedestals, scrolled brackets,
+ *     hexagonal cages & matte amber glass; tiled colonial wells, iron-framed benches & tinajas.
+ *   - Rocks: 3-piece stratified boulder clusters with faceted mossy crowns & setColorAt variation.
  */
 
 import * as THREE from 'three';
@@ -20,25 +31,28 @@ import type {
   RockPlacement,
   SolvedGeneratedWorldLayout,
   TreePlacement,
+  VillagePropPlacement,
   WorkshopPlacement,
   WorldBiomeKind,
+  WorldCustomPalette,
+  WorldPathStyle,
 } from '../core/worldGenerator';
 import { buildAnimatedLowPolyCowHerd, type AnimatedCowHerdHandle } from './aldeaCowHerd';
 import {
-  appendCostaRicanHouse,
   appendLowPolyPalmTree,
   mergeStaticGeometries,
   type DioramaPaletteTheme,
   type LowPolyCowSpec,
-  type VillageArchitectureBuckets,
 } from './dioramaProps';
 import { createBeveledBoxGeometry } from './mitoRigBuilder';
 
 export interface BiomeAssetColors {
   readonly wallHex: string;
+  readonly zocaloHex: string;
   readonly roofHex: string;
   readonly timberHex: string;
   readonly stoneHex: string;
+  readonly ironHex: string;
   readonly windowHex: string;
   readonly foliagePrimaryHex: string;
   readonly foliageSecondaryHex: string;
@@ -50,10 +64,12 @@ export interface BiomeAssetColors {
 
 export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColors>> = {
   breeze_plaza: {
-    wallHex: '#efe9dc',
-    roofHex: '#b9593b',
-    timberHex: '#6b472e',
-    stoneHex: '#767d85',
+    wallHex: '#f2ebdc',
+    zocaloHex: '#b9583c',
+    roofHex: '#b85134',
+    timberHex: '#633e25',
+    stoneHex: '#7d8289',
+    ironHex: '#2f353d',
     windowHex: '#335d7a',
     foliagePrimaryHex: '#3f8f4b',
     foliageSecondaryHex: '#52a357',
@@ -63,10 +79,12 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#798088',
   },
   vector_peaks: {
-    wallHex: '#e8decb',
+    wallHex: '#ece1cd',
+    zocaloHex: '#9e4a35',
     roofHex: '#9d4f38',
-    timberHex: '#5e3e29',
-    stoneHex: '#6d645d',
+    timberHex: '#5b3b26',
+    stoneHex: '#726962',
+    ironHex: '#303238',
     windowHex: '#3c5f75',
     foliagePrimaryHex: '#5e8246',
     foliageSecondaryHex: '#4b6e3c',
@@ -77,9 +95,11 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
   },
   glacial_valley: {
     wallHex: '#e4edf5',
+    zocaloHex: '#4a6b88',
     roofHex: '#4a6b88',
-    timberHex: '#525866',
+    timberHex: '#4e5461',
     stoneHex: '#6c7c8e',
+    ironHex: '#2d3440',
     windowHex: '#2f5373',
     foliagePrimaryHex: '#3d6f7c',
     foliageSecondaryHex: '#4f8594',
@@ -89,10 +109,12 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#6c7d8e',
   },
   thermo_forge: {
-    wallHex: '#dfd3c5',
+    wallHex: '#e5d8c8',
+    zocaloHex: '#8c3f2f',
     roofHex: '#8c3f2f',
     timberHex: '#4f3528',
-    stoneHex: '#594e4a',
+    stoneHex: '#5e534e',
+    ironHex: '#2b292b',
     windowHex: '#435b6e',
     foliagePrimaryHex: '#8d6536',
     foliageSecondaryHex: '#a37843',
@@ -102,10 +124,12 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#5a4e4a',
   },
   synaptic_isle: {
-    wallHex: '#dfe5f2',
+    wallHex: '#e4e9f4',
+    zocaloHex: '#524b85',
     roofHex: '#564d8c',
     timberHex: '#49455e',
-    stoneHex: '#60687d',
+    stoneHex: '#646c80',
+    ironHex: '#2c2f3f',
     windowHex: '#365880',
     foliagePrimaryHex: '#38857b',
     foliageSecondaryHex: '#4a9c91',
@@ -115,10 +139,12 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#5e667a',
   },
   fractal_garden: {
-    wallHex: '#ebe7da',
-    roofHex: '#3b7d72',
+    wallHex: '#efeae0',
+    zocaloHex: '#36756b',
+    roofHex: '#b85b3f',
     timberHex: '#5e4530',
-    stoneHex: '#64757a',
+    stoneHex: '#6a7a7e',
+    ironHex: '#2d373b',
     windowHex: '#316175',
     foliagePrimaryHex: '#36997b',
     foliageSecondaryHex: '#4fb08f',
@@ -128,10 +154,12 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#627378',
   },
   silence_citadel: {
-    wallHex: '#cfd4de',
+    wallHex: '#d5dae3',
+    zocaloHex: '#4b5568',
     roofHex: '#454c5c',
     timberHex: '#3e424d',
-    stoneHex: '#505663',
+    stoneHex: '#555c69',
+    ironHex: '#262a33',
     windowHex: '#33495e',
     foliagePrimaryHex: '#4e5966',
     foliageSecondaryHex: '#5e6a78',
@@ -141,6 +169,28 @@ export const BIOME_ASSET_COLORS: Readonly<Record<WorldBiomeKind, BiomeAssetColor
     rockHex: '#4b505b',
   },
 };
+
+export function resolveBiomeAssetColors(
+  biome: WorldBiomeKind,
+  customPalette?: WorldCustomPalette | null
+): BiomeAssetColors {
+  const base = BIOME_ASSET_COLORS[biome];
+  if (!customPalette) {
+    return base;
+  }
+  return {
+    ...base,
+    wallHex: customPalette.wallHex ?? base.wallHex,
+    zocaloHex: customPalette.zocaloHex ?? base.zocaloHex,
+    roofHex: customPalette.roofHex ?? base.roofHex,
+    timberHex: customPalette.timberHex ?? base.timberHex,
+    stoneHex: customPalette.stoneHex ?? base.stoneHex,
+    rockHex: customPalette.stoneHex ?? base.rockHex,
+    foliagePrimaryHex: customPalette.foliagePrimaryHex ?? base.foliagePrimaryHex,
+    foliageSecondaryHex: customPalette.foliageSecondaryHex ?? base.foliageSecondaryHex,
+    waterHex: customPalette.waterHex ?? base.waterHex,
+  };
+}
 
 function makeMatteMaterial(
   color: string,
@@ -157,119 +207,1360 @@ function makeMatteMaterial(
   });
 }
 
-function appendProceduralWorkshopToBuckets(
-  buckets: VillageArchitectureBuckets,
-  workshop: WorkshopPlacement
-): THREE.Mesh {
-  const cosR = Math.cos(workshop.rotY);
-  const sinR = Math.sin(workshop.rotY);
+function paintGeometrySolidColor(
+  geometry: THREE.BufferGeometry,
+  color: THREE.Color
+): THREE.BufferGeometry {
+  const geo = geometry.index ? geometry.toNonIndexed() : geometry;
+  if (geo !== geometry) {
+    geometry.dispose();
+  }
+  if (!geo.getAttribute('normal')) {
+    geo.computeVertexNormals();
+  }
+  const pos = geo.getAttribute('position');
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i += 1) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
 
-  const push = (
-    bucket: THREE.BufferGeometry[],
-    geo: THREE.BufferGeometry,
-    lx: number,
-    ly: number,
-    lz: number,
-    rx = 0,
-    ry = 0,
-    rz = 0
-  ) => {
+function mergeColoredGeometries(
+  geometries: readonly THREE.BufferGeometry[]
+): THREE.BufferGeometry {
+  let totalVerts = 0;
+  for (const g of geometries) {
+    totalVerts += g.getAttribute('position').count;
+  }
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  const colors = new Float32Array(totalVerts * 3);
+  let offset = 0;
+  for (const g of geometries) {
+    if (!g.getAttribute('normal')) {
+      g.computeVertexNormals();
+    }
+    const pos = g.getAttribute('position');
+    const norm = g.getAttribute('normal');
+    const col = g.getAttribute('color');
+    const count = pos.count;
+    for (let i = 0; i < count; i += 1) {
+      const idx = (offset + i) * 3;
+      positions[idx] = pos.getX(i);
+      positions[idx + 1] = pos.getY(i);
+      positions[idx + 2] = pos.getZ(i);
+      normals[idx] = norm ? norm.getX(i) : 0;
+      normals[idx + 1] = norm ? norm.getY(i) : 1;
+      normals[idx + 2] = norm ? norm.getZ(i) : 0;
+      colors[idx] = col ? col.getX(i) : 1;
+      colors[idx + 1] = col ? col.getY(i) : 1;
+      colors[idx + 2] = col ? col.getZ(i) : 1;
+    }
+    offset += count;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return merged;
+}
+
+interface ArtisanalArchBuckets {
+  readonly wall: THREE.BufferGeometry[];
+  readonly zocalo: THREE.BufferGeometry[];
+  readonly roof: THREE.BufferGeometry[];
+  readonly timber: THREE.BufferGeometry[];
+  readonly stone: THREE.BufferGeometry[];
+  readonly iron: THREE.BufferGeometry[];
+  readonly window: THREE.BufferGeometry[];
+  readonly gold: THREE.BufferGeometry[];
+  readonly pink: THREE.BufferGeometry[];
+  readonly yellow: THREE.BufferGeometry[];
+  readonly foliage: THREE.BufferGeometry[];
+}
+
+type LocalPusher = (
+  bucket: THREE.BufferGeometry[],
+  geo: THREE.BufferGeometry,
+  lx: number,
+  ly: number,
+  lz: number,
+  rx?: number,
+  ry?: number,
+  rz?: number
+) => void;
+
+function createHouseLocalPusher(
+  x: number,
+  y: number,
+  z: number,
+  rotY: number
+): LocalPusher {
+  const cosR = Math.cos(rotY);
+  const sinR = Math.sin(rotY);
+  return (bucket, geo, lx, ly, lz, rx = 0, ry = 0, rz = 0) => {
     if (rx !== 0) geo.rotateX(rx);
     if (ry !== 0) geo.rotateY(ry);
     if (rz !== 0) geo.rotateZ(rz);
-    geo.rotateY(workshop.rotY);
-    const wx = workshop.x + lx * cosR + lz * sinR;
-    const wz = workshop.z - lx * sinR + lz * cosR;
-    geo.translate(wx, workshop.y + ly, wz);
+    geo.rotateY(rotY);
+    const wx = x + lx * cosR + lz * sinR;
+    const wz = z - lx * sinR + lz * cosR;
+    geo.translate(wx, y + ly, wz);
     bucket.push(geo);
   };
+}
 
-  // Deep slope foundation plinth (-0.75m below groundHeightAt so 0 floating corners on terraces)
-  push(buckets.stone, createBeveledBoxGeometry(4.9, 1.15, 4.2, 0.08), 0, -0.35, 0);
-  push(buckets.stone, createBeveledBoxGeometry(1.9, 0.45, 0.9, 0.05), 0, -0.02, 2.25);
+/**
+ * True triangular prism for attic gables (flush under pitched roof slopes, 0 boxy steps).
+ */
+function createGablePrismGeometry(
+  baseWidth: number,
+  peakHeight: number,
+  depth: number
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(-baseWidth * 0.5, 0);
+  shape.lineTo(baseWidth * 0.5, 0);
+  shape.lineTo(0, peakHeight);
+  shape.closePath();
 
-  // Main artisanal calibration workshop hall
-  push(buckets.wall, createBeveledBoxGeometry(4.3, 2.45, 3.5, 0.07), 0, 1.4, 0);
-  // Corner timber structural pillars & beams
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  return geo;
+}
+
+/**
+ * Appends a sloped clay-tile roof plane with parallel barrel-tile ribs (tejas de barro)
+ * and exposed wooden eaves rafters (canecillos) underneath.
+ */
+function appendClayTileRoofSlope(
+  buckets: ArtisanalArchBuckets,
+  push: LocalPusher,
+  options: {
+    readonly width: number;
+    readonly run: number;
+    readonly cx: number;
+    readonly cy: number;
+    readonly cz: number;
+    readonly rx?: number;
+    readonly rz?: number;
+    readonly ribCount: number;
+    readonly alongAxis: 'x' | 'z';
+  }
+): void {
+  const { width, run, cx, cy, cz, rx = 0, rz = 0, ribCount, alongAxis } = options;
+
+  if (alongAxis === 'z') {
+    // Roof ridge runs along X; slope descends along ±Z (rx != 0)
+    push(
+      buckets.roof,
+      createBeveledBoxGeometry(width, 0.14, run, 0.03),
+      cx,
+      cy,
+      cz,
+      rx,
+      0,
+      rz
+    );
+    const usableW = width - 0.24;
+    for (let i = 0; i < ribCount; i += 1) {
+      const t = ribCount === 1 ? 0 : i / (ribCount - 1) - 0.5;
+      const ox = t * usableW;
+      // Barrel tile ridge (teja acanalada)
+      push(
+        buckets.roof,
+        createBeveledBoxGeometry(0.11, 0.09, run + 0.04, 0.025),
+        cx + ox,
+        cy + 0.09,
+        cz,
+        rx,
+        0,
+        rz
+      );
+      // Exposed wooden rafter tail (canecillo) protruding along lower eaves every 2 ribs
+      if (i % 2 === 0) {
+        const signZ = rx >= 0 ? 1 : -1;
+        const eaveZ = cz + signZ * (run * 0.44) * Math.cos(rx);
+        const eaveY = cy - Math.abs(Math.sin(rx)) * (run * 0.44) - 0.09;
+        push(
+          buckets.timber,
+          createBeveledBoxGeometry(0.09, 0.11, 0.48, 0.015),
+          cx + ox,
+          eaveY,
+          eaveZ,
+          rx * 0.45,
+          0,
+          0
+        );
+      }
+    }
+  } else {
+    // Roof ridge runs along Z; slope descends along ±X (rz != 0)
+    push(
+      buckets.roof,
+      createBeveledBoxGeometry(run, 0.14, width, 0.03),
+      cx,
+      cy,
+      cz,
+      rx,
+      0,
+      rz
+    );
+    const usableW = width - 0.24;
+    for (let i = 0; i < ribCount; i += 1) {
+      const t = ribCount === 1 ? 0 : i / (ribCount - 1) - 0.5;
+      const oz = t * usableW;
+      push(
+        buckets.roof,
+        createBeveledBoxGeometry(run + 0.04, 0.09, 0.11, 0.025),
+        cx,
+        cy + 0.09,
+        cz + oz,
+        rx,
+        0,
+        rz
+      );
+      if (i % 2 === 0) {
+        const signX = rz <= 0 ? 1 : -1;
+        const eaveX = cx + signX * (run * 0.44) * Math.cos(rz);
+        const eaveY = cy - Math.abs(Math.sin(rz)) * (run * 0.44) - 0.09;
+        push(
+          buckets.timber,
+          createBeveledBoxGeometry(0.48, 0.11, 0.09, 0.015),
+          eaveX,
+          eaveY,
+          cz + oz,
+          0,
+          0,
+          rz * 0.45
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Deeply recessed artisanal colonial wooden door with carved surround, heavy lintel,
+ * raised panels, stone threshold stoop, iron ring handle, and transom fanlight.
+ */
+function appendArtisanalColonialDoor(
+  buckets: ArtisanalArchBuckets,
+  push: LocalPusher,
+  lx: number,
+  baseY: number,
+  lz: number,
+  facingRotY = 0,
+  doubleDoor = false
+): void {
+  const doorW = doubleDoor ? 1.24 : 0.92;
+  const doorH = 1.56;
+
+  const dPush = (
+    bucket: THREE.BufferGeometry[],
+    geo: THREE.BufferGeometry,
+    dx: number,
+    dy: number,
+    dz: number
+  ) => {
+    const cosF = Math.cos(facingRotY);
+    const sinF = Math.sin(facingRotY);
+    const rx = lx + dx * cosF + dz * sinF;
+    const rz = lz - dx * sinF + dz * cosF;
+    push(bucket, geo, rx, baseY + dy, rz, 0, facingRotY, 0);
+  };
+
+  // Stone threshold step
+  dPush(
+    buckets.stone,
+    createBeveledBoxGeometry(doorW + 0.44, 0.18, 0.46, 0.03),
+    0,
+    0.05,
+    0.16
+  );
+  // Thick timber outer jambs & projecting carved lintel header (dintel)
+  for (const sx of [-1, 1]) {
+    dPush(
+      buckets.timber,
+      createBeveledBoxGeometry(0.14, doorH + 0.1, 0.2, 0.02),
+      sx * (doorW * 0.5 + 0.05),
+      doorH * 0.5 + 0.08,
+      0.04
+    );
+  }
+  dPush(
+    buckets.timber,
+    createBeveledBoxGeometry(doorW + 0.36, 0.18, 0.26, 0.025),
+    0,
+    doorH + 0.16,
+    0.06
+  );
+
+  // Recessed main door leaf
+  dPush(
+    buckets.timber,
+    createBeveledBoxGeometry(doorW, doorH, 0.09, 0.015),
+    0,
+    doorH * 0.5 + 0.08,
+    -0.01
+  );
+
+  // Raised colonial wood panels & center seam
+  const panelCols = doubleDoor ? [-0.28, 0.28] : [0];
+  const panelW = doubleDoor ? 0.38 : 0.62;
+  for (const px of panelCols) {
+    dPush(
+      buckets.timber,
+      createBeveledBoxGeometry(panelW, 0.46, 0.06, 0.015),
+      px,
+      0.52,
+      0.035
+    );
+    dPush(
+      buckets.timber,
+      createBeveledBoxGeometry(panelW, 0.48, 0.06, 0.015),
+      px,
+      1.16,
+      0.035
+    );
+  }
+  // Transom glass fanlight nestled beneath the lintel
+  dPush(
+    buckets.window,
+    createBeveledBoxGeometry(doorW - 0.18, 0.2, 0.06, 0.01),
+    0,
+    doorH - 0.04,
+    0.02
+  );
+  // Wrought-iron decorative hinge straps & brass/gold door knocker
+  for (const hy of [0.38, 1.24]) {
+    dPush(
+      buckets.iron,
+      createBeveledBoxGeometry(0.24, 0.06, 0.04, 0.008),
+      -doorW * 0.34,
+      hy,
+      0.055
+    );
+  }
+  dPush(
+    buckets.gold,
+    createBeveledBoxGeometry(0.1, 0.14, 0.08, 0.02),
+    doubleDoor ? 0.08 : doorW * 0.32,
+    0.86,
+    0.065
+  );
+  if (doubleDoor) {
+    dPush(
+      buckets.gold,
+      createBeveledBoxGeometry(0.1, 0.14, 0.08, 0.02),
+      -0.08,
+      0.86,
+      0.065
+    );
+  }
+}
+
+/**
+ * Colonial window with wooden surround, cross mullions, angled open louvered shutters
+ * (contraventanas), wrought-iron reja bars, protruding sill, and optional flowering macetero.
+ */
+function appendColonialShutteredWindow(
+  buckets: ArtisanalArchBuckets,
+  push: LocalPusher,
+  lx: number,
+  centerY: number,
+  lz: number,
+  facingRotY = 0,
+  options?: {
+    readonly width?: number;
+    readonly height?: number;
+    readonly withFlowerbox?: boolean;
+    readonly withReja?: boolean;
+  }
+): void {
+  const winW = options?.width ?? 0.74;
+  const winH = options?.height ?? 0.84;
+  const withFlowerbox = options?.withFlowerbox ?? true;
+  const withReja = options?.withReja ?? true;
+
+  const cosF = Math.cos(facingRotY);
+  const sinF = Math.sin(facingRotY);
+  const wPush = (
+    bucket: THREE.BufferGeometry[],
+    geo: THREE.BufferGeometry,
+    dx: number,
+    dy: number,
+    dz: number,
+    ryLocal = 0
+  ) => {
+    const rx = lx + dx * cosF + dz * sinF;
+    const rz = lz - dx * sinF + dz * cosF;
+    push(bucket, geo, rx, centerY + dy, rz, 0, facingRotY + ryLocal, 0);
+  };
+
+  // Recessed matte glass pane
+  wPush(buckets.window, createBeveledBoxGeometry(winW, winH, 0.08, 0.01), 0, 0, -0.01);
+
+  // Outer timber frame & cross mullions (parteluces)
+  wPush(
+    buckets.timber,
+    createBeveledBoxGeometry(winW + 0.18, 0.11, 0.16, 0.02),
+    0,
+    winH * 0.5 + 0.03,
+    0.04
+  );
+  wPush(
+    buckets.timber,
+    createBeveledBoxGeometry(winW + 0.24, 0.12, 0.22, 0.02),
+    0,
+    -winH * 0.5 - 0.04,
+    0.07
+  );
+  wPush(buckets.timber, createBeveledBoxGeometry(0.06, winH, 0.1, 0.01), 0, 0, 0.03);
+  wPush(buckets.timber, createBeveledBoxGeometry(winW, 0.06, 0.1, 0.01), 0, 0.04, 0.03);
+
+  // Hinged wooden louvered shutters (contraventanas) angled openly on both flanks
+  const shutterW = winW * 0.44;
+  for (const sx of [-1, 1]) {
+    const hingeX = sx * (winW * 0.5 + shutterW * 0.48);
+    wPush(
+      buckets.zocalo,
+      createBeveledBoxGeometry(shutterW, winH + 0.04, 0.06, 0.012),
+      hingeX,
+      0,
+      0.1,
+      -sx * 0.42
+    );
+    wPush(
+      buckets.timber,
+      createBeveledBoxGeometry(shutterW * 0.72, winH * 0.65, 0.08, 0.01),
+      hingeX,
+      0,
+      0.1,
+      -sx * 0.42
+    );
+  }
+
+  // Wrought-iron colonial grille bars (rejas)
+  if (withReja) {
+    for (const bx of [-0.22, 0, 0.22]) {
+      wPush(
+        buckets.iron,
+        createBeveledBoxGeometry(0.032, winH + 0.04, 0.032, 0.005),
+        bx * (winW / 0.74),
+        0,
+        0.11
+      );
+    }
+    wPush(
+      buckets.iron,
+      createBeveledBoxGeometry(winW + 0.04, 0.032, 0.032, 0.005),
+      0,
+      0,
+      0.11
+    );
+  }
+
+  // Hanging clay flowerbox (macetero) with lush leaves & tropical blooms
+  if (withFlowerbox) {
+    const boxY = -winH * 0.5 - 0.21;
+    wPush(
+      buckets.roof,
+      createBeveledBoxGeometry(winW + 0.1, 0.2, 0.24, 0.025),
+      0,
+      boxY,
+      0.14
+    );
+    wPush(
+      buckets.foliage,
+      createBeveledBoxGeometry(winW, 0.14, 0.18, 0.03),
+      0,
+      boxY + 0.13,
+      0.15
+    );
+    wPush(
+      buckets.pink,
+      createBeveledBoxGeometry(0.14, 0.11, 0.14, 0.02),
+      -0.18,
+      boxY + 0.22,
+      0.16
+    );
+    wPush(
+      buckets.yellow,
+      createBeveledBoxGeometry(0.14, 0.11, 0.14, 0.02),
+      0.16,
+      boxY + 0.22,
+      0.16
+    );
+  }
+}
+
+/**
+ * Stepped stone chimney topped with clay terracotta rain-cap (chimenea artesanal).
+ */
+function appendColonialChimney(
+  buckets: ArtisanalArchBuckets,
+  push: LocalPusher,
+  lx: number,
+  baseY: number,
+  lz: number,
+  height = 1.4
+): void {
+  push(
+    buckets.stone,
+    createBeveledBoxGeometry(0.54, height, 0.54, 0.04),
+    lx,
+    baseY + height * 0.5,
+    lz
+  );
+  push(
+    buckets.stone,
+    createBeveledBoxGeometry(0.68, 0.14, 0.68, 0.03),
+    lx,
+    baseY + height + 0.04,
+    lz
+  );
+  // 4 little corner bricks + pitched clay rain cap
+  for (const sx of [-0.2, 0.2]) {
+    for (const sz of [-0.2, 0.2]) {
+      push(
+        buckets.roof,
+        createBeveledBoxGeometry(0.1, 0.2, 0.1, 0.015),
+        lx + sx,
+        baseY + height + 0.2,
+        lz + sz
+      );
+    }
+  }
+  push(
+    buckets.roof,
+    createBeveledBoxGeometry(0.74, 0.11, 0.74, 0.03),
+    lx,
+    baseY + height + 0.34,
+    lz
+  );
+}
+
+/**
+ * Typology 1: Casa de Corredor (Single-story Latin American veranda cottage).
+ */
+function appendCasaDeCorredor(
+  buckets: ArtisanalArchBuckets,
+  house: HousePlacement
+): void {
+  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
+  const w = house.width * 1.06;
+  const d = house.depth * 0.94;
+  const h = Math.max(2.05, house.wallHeight * 1.04);
+  const porchDepth = 1.18;
+  const bodyZ = -porchDepth * 0.35;
+
+  // Raised tiled veranda floor deck extending forward under the corredor
+  push(
+    buckets.stone,
+    createBeveledBoxGeometry(w + 0.32, 0.24, d + porchDepth + 0.22, 0.04),
+    0,
+    0.04,
+    porchDepth * 0.15
+  );
+  // Front stone access steps
+  push(
+    buckets.stone,
+    createBeveledBoxGeometry(1.55, 0.16, 0.52, 0.03),
+    0,
+    -0.02,
+    bodyZ + d * 0.5 + porchDepth + 0.26
+  );
+
+  // Limewashed adobe wall body + painted colonial zócalo lower band
+  push(buckets.wall, createBeveledBoxGeometry(w, h, d, 0.05), 0, h * 0.5 + 0.12, bodyZ);
+  push(
+    buckets.zocalo,
+    createBeveledBoxGeometry(w + 0.06, 0.68, d + 0.06, 0.03),
+    0,
+    0.46,
+    bodyZ
+  );
+
+  // Corner masonry pilasters / timber structural columns
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       push(
         buckets.timber,
-        createBeveledBoxGeometry(0.24, 2.55, 0.24, 0.03),
-        sx * 2.08,
-        1.42,
-        sz * 1.68
+        createBeveledBoxGeometry(0.18, h + 0.06, 0.18, 0.025),
+        sx * (w * 0.5),
+        h * 0.5 + 0.12,
+        bodyZ + sz * (d * 0.5)
       );
     }
   }
-  // Entrance portal & workbench canopy
-  push(buckets.timber, createBeveledBoxGeometry(1.35, 1.9, 0.16, 0.03), 0, 1.12, 1.76);
-  push(buckets.window, createBeveledBoxGeometry(1.05, 1.65, 0.18, 0.02), 0, 1.08, 1.77);
-  push(buckets.timber, createBeveledBoxGeometry(2.4, 0.14, 1.05, 0.03), 0, 2.22, 2.15);
 
-  // Side calibration windows
-  for (const sx of [-1, 1]) {
+  // Front corredor (veranda porch): 4 chamfered cedar posts on stone bases, ménsulas & railing
+  const porchFrontZ = bodyZ + d * 0.5 + porchDepth;
+  const postXs = [-w * 0.46, -0.82, 0.82, w * 0.46];
+  for (const px of postXs) {
     push(
-      buckets.window,
-      createBeveledBoxGeometry(0.14, 0.95, 1.4, 0.02),
-      sx * 2.14,
-      1.55,
-      0
+      buckets.stone,
+      createBeveledBoxGeometry(0.24, 0.36, 0.24, 0.03),
+      px,
+      0.28,
+      porchFrontZ
     );
     push(
       buckets.timber,
-      createBeveledBoxGeometry(0.18, 0.12, 1.56, 0.02),
-      sx * 2.15,
-      1.04,
-      0
+      createBeveledBoxGeometry(0.14, h - 0.16, 0.14, 0.02),
+      px,
+      0.42 + (h - 0.16) * 0.5,
+      porchFrontZ
+    );
+    // Carved diagonal ménsula corbel brackets supporting the porch header beam
+    for (const sx of [-1, 1]) {
+      push(
+        buckets.timber,
+        createBeveledBoxGeometry(0.32, 0.09, 0.1, 0.015),
+        px + sx * 0.18,
+        h - 0.08,
+        porchFrontZ,
+        0,
+        0,
+        sx * 0.62
+      );
+    }
+  }
+  // Porch top timber girder beam
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(w + 0.22, 0.16, 0.16, 0.02),
+    0,
+    h + 0.06,
+    porchFrontZ
+  );
+  // Porch balustrade railings flanking the central entrance
+  for (const [x0, x1] of [
+    [-w * 0.46, -0.82],
+    [0.82, w * 0.46],
+  ] as const) {
+    const segW = Math.abs(x1 - x0);
+    const midX = (x0 + x1) * 0.5;
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(segW, 0.08, 0.1, 0.015),
+      midX,
+      0.92,
+      porchFrontZ
+    );
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(segW, 0.07, 0.08, 0.015),
+      midX,
+      0.26,
+      porchFrontZ
+    );
+    const balusters = Math.max(2, Math.floor(segW / 0.36));
+    for (let b = 1; b < balusters; b += 1) {
+      const bx = x0 + ((x1 - x0) * b) / balusters;
+      push(
+        buckets.timber,
+        createBeveledBoxGeometry(0.06, 0.64, 0.06, 0.01),
+        bx,
+        0.59,
+        porchFrontZ
+      );
+    }
+  }
+
+  // Artisanal recessed front door + shuttered windows (front & sides)
+  appendArtisanalColonialDoor(buckets, push, 0, 0.12, bodyZ + d * 0.5, 0, false);
+  for (const sx of [-1, 1]) {
+    appendColonialShutteredWindow(
+      buckets,
+      push,
+      sx * (w * 0.3),
+      1.18,
+      bodyZ + d * 0.5,
+      0,
+      { width: 0.68, height: 0.78, withFlowerbox: true, withReja: true }
+    );
+    appendColonialShutteredWindow(
+      buckets,
+      push,
+      sx * (w * 0.5),
+      1.18,
+      bodyZ,
+      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+      { width: 0.74, height: 0.8, withFlowerbox: true, withReja: true }
     );
   }
 
-  // Dual-pitched workshop roof + central skylight clerestory monitor
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(2.65, 0.18, 4.05, 0.04),
-    -1.15,
-    2.98,
-    0,
-    0,
-    0,
-    0.42
-  );
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(2.65, 0.18, 4.05, 0.04),
-    1.15,
-    2.98,
-    0,
-    0,
-    0,
-    -0.42
-  );
-  push(buckets.timber, createBeveledBoxGeometry(1.35, 0.58, 2.3, 0.04), 0, 3.45, 0);
-  push(buckets.window, createBeveledBoxGeometry(1.22, 0.32, 2.15, 0.02), 0, 3.46, 0);
-  push(buckets.roof, createBeveledBoxGeometry(1.62, 0.14, 2.55, 0.03), 0, 3.78, 0);
+  // True triangular gable attic prisms on left & right ends
+  const peakH = 1.08;
+  const roofBaseY = h + 0.12;
+  const gable = createGablePrismGeometry(d + 0.02, peakH, w - 0.04);
+  gable.rotateY(Math.PI * 0.5);
+  push(buckets.wall, gable, 0, roofBaseY, bodyZ);
+  // Decorative timber gable vents on both ends
+  for (const sx of [-1, 1]) {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.12, 0.34, 0.42, 0.015),
+      sx * (w * 0.5),
+      roofBaseY + peakH * 0.48,
+      bodyZ
+    );
+  }
 
-  // Solar calibration panels on right roof slope + exterior module workbench & crates
+  // Barrel-tile (tejas de barro) dual-pitched roof extending smoothly over the front corredor
+  const ribCount = Math.max(7, Math.round(w * 2.2));
+  const rearRun = d * 0.64 + 0.46;
+  const frontRun = d * 0.64 + porchDepth + 0.35;
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.72,
+    run: rearRun,
+    cx: 0,
+    cy: roofBaseY + peakH * 0.52,
+    cz: bodyZ - rearRun * 0.42,
+    rx: -0.44,
+    ribCount,
+    alongAxis: 'z',
+  });
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.72,
+    run: frontRun,
+    cx: 0,
+    cy: roofBaseY + peakH * 0.42,
+    cz: bodyZ + frontRun * 0.43,
+    rx: 0.36,
+    ribCount,
+    alongAxis: 'z',
+  });
+  // Heavy terracotta ridge cap beam (cumbrera)
   push(
-    buckets.window,
-    createBeveledBoxGeometry(1.35, 0.08, 1.85, 0.02),
-    1.28,
-    3.09,
-    -0.3,
+    buckets.roof,
+    createBeveledBoxGeometry(w + 0.8, 0.22, 0.28, 0.05),
     0,
-    0,
-    -0.42
+    roofBaseY + peakH + 0.04,
+    bodyZ
   );
+
+  // Rear stone chimney with clay rain cap
+  appendColonialChimney(
+    buckets,
+    push,
+    w * 0.26,
+    roofBaseY + 0.25,
+    bodyZ - d * 0.26,
+    1.35
+  );
+
+  // Ground-level artisanal accent (wooden porch bench or stacked firewood)
+  if (house.accentStyle === 'firewood') {
+    for (let i = 0; i < 3; i += 1) {
+      const log = new THREE.CylinderGeometry(0.1, 0.11, 0.85, 6);
+      log.rotateZ(Math.PI * 0.5);
+      push(buckets.timber, log, -w * 0.5 - 0.26, 0.22 + i * 0.18, bodyZ - 0.3);
+    }
+  } else {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(1.15, 0.1, 0.36, 0.02),
+      -w * 0.3,
+      0.48,
+      porchFrontZ - 0.42
+    );
+    push(
+      buckets.iron,
+      createBeveledBoxGeometry(0.08, 0.36, 0.32, 0.015),
+      -w * 0.3 - 0.46,
+      0.3,
+      porchFrontZ - 0.42
+    );
+    push(
+      buckets.iron,
+      createBeveledBoxGeometry(0.08, 0.36, 0.32, 0.015),
+      -w * 0.3 + 0.46,
+      0.3,
+      porchFrontZ - 0.42
+    );
+  }
+}
+
+/**
+ * Typology 2: Casona Colonial de Dos Pisos (Two-story Latin American house with cantilevered
+ * wooden balcony, corbels, double portal door, shuttered windows & clay teja roof).
+ */
+function appendCasonaColonialDosPisos(
+  buckets: ArtisanalArchBuckets,
+  house: HousePlacement
+): void {
+  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
+  const w = house.width * 1.04;
+  const d = house.depth;
+  const h1 = 1.95;
+  const h2 = 1.72;
+  const totalH = h1 + h2;
+
+  // Ground floor limewashed body + rich painted colonial zócalo band + stone molding
+  push(buckets.wall, createBeveledBoxGeometry(w, h1, d, 0.05), 0, h1 * 0.5, 0);
+  push(
+    buckets.zocalo,
+    createBeveledBoxGeometry(w + 0.08, 0.82, d + 0.08, 0.03),
+    0,
+    0.42,
+    0
+  );
+  // Second floor body
+  push(
+    buckets.wall,
+    createBeveledBoxGeometry(w * 0.96, h2, d * 0.94, 0.05),
+    0,
+    h1 + h2 * 0.5,
+    0
+  );
+
+  // Horizontal carved timber floor belt & corner structural columns
+  push(buckets.timber, createBeveledBoxGeometry(w + 0.2, 0.18, d + 0.2, 0.025), 0, h1, 0);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      push(
+        buckets.timber,
+        createBeveledBoxGeometry(0.2, totalH + 0.06, 0.2, 0.025),
+        sx * (w * 0.49),
+        totalH * 0.5,
+        sz * (d * 0.49)
+      );
+    }
+  }
+
+  // Grand ground-floor colonial double door + flanking shuttered ground windows
+  appendArtisanalColonialDoor(buckets, push, 0, 0.02, d * 0.5, 0, true);
+  for (const sx of [-1, 1]) {
+    appendColonialShutteredWindow(buckets, push, sx * (w * 0.34), 1.12, d * 0.5, 0, {
+      width: 0.64,
+      height: 0.78,
+      withFlowerbox: true,
+      withReja: true,
+    });
+  }
+
+  // Full-width cantilevered 2nd-floor wooden balcony (balcón corrido colonial)
+  const balcD = 1.02;
+  const balcFrontZ = d * 0.47 + balcD;
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(w + 0.16, 0.14, balcD + 0.12, 0.02),
+    0,
+    h1 + 0.04,
+    d * 0.47 + balcD * 0.5
+  );
+  // Exposed carved cantilevered support joists (vigas voladas) under the balcony
+  const joistCount = 5;
+  for (let j = 0; j < joistCount; j += 1) {
+    const jx = (j / (joistCount - 1) - 0.5) * (w - 0.4);
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.12, 0.16, balcD + 0.26, 0.02),
+      jx,
+      h1 - 0.08,
+      d * 0.47 + balcD * 0.46
+    );
+  }
+  // Balcony railing + turned wooden balusters + upper balcony canopy posts & ménsulas
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(w + 0.14, 0.09, 0.1, 0.015),
+    0,
+    h1 + 0.88,
+    balcFrontZ
+  );
+  for (const sx of [-1, 1]) {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.1, 0.09, balcD, 0.015),
+      sx * (w * 0.5),
+      h1 + 0.88,
+      d * 0.47 + balcD * 0.5
+    );
+  }
+  const balusterCount = Math.max(7, Math.round(w * 2.2));
+  for (let b = 0; b < balusterCount; b += 1) {
+    const bx = (b / (balusterCount - 1) - 0.5) * (w - 0.12);
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.06, 0.78, 0.06, 0.01),
+      bx,
+      h1 + 0.48,
+      balcFrontZ
+    );
+  }
+  for (const px of [-w * 0.46, -w * 0.15, w * 0.15, w * 0.46]) {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.13, h2 - 0.05, 0.13, 0.02),
+      px,
+      h1 + h2 * 0.5,
+      balcFrontZ
+    );
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.28, 0.08, 0.09, 0.015),
+      px,
+      totalH - 0.18,
+      balcFrontZ - 0.16,
+      0.6
+    );
+  }
+  // Upper balcony timber fascia girder
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(w + 0.22, 0.14, 0.14, 0.02),
+    0,
+    totalH - 0.04,
+    balcFrontZ
+  );
+  // Balcony hanging clay flowerboxes
+  for (const fx of [-w * 0.28, w * 0.28]) {
+    push(
+      buckets.roof,
+      createBeveledBoxGeometry(0.76, 0.2, 0.22, 0.025),
+      fx,
+      h1 + 0.78,
+      balcFrontZ + 0.12
+    );
+    push(
+      buckets.foliage,
+      createBeveledBoxGeometry(0.66, 0.14, 0.16, 0.025),
+      fx,
+      h1 + 0.91,
+      balcFrontZ + 0.13
+    );
+    push(
+      buckets.pink,
+      createBeveledBoxGeometry(0.16, 0.12, 0.14, 0.02),
+      fx - 0.15,
+      h1 + 1.0,
+      balcFrontZ + 0.14
+    );
+    push(
+      buckets.yellow,
+      createBeveledBoxGeometry(0.16, 0.12, 0.14, 0.02),
+      fx + 0.16,
+      h1 + 1.0,
+      balcFrontZ + 0.14
+    );
+  }
+
+  // Upper floor shuttered windows (front balcony + both side facades)
+  for (const sx of [-0.26, 0.26]) {
+    appendColonialShutteredWindow(buckets, push, sx * w, h1 + h2 * 0.52, d * 0.47, 0, {
+      width: 0.68,
+      height: 0.92,
+      withFlowerbox: false,
+      withReja: false,
+    });
+  }
+  for (const sx of [-1, 1]) {
+    appendColonialShutteredWindow(
+      buckets,
+      push,
+      sx * (w * 0.48),
+      h1 + h2 * 0.5,
+      0,
+      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+      { width: 0.76, height: 0.84, withFlowerbox: true, withReja: true }
+    );
+  }
+
+  // True triangular gable prisms & steep clay teja roof sweeping over the balcony
+  const peakH = 1.24;
+  const gable = createGablePrismGeometry(d * 0.96, peakH, w * 0.96);
+  gable.rotateY(Math.PI * 0.5);
+  push(buckets.wall, gable, 0, totalH, 0);
+
+  const ribCount = Math.max(8, Math.round(w * 2.3));
+  const rearRun = d * 0.62 + 0.46;
+  const frontRun = d * 0.62 + balcD + 0.36;
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.72,
+    run: rearRun,
+    cx: 0,
+    cy: totalH + peakH * 0.52,
+    cz: -rearRun * 0.42,
+    rx: -0.48,
+    ribCount,
+    alongAxis: 'z',
+  });
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.72,
+    run: frontRun,
+    cx: 0,
+    cy: totalH + peakH * 0.42,
+    cz: frontRun * 0.42,
+    rx: 0.4,
+    ribCount,
+    alongAxis: 'z',
+  });
+  // Ridge cap beam (cumbrera)
+  push(
+    buckets.roof,
+    createBeveledBoxGeometry(w + 0.8, 0.24, 0.3, 0.05),
+    0,
+    totalH + peakH + 0.04,
+    0
+  );
+
+  // Tall colonial chimney with clay cap
+  appendColonialChimney(buckets, push, w * 0.26, totalH + 0.3, -d * 0.22, 1.55);
+}
+
+/**
+ * Typology 3: Quinta Colonial en L (L-shaped courtyard homestead with tiled patio,
+ * arched timber veranda, cross-gabled clay teja roofs & shuttered windows).
+ */
+function appendQuintaColonialEnL(
+  buckets: ArtisanalArchBuckets,
+  house: HousePlacement
+): void {
+  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
+  const w = house.width * 1.1;
+  const d = house.depth * 1.04;
+  const h = Math.max(2.1, house.wallHeight * 1.06);
+  const mainD = d * 0.62;
+  const mainZ = -d * 0.19;
+  const wingW = w * 0.46;
+  const wingD = d * 0.52;
+  const wingX = w * 0.27;
+  const wingZ = d * 0.24;
+
+  // Raised tiled courtyard patio deck in the L-nook
+  push(
+    buckets.stone,
+    createBeveledBoxGeometry(w * 0.56, 0.22, wingD + 0.28, 0.04),
+    -w * 0.22,
+    0.04,
+    wingZ + 0.04
+  );
+
+  // Main rear wing + painted zócalo
+  push(
+    buckets.wall,
+    createBeveledBoxGeometry(w, h, mainD, 0.05),
+    0,
+    h * 0.5 + 0.1,
+    mainZ
+  );
+  push(
+    buckets.zocalo,
+    createBeveledBoxGeometry(w + 0.06, 0.72, mainD + 0.06, 0.03),
+    0,
+    0.46,
+    mainZ
+  );
+
+  // Perpendicular front-right wing + painted zócalo
+  push(
+    buckets.wall,
+    createBeveledBoxGeometry(wingW, h * 0.96, wingD, 0.05),
+    wingX,
+    h * 0.48 + 0.1,
+    wingZ
+  );
+  push(
+    buckets.zocalo,
+    createBeveledBoxGeometry(wingW + 0.06, 0.72, wingD + 0.06, 0.03),
+    wingX,
+    0.46,
+    wingZ
+  );
+
+  // Corner timber structural columns on both wings
+  for (const sx of [-1, 1]) {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.18, h + 0.06, 0.18, 0.025),
+      sx * (w * 0.5),
+      h * 0.5 + 0.1,
+      mainZ - mainD * 0.5
+    );
+  }
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(0.18, h, 0.18, 0.025),
+    wingX + wingW * 0.5,
+    h * 0.48 + 0.1,
+    wingZ + wingD * 0.5
+  );
+
+  // Sheltered corner patio veranda posts, carved ménsulas & tiled shed roof overhang
+  const patioFrontZ = wingZ + wingD * 0.46;
+  for (const px of [-w * 0.46, -w * 0.1]) {
+    push(
+      buckets.stone,
+      createBeveledBoxGeometry(0.24, 0.34, 0.24, 0.03),
+      px,
+      0.26,
+      patioFrontZ
+    );
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.15, h - 0.16, 0.15, 0.02),
+      px,
+      0.38 + (h - 0.16) * 0.5,
+      patioFrontZ
+    );
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.32, 0.09, 0.1, 0.015),
+      px + (px < -w * 0.25 ? 0.18 : -0.18),
+      h - 0.1,
+      patioFrontZ,
+      0,
+      0,
+      px < -w * 0.25 ? 0.6 : -0.6
+    );
+  }
+  push(
+    buckets.timber,
+    createBeveledBoxGeometry(w * 0.54, 0.16, 0.16, 0.02),
+    -w * 0.24,
+    h + 0.04,
+    patioFrontZ
+  );
+
+  // Artisanal front door inside the sheltered L-nook + shuttered windows on wing & flank
+  appendArtisanalColonialDoor(
+    buckets,
+    push,
+    -w * 0.24,
+    0.1,
+    mainZ + mainD * 0.5,
+    0,
+    false
+  );
+  appendColonialShutteredWindow(buckets, push, wingX, 1.22, wingZ + wingD * 0.5, 0, {
+    width: 0.78,
+    height: 0.84,
+    withFlowerbox: true,
+    withReja: true,
+  });
+  appendColonialShutteredWindow(buckets, push, -w * 0.5, 1.22, mainZ, -Math.PI * 0.5, {
+    width: 0.76,
+    height: 0.82,
+    withFlowerbox: true,
+    withReja: true,
+  });
+  appendColonialShutteredWindow(
+    buckets,
+    push,
+    wingX + wingW * 0.5,
+    1.22,
+    wingZ,
+    Math.PI * 0.5,
+    { width: 0.72, height: 0.8, withFlowerbox: true, withReja: true }
+  );
+
+  // True triangular gable prisms for main wing & perpendicular front wing
+  const mainPeakH = 1.04;
+  const roofBaseY = h + 0.1;
+  const mainGable = createGablePrismGeometry(mainD + 0.02, mainPeakH, w - 0.04);
+  mainGable.rotateY(Math.PI * 0.5);
+  push(buckets.wall, mainGable, 0, roofBaseY, mainZ);
+
+  const wingPeakH = 0.84;
+  const wingGable = createGablePrismGeometry(wingW - 0.02, wingPeakH, wingD - 0.04);
+  push(buckets.wall, wingGable, wingX, roofBaseY - 0.06, wingZ);
+
+  // Main barrel-tile roof (tejas de barro) + front porch extension + perpendicular cross-gable roof
+  const mainRibs = Math.max(7, Math.round(w * 2.2));
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.68,
+    run: mainD * 0.64 + 0.42,
+    cx: 0,
+    cy: roofBaseY + mainPeakH * 0.52,
+    cz: mainZ - mainD * 0.28 - 0.14,
+    rx: -0.46,
+    ribCount: mainRibs,
+    alongAxis: 'z',
+  });
+  appendClayTileRoofSlope(buckets, push, {
+    width: w + 0.68,
+    run: mainD * 0.64 + wingD * 0.72,
+    cx: 0,
+    cy: roofBaseY + mainPeakH * 0.38,
+    cz: mainZ + mainD * 0.34 + wingD * 0.26,
+    rx: 0.32,
+    ribCount: mainRibs,
+    alongAxis: 'z',
+  });
+  push(
+    buckets.roof,
+    createBeveledBoxGeometry(w + 0.74, 0.22, 0.26, 0.05),
+    0,
+    roofBaseY + mainPeakH + 0.04,
+    mainZ
+  );
+
+  // Perpendicular front-wing cross-gable teja roof
+  const wingRibs = Math.max(5, Math.round(wingD * 2.1));
+  appendClayTileRoofSlope(buckets, push, {
+    width: wingD + 0.52,
+    run: wingW * 0.68 + 0.32,
+    cx: wingX - wingW * 0.28,
+    cy: roofBaseY + wingPeakH * 0.48,
+    cz: wingZ + 0.06,
+    rz: 0.48,
+    ribCount: wingRibs,
+    alongAxis: 'x',
+  });
+  appendClayTileRoofSlope(buckets, push, {
+    width: wingD + 0.52,
+    run: wingW * 0.68 + 0.32,
+    cx: wingX + wingW * 0.28,
+    cy: roofBaseY + wingPeakH * 0.48,
+    cz: wingZ + 0.06,
+    rz: -0.48,
+    ribCount: wingRibs,
+    alongAxis: 'x',
+  });
+  push(
+    buckets.roof,
+    createBeveledBoxGeometry(0.24, 0.2, wingD + 0.58, 0.04),
+    wingX,
+    roofBaseY + wingPeakH + 0.02,
+    wingZ + 0.06
+  );
+
+  // Chimney with clay rain cap + courtyard clay planter with tropical blooms
+  appendColonialChimney(
+    buckets,
+    push,
+    -w * 0.3,
+    roofBaseY + 0.25,
+    mainZ - mainD * 0.22,
+    1.4
+  );
+  push(
+    buckets.roof,
+    createBeveledBoxGeometry(0.54, 0.38, 0.54, 0.06),
+    -w * 0.42,
+    0.3,
+    patioFrontZ + 0.42
+  );
+  push(
+    buckets.foliage,
+    new THREE.IcosahedronGeometry(0.32, 0),
+    -w * 0.42,
+    0.62,
+    patioFrontZ + 0.42
+  );
+  push(
+    buckets.pink,
+    createBeveledBoxGeometry(0.18, 0.14, 0.18, 0.02),
+    -w * 0.42,
+    0.84,
+    patioFrontZ + 0.42
+  );
+}
+
+function appendProceduralWorkshopToBuckets(
+  buckets: ArtisanalArchBuckets,
+  workshop: WorkshopPlacement
+): THREE.Mesh {
+  const cosR = Math.cos(workshop.rotY);
+  const sinR = Math.sin(workshop.rotY);
+  const push = createHouseLocalPusher(workshop.x, workshop.y, workshop.z, workshop.rotY);
+
+  // Deep slope foundation plinth + stone steps
+  push(buckets.stone, createBeveledBoxGeometry(5.1, 1.2, 4.4, 0.08), 0, -0.36, 0);
+  push(buckets.stone, createBeveledBoxGeometry(2.1, 0.45, 0.96, 0.05), 0, -0.02, 2.32);
+
+  // Main artisanal calibration workshop hall + colonial painted zócalo band
+  push(buckets.wall, createBeveledBoxGeometry(4.4, 2.52, 3.6, 0.06), 0, 1.42, 0);
+  push(buckets.zocalo, createBeveledBoxGeometry(4.48, 0.78, 3.68, 0.03), 0, 0.55, 0);
+
+  // Corner timber structural pillars & eaves beams
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      push(
+        buckets.timber,
+        createBeveledBoxGeometry(0.24, 2.62, 0.24, 0.03),
+        sx * 2.14,
+        1.45,
+        sz * 1.74
+      );
+    }
+  }
+
+  // Grand double workshop portal + overhanging timber porch canopy
+  appendArtisanalColonialDoor(buckets, push, 0, 0.18, 1.8, 0, true);
+  push(buckets.timber, createBeveledBoxGeometry(2.55, 0.14, 1.05, 0.03), 0, 2.26, 2.22);
+  for (const sx of [-1.1, 1.1]) {
+    push(
+      buckets.timber,
+      createBeveledBoxGeometry(0.14, 2.08, 0.14, 0.02),
+      sx,
+      1.22,
+      2.62
+    );
+  }
+
+  // Side shuttered calibration windows with wrought-iron rejas
+  for (const sx of [-1, 1]) {
+    appendColonialShutteredWindow(
+      buckets,
+      push,
+      sx * 2.2,
+      1.54,
+      0,
+      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+      { width: 1.05, height: 0.92, withFlowerbox: true, withReja: true }
+    );
+  }
+
+  // True gable triangles + barrel-tile workshop roof + skylight lantern monitor
+  const gable = createGablePrismGeometry(4.44, 1.18, 3.58);
+  push(buckets.wall, gable, 0, 2.68, 0);
+  appendClayTileRoofSlope(buckets, push, {
+    width: 4.2,
+    run: 2.72,
+    cx: -1.16,
+    cy: 3.16,
+    cz: 0,
+    rz: 0.44,
+    ribCount: 9,
+    alongAxis: 'x',
+  });
+  appendClayTileRoofSlope(buckets, push, {
+    width: 4.2,
+    run: 2.72,
+    cx: 1.16,
+    cy: 3.16,
+    cz: 0,
+    rz: -0.44,
+    ribCount: 9,
+    alongAxis: 'x',
+  });
+  push(buckets.timber, createBeveledBoxGeometry(1.36, 0.58, 2.35, 0.04), 0, 3.74, 0);
+  push(buckets.window, createBeveledBoxGeometry(1.24, 0.32, 2.2, 0.02), 0, 3.74, 0);
+  push(buckets.roof, createBeveledBoxGeometry(1.66, 0.16, 2.6, 0.03), 0, 4.08, 0);
+
+  // Exterior workbench & brass calibration crates
   push(
     buckets.timber,
     createBeveledBoxGeometry(1.25, 0.72, 0.65, 0.04),
-    -1.45,
+    -1.55,
     0.52,
-    2.1
+    2.15
   );
-  push(buckets.gold, createBeveledBoxGeometry(0.44, 0.34, 0.4, 0.03), -1.45, 1.02, 2.1);
-  push(buckets.gold, createBeveledBoxGeometry(0.48, 0.44, 0.48, 0.03), 1.48, 0.42, 2.08);
+  push(buckets.gold, createBeveledBoxGeometry(0.44, 0.34, 0.4, 0.03), -1.55, 1.02, 2.15);
+  push(buckets.gold, createBeveledBoxGeometry(0.48, 0.44, 0.48, 0.03), 1.56, 0.42, 2.12);
 
   // Animated octagonal brass gear emblem mounted on front gable (1 mesh)
   const gearParts: THREE.BufferGeometry[] = [];
@@ -287,9 +1578,9 @@ function appendProceduralWorkshopToBuckets(
     mergeStaticGeometries(gearParts),
     makeMatteMaterial('#d4ae5c', 0.78, 0.1)
   );
-  const gx = workshop.x + 1.86 * sinR;
-  const gz = workshop.z + 1.86 * cosR;
-  gearMesh.position.set(gx, workshop.y + 2.68, gz);
+  const gx = workshop.x + 1.9 * sinR;
+  const gz = workshop.z + 1.9 * cosR;
+  gearMesh.position.set(gx, workshop.y + 3.05, gz);
   gearMesh.rotation.y = workshop.rotY;
   gearMesh.castShadow = true;
   return gearMesh;
@@ -308,11 +1599,13 @@ export function buildGeneratedArchitectureGroup(
   const group = new THREE.Group();
   group.name = 'GeneratedVillageAndWorkshop';
 
-  const buckets: VillageArchitectureBuckets = {
+  const buckets: ArtisanalArchBuckets = {
     wall: [],
+    zocalo: [],
     roof: [],
     timber: [],
     stone: [],
+    iron: [],
     window: [],
     gold: [],
     pink: [],
@@ -321,27 +1614,24 @@ export function buildGeneratedArchitectureGroup(
   };
 
   for (const house of houses) {
-    // Deep slope foundation plinth so houses sit rock-solid on hills & terrace edges
+    // Deep slope foundation plinth so houses sit rock-solid on hills & sculpted terraces
     const plinth = createBeveledBoxGeometry(
-      house.width + 0.45,
-      1.25,
-      house.depth + 0.45,
+      house.width + 0.68,
+      1.65,
+      house.depth + 0.85,
       0.07
     );
     plinth.rotateY(house.rotY);
-    plinth.translate(house.x, house.y - 0.56, house.z);
+    plinth.translate(house.x, house.y - 0.78, house.z);
     buckets.stone.push(plinth);
 
-    appendCostaRicanHouse(buckets, {
-      x: house.x,
-      y: house.y,
-      z: house.z,
-      rotY: house.rotY,
-      width: house.width,
-      depth: house.depth,
-      wallHeight: house.wallHeight,
-      accentStyle: house.accentStyle,
-    });
+    if (house.architecture === 'two_story') {
+      appendCasonaColonialDosPisos(buckets, house);
+    } else if (house.architecture === 'l_wing') {
+      appendQuintaColonialEnL(buckets, house);
+    } else {
+      appendCasaDeCorredor(buckets, house);
+    }
   }
 
   let workshopGearMesh: THREE.Mesh | null = null;
@@ -352,13 +1642,15 @@ export function buildGeneratedArchitectureGroup(
 
   const bucketSpecs: readonly [THREE.BufferGeometry[], string, number, number][] = [
     [buckets.wall, colors.wallHex, 0.88, 0.03],
+    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04],
     [buckets.roof, colors.roofHex, 0.84, 0.05],
     [buckets.timber, colors.timberHex, 0.88, 0.04],
     [buckets.stone, colors.stoneHex, 0.9, 0.04],
+    [buckets.iron, colors.ironHex, 0.78, 0.1],
     [buckets.window, colors.windowHex, 0.78, 0.08],
     [buckets.gold, '#d4af5a', 0.78, 0.1],
-    [buckets.pink, '#d95d78', 0.84, 0.03],
-    [buckets.yellow, '#e6b84c', 0.84, 0.03],
+    [buckets.pink, '#d94e74', 0.84, 0.03],
+    [buckets.yellow, '#e8b642', 0.84, 0.03],
     [buckets.foliage, colors.foliagePrimaryHex, 0.88, 0.03],
   ];
 
@@ -381,6 +1673,261 @@ export function buildGeneratedArchitectureGroup(
       }
     },
   };
+}
+
+/**
+ * Builds sculpted Latin American colonial village furniture & streetlamps:
+ * - Wrought-iron colonial faroles (octagonal stone pedestal, fluted iron post,
+ *   decorative collar rings, scrolled ménsula bracket, hexagonal iron lantern cage,
+ *   stepped pyramid cap & finial, matte sunlit warm-amber glass core — 0 emissive)
+ * - Tiled colonial stone well with wooden canopy & iron crank
+ * - Iron-framed slatted park benches, clay tinajas/barrels & carved signposts
+ * Merged cleanly into at most 5 draw calls.
+ */
+export function buildGeneratedVillagePropsGroup(
+  props: readonly VillagePropPlacement[],
+  colors: BiomeAssetColors
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'GeneratedVillageProps';
+  if (props.length === 0) {
+    return group;
+  }
+
+  const stoneGeos: THREE.BufferGeometry[] = [];
+  const ironGeos: THREE.BufferGeometry[] = [];
+  const timberGeos: THREE.BufferGeometry[] = [];
+  const roofGeos: THREE.BufferGeometry[] = [];
+  const amberGeos: THREE.BufferGeometry[] = [];
+
+  for (const prop of props) {
+    const push = createHouseLocalPusher(prop.x, prop.y, prop.z, prop.rotY);
+
+    switch (prop.kind) {
+      case 'well': {
+        // Stepped octagonal base & stone masonry cylinder ring
+        push(stoneGeos, new THREE.CylinderGeometry(1.16, 1.26, 0.28, 8), 0, -0.02, 0);
+        push(stoneGeos, new THREE.CylinderGeometry(0.92, 1.0, 0.92, 8), 0, 0.44, 0);
+        push(stoneGeos, new THREE.CylinderGeometry(1.06, 1.02, 0.16, 8), 0, 0.94, 0);
+        // Chamfered cedar support posts & ménsula braces
+        for (const sx of [-1, 1]) {
+          push(
+            timberGeos,
+            createBeveledBoxGeometry(0.15, 1.72, 0.15, 0.02),
+            sx * 0.84,
+            1.56,
+            0
+          );
+          push(
+            timberGeos,
+            createBeveledBoxGeometry(0.32, 0.09, 0.1, 0.015),
+            sx * 0.68,
+            2.12,
+            0,
+            0,
+            0,
+            -sx * 0.58
+          );
+        }
+        // Wooden pulley roller + iron crank handle
+        const roller = new THREE.CylinderGeometry(0.08, 0.08, 1.72, 6);
+        roller.rotateZ(Math.PI * 0.5);
+        push(timberGeos, roller, 0, 1.56, 0);
+        push(ironGeos, createBeveledBoxGeometry(0.08, 0.34, 0.08, 0.01), 1.0, 1.44, 0.08);
+        // Miniature clay-tile pitched well canopy + ridge beam
+        push(
+          roofGeos,
+          createBeveledBoxGeometry(2.24, 0.14, 1.08, 0.03),
+          0,
+          2.48,
+          -0.38,
+          -0.46
+        );
+        push(
+          roofGeos,
+          createBeveledBoxGeometry(2.24, 0.14, 1.08, 0.03),
+          0,
+          2.48,
+          0.38,
+          0.46
+        );
+        push(roofGeos, createBeveledBoxGeometry(2.3, 0.16, 0.2, 0.03), 0, 2.74, 0);
+        break;
+      }
+      case 'lantern': {
+        // Authentic Latin American wrought-iron colonial streetlamp (farol colonial)
+        // Deep octagonal stone pedestal (grounded -0.22m so 0 floating on slopes)
+        push(stoneGeos, new THREE.CylinderGeometry(0.28, 0.36, 0.56, 8), 0, 0.06, 0);
+        push(stoneGeos, new THREE.CylinderGeometry(0.24, 0.28, 0.14, 8), 0, 0.38, 0);
+        // Fluted tapered wrought-iron column with decorative collar rings
+        push(ironGeos, new THREE.CylinderGeometry(0.095, 0.135, 0.72, 8), 0, 0.78, 0);
+        push(ironGeos, new THREE.CylinderGeometry(0.14, 0.14, 0.08, 8), 0, 1.14, 0);
+        push(ironGeos, new THREE.CylinderGeometry(0.055, 0.082, 1.62, 8), 0, 1.94, 0);
+        push(ironGeos, new THREE.CylinderGeometry(0.11, 0.09, 0.09, 8), 0, 2.74, 0);
+        // Top decorative finial spire above post
+        push(ironGeos, new THREE.ConeGeometry(0.07, 0.24, 6), 0, 2.9, 0);
+        // Scrolled wrought-iron ménsula bracket arm extending forward
+        push(ironGeos, createBeveledBoxGeometry(0.07, 0.08, 0.74, 0.015), 0, 2.66, 0.34);
+        push(
+          ironGeos,
+          createBeveledBoxGeometry(0.06, 0.44, 0.06, 0.01),
+          0,
+          2.46,
+          0.22,
+          0.62
+        );
+        // Tapered hexagonal colonial lantern housing
+        const lz = 0.64;
+        push(ironGeos, new THREE.CylinderGeometry(0.11, 0.07, 0.08, 6), 0, 2.02, lz);
+        push(amberGeos, new THREE.CylinderGeometry(0.19, 0.13, 0.36, 6), 0, 2.24, lz);
+        // 4 wrought-iron cage ribs framing the warm matte glass
+        for (let r = 0; r < 4; r += 1) {
+          const ang = (r / 4) * Math.PI * 2 + Math.PI * 0.25;
+          push(
+            ironGeos,
+            createBeveledBoxGeometry(0.032, 0.4, 0.032, 0.005),
+            Math.cos(ang) * 0.17,
+            2.24,
+            lz + Math.sin(ang) * 0.17
+          );
+        }
+        // Stepped pyramidal wrought-iron lantern cap + hanging loop + bottom drop finial
+        push(ironGeos, new THREE.ConeGeometry(0.28, 0.22, 6), 0, 2.52, lz);
+        push(ironGeos, new THREE.ConeGeometry(0.05, 0.14, 5), 0, 1.92, lz, Math.PI);
+        break;
+      }
+      case 'bench': {
+        // Slatted cedar colonial park bench with wrought-iron armrests & stone footings
+        for (const sz of [-0.14, 0.0, 0.14]) {
+          push(
+            timberGeos,
+            createBeveledBoxGeometry(1.62, 0.06, 0.11, 0.015),
+            0,
+            0.46,
+            sz
+          );
+        }
+        for (const by of [0.68, 0.84]) {
+          push(
+            timberGeos,
+            createBeveledBoxGeometry(1.62, 0.11, 0.06, 0.015),
+            0,
+            by,
+            -0.22,
+            -0.16
+          );
+        }
+        for (const sx of [-0.66, 0.66]) {
+          push(stoneGeos, createBeveledBoxGeometry(0.18, 0.14, 0.54, 0.02), sx, 0.02, 0);
+          push(ironGeos, createBeveledBoxGeometry(0.08, 0.52, 0.46, 0.015), sx, 0.3, 0);
+          push(
+            ironGeos,
+            createBeveledBoxGeometry(0.08, 0.46, 0.08, 0.015),
+            sx,
+            0.68,
+            -0.2
+          );
+          push(
+            ironGeos,
+            createBeveledBoxGeometry(0.09, 0.07, 0.44, 0.015),
+            sx,
+            0.6,
+            0.02
+          );
+        }
+        break;
+      }
+      case 'barrel_cluster': {
+        // Coopered oak barrels with iron bands + clay terracotta tinaja amphora
+        push(
+          timberGeos,
+          new THREE.CylinderGeometry(0.27, 0.25, 0.68, 8),
+          -0.26,
+          0.32,
+          0.08
+        );
+        push(
+          ironGeos,
+          new THREE.CylinderGeometry(0.285, 0.285, 0.05, 8),
+          -0.26,
+          0.5,
+          0.08
+        );
+        push(
+          ironGeos,
+          new THREE.CylinderGeometry(0.285, 0.285, 0.05, 8),
+          -0.26,
+          0.16,
+          0.08
+        );
+        // Sculpted terracotta tinaja jar (amphora)
+        push(roofGeos, new THREE.CylinderGeometry(0.16, 0.26, 0.42, 8), 0.28, 0.2, -0.1);
+        push(roofGeos, new THREE.CylinderGeometry(0.22, 0.15, 0.28, 8), 0.28, 0.52, -0.1);
+        push(roofGeos, new THREE.CylinderGeometry(0.16, 0.13, 0.14, 8), 0.28, 0.72, -0.1);
+        // Small supply crate
+        push(
+          timberGeos,
+          createBeveledBoxGeometry(0.46, 0.42, 0.46, 0.03),
+          0.12,
+          0.2,
+          0.38
+        );
+        break;
+      }
+      case 'signpost': {
+        push(stoneGeos, new THREE.CylinderGeometry(0.22, 0.28, 0.34, 6), 0, 0.08, 0);
+        push(timberGeos, createBeveledBoxGeometry(0.16, 2.25, 0.16, 0.02), 0, 1.06, 0);
+        push(
+          ironGeos,
+          new THREE.ConeGeometry(0.14, 0.18, 4),
+          0,
+          2.26,
+          0,
+          0,
+          Math.PI * 0.25
+        );
+        push(
+          timberGeos,
+          createBeveledBoxGeometry(1.12, 0.25, 0.08, 0.02),
+          0.38,
+          1.78,
+          0.08,
+          0,
+          0.18
+        );
+        push(
+          timberGeos,
+          createBeveledBoxGeometry(1.0, 0.23, 0.08, 0.02),
+          -0.32,
+          1.42,
+          -0.06,
+          0,
+          -0.28
+        );
+        break;
+      }
+    }
+  }
+
+  const specs: readonly [THREE.BufferGeometry[], string, number, number][] = [
+    [stoneGeos, colors.stoneHex, 0.9, 0.04],
+    [ironGeos, colors.ironHex, 0.78, 0.1],
+    [timberGeos, colors.timberHex, 0.88, 0.04],
+    [roofGeos, colors.roofHex, 0.85, 0.05],
+    [amberGeos, '#e6b856', 0.78, 0.06],
+  ];
+  for (const [geos, hex, rough, metal] of specs) {
+    if (geos.length === 0) continue;
+    const mesh = new THREE.Mesh(
+      mergeStaticGeometries(geos),
+      makeMatteMaterial(hex, rough, metal)
+    );
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+
+  return group;
 }
 
 /**
@@ -420,7 +1967,7 @@ export function buildGeneratedFencesGroup(
         post.translate(px, py + 0.35, pz);
         woodGeos.push(post);
       } else {
-        const pillar = createBeveledBoxGeometry(0.34, 1.05, 0.34, 0.04);
+        const pillar = createBeveledBoxGeometry(0.36, 1.08, 0.36, 0.04);
         pillar.translate(px, py + 0.28, pz);
         stoneGeos.push(pillar);
       }
@@ -452,7 +1999,7 @@ export function buildGeneratedFencesGroup(
             woodGeos.push(rail);
           }
         } else {
-          const wallSpan = createBeveledBoxGeometry(0.28, 0.82, spanLen + 0.08, 0.04);
+          const wallSpan = createBeveledBoxGeometry(0.3, 0.84, spanLen + 0.08, 0.04);
           mat4.compose(
             new THREE.Vector3(midX, midY + 0.18, midZ),
             quat,
@@ -601,8 +2148,8 @@ export function buildGeneratedAnimalsGroup(
       sheep.forEach((s, idx) => {
         const grazePitch = reducedMotion
           ? 0
-          : Math.max(0, Math.sin(elapsed * 1.4 + idx * 1.7)) * 0.12;
-        dummy.position.set(s.x, s.y - 0.02, s.z);
+          : Math.max(0, Math.sin(elapsed * 1.15 + idx * 1.9)) * 0.18;
+        dummy.position.set(s.x, s.y, s.z);
         dummy.rotation.set(grazePitch, s.rotY, 0);
         dummy.scale.setScalar(s.scale);
         dummy.updateMatrix();
@@ -614,11 +2161,14 @@ export function buildGeneratedAnimalsGroup(
     }
     if (chickenBodyInst && chickenAccentInst) {
       chickens.forEach((c, idx) => {
-        const peck = reducedMotion
+        const peckPitch = reducedMotion
           ? 0
-          : Math.max(0, Math.sin(elapsed * 4.2 + idx * 2.3)) * 0.22;
-        dummy.position.set(c.x, c.y - 0.01, c.z);
-        dummy.rotation.set(peck, c.rotY, 0);
+          : Math.max(0, Math.sin(elapsed * 3.8 + idx * 2.4)) * 0.45;
+        const hopY = reducedMotion
+          ? 0
+          : Math.abs(Math.sin(elapsed * 2.1 + idx * 1.5)) * 0.03;
+        dummy.position.set(c.x, c.y + hopY, c.z);
+        dummy.rotation.set(peckPitch, c.rotY + Math.sin(elapsed * 0.6 + idx) * 0.25, 0);
         dummy.scale.setScalar(c.scale);
         dummy.updateMatrix();
         chickenBodyInst!.setMatrixAt(idx, dummy.matrix);
@@ -632,7 +2182,7 @@ export function buildGeneratedAnimalsGroup(
 
   return {
     group,
-    instanceCount: animals.length,
+    instanceCount: cows.length + sheep.length + chickens.length,
     update(dt: number, elapsed: number, reducedMotion: boolean): void {
       cowHerd?.update(dt, elapsed, reducedMotion);
       if (!reducedMotion) {
@@ -645,35 +2195,35 @@ export function buildGeneratedAnimalsGroup(
   };
 }
 
-export interface GeneratedRiverSystemHandle {
-  readonly group: THREE.Group;
+export interface GeneratedRiversHandle {
+  readonly waterGroup: THREE.Group;
+  readonly bridgesGroup: THREE.Group;
   update(elapsed: number, reducedMotion: boolean): void;
 }
 
 /**
- * Builds sloped continuous river ribbons nestled inside carved channels,
- * arched timber/stone bridges with deep abutments, and an animated cliff waterfall.
+ * Builds carved water surface ribbons, cliff waterfall plunges, smooth shoreline river
+ * stones (`waterGroup`), and arched stone/timber bridges (`bridgesGroup`) in ~5 draw calls.
  */
 export function buildGeneratedRiversGroup(
   rivers: readonly RiverBranchLayout[],
   bridges: readonly BridgePlacement[],
   colors: BiomeAssetColors
-): GeneratedRiverSystemHandle {
-  const group = new THREE.Group();
-  group.name = 'GeneratedRiverSystem';
-  if (rivers.length === 0) {
-    return {
-      group,
-      update(): void {},
-    };
-  }
+): GeneratedRiversHandle {
+  const waterGroup = new THREE.Group();
+  waterGroup.name = 'GeneratedRiversWater';
+  const bridgesGroup = new THREE.Group();
+  bridgesGroup.name = 'GeneratedRiversBridges';
 
   const waterVerts: number[] = [];
   const waterfallVerts: number[] = [];
+  const bankStoneGeos: THREE.BufferGeometry[] = [];
   const foamAnchors: { x: number; y: number; z: number; phase: number }[] = [];
 
   for (const branch of rivers) {
     const pts = branch.points;
+    if (pts.length < 2) continue;
+
     for (let i = 0; i < pts.length - 1; i += 1) {
       const a = pts[i];
       const b = pts[i + 1];
@@ -681,21 +2231,38 @@ export function buildGeneratedRiversGroup(
       const anz = a.tangentX;
       const bnx = -b.tangentZ;
       const bnz = b.tangentX;
-      const hwA = a.width * 0.52;
-      const hwB = b.width * 0.52;
+      const ahw = a.width * 0.52;
+      const bhw = b.width * 0.52;
 
-      const alx = a.x - anx * hwA;
-      const alz = a.z - anz * hwA;
-      const arx = a.x + anx * hwA;
-      const arz = a.z + anz * hwA;
+      const alx = a.x - anx * ahw;
+      const alz = a.z - anz * ahw;
+      const arx = a.x + anx * ahw;
+      const arz = a.z + anz * ahw;
 
-      const blx = b.x - bnx * hwB;
-      const blz = b.z - bnz * hwB;
-      const brx = b.x + bnx * hwB;
-      const brz = b.z + bnz * hwB;
+      const blx = b.x - bnx * bhw;
+      const blz = b.z - bnz * bhw;
+      const brx = b.x + bnx * bhw;
+      const brz = b.z + bnz * bhw;
 
       waterVerts.push(alx, a.waterY, alz, blx, b.waterY, blz, arx, a.waterY, arz);
       waterVerts.push(arx, a.waterY, arz, blx, b.waterY, blz, brx, b.waterY, brz);
+
+      // Shoreline river boulders along riverbanks (avoiding bridge abutments)
+      if (i % 2 === 1 && i > 0 && i < pts.length - 2) {
+        const nearBridge = bridges.some(
+          (br) => Math.hypot(a.x - br.x, a.z - br.z) < br.spanLength * 0.72
+        );
+        if (!nearBridge) {
+          const side = i % 4 === 1 ? 1 : -1;
+          const rockX = a.x + anx * side * (ahw + 0.36);
+          const rockZ = a.z + anz * side * (ahw + 0.36);
+          const rock = new THREE.DodecahedronGeometry(0.32 + (i % 3) * 0.08, 0);
+          rock.scale(1.2, 0.65, 1.0);
+          rock.rotateY(i * 1.1);
+          rock.translate(rockX, a.waterY + 0.06, rockZ);
+          bankStoneGeos.push(rock);
+        }
+      }
     }
 
     if (branch.hasWaterfall && pts.length >= 2) {
@@ -761,7 +2328,17 @@ export function buildGeneratedRiversGroup(
       })
     );
     waterMesh.receiveShadow = true;
-    group.add(waterMesh);
+    waterGroup.add(waterMesh);
+  }
+
+  if (bankStoneGeos.length > 0) {
+    const bankMesh = new THREE.Mesh(
+      mergeStaticGeometries(bankStoneGeos),
+      makeMatteMaterial(colors.rockHex, 0.9, 0.04)
+    );
+    bankMesh.castShadow = true;
+    bankMesh.receiveShadow = true;
+    waterGroup.add(bankMesh);
   }
 
   let foamInst: THREE.InstancedMesh | null = null;
@@ -771,10 +2348,10 @@ export function buildGeneratedRiversGroup(
       makeMatteMaterial(colors.foamHex, 0.86, 0.02),
       foamAnchors.length
     );
-    group.add(foamInst);
+    waterGroup.add(foamInst);
   }
 
-  // Arched stone & timber bridges
+  // Arched stone & timber bridges with deep abutments, vertical posts & curbs
   if (bridges.length > 0) {
     const stoneBridgeGeos: THREE.BufferGeometry[] = [];
     const timberBridgeGeos: THREE.BufferGeometry[] = [];
@@ -799,46 +2376,69 @@ export function buildGeneratedRiversGroup(
       };
 
       const halfSpan = br.spanLength * 0.5;
-      // Deep stone abutments embedded into riverbanks
       for (const sz of [-1, 1]) {
         pushBr(
           stoneBridgeGeos,
-          createBeveledBoxGeometry(br.width + 0.35, 1.35, 0.85, 0.05),
+          createBeveledBoxGeometry(br.width + 0.45, 1.45, 0.95, 0.05),
           0,
-          -0.65,
-          sz * (halfSpan - 0.3)
+          -0.68,
+          sz * (halfSpan - 0.28)
         );
         for (const sx of [-1, 1]) {
           pushBr(
             stoneBridgeGeos,
-            createBeveledBoxGeometry(0.36, 0.95, 0.36, 0.04),
-            sx * (br.width * 0.5),
-            0.35,
-            sz * (halfSpan - 0.25)
+            createBeveledBoxGeometry(0.4, 1.05, 0.4, 0.04),
+            sx * (br.width * 0.52),
+            0.38,
+            sz * (halfSpan - 0.24)
+          );
+          pushBr(
+            stoneBridgeGeos,
+            createBeveledBoxGeometry(0.48, 0.14, 0.48, 0.03),
+            sx * (br.width * 0.52),
+            0.94,
+            sz * (halfSpan - 0.24)
           );
         }
       }
 
-      // Gently arched timber planks & handrails
-      const planks = 7;
+      const planks = 9;
       for (let p = 0; p < planks; p += 1) {
         const u = (p / (planks - 1)) * 2 - 1;
-        const archY = (1 - u * u) * 0.22;
-        const lz = u * (halfSpan - 0.35);
+        const archY = (1 - u * u) * 0.26;
+        const lz = u * (halfSpan - 0.34);
         pushBr(
           timberBridgeGeos,
-          createBeveledBoxGeometry(br.width, 0.14, (br.spanLength / planks) * 0.92, 0.02),
+          createBeveledBoxGeometry(br.width, 0.14, (br.spanLength / planks) * 0.9, 0.02),
           0,
           archY,
           lz
         );
+        if (p === 2 || p === 4 || p === 6) {
+          for (const sx of [-1, 1]) {
+            pushBr(
+              timberBridgeGeos,
+              createBeveledBoxGeometry(0.11, 0.68, 0.11, 0.02),
+              sx * (br.width * 0.5),
+              archY + 0.36,
+              lz
+            );
+          }
+        }
       }
       for (const sx of [-1, 1]) {
         pushBr(
           timberBridgeGeos,
-          createBeveledBoxGeometry(0.1, 0.12, br.spanLength - 0.3, 0.02),
+          createBeveledBoxGeometry(0.14, 0.16, br.spanLength - 0.28, 0.02),
+          sx * (br.width * 0.48),
+          0.18,
+          0
+        );
+        pushBr(
+          timberBridgeGeos,
+          createBeveledBoxGeometry(0.12, 0.12, br.spanLength - 0.28, 0.02),
           sx * (br.width * 0.5),
-          0.66,
+          0.74,
           0
         );
       }
@@ -851,7 +2451,7 @@ export function buildGeneratedRiversGroup(
       );
       m.castShadow = true;
       m.receiveShadow = true;
-      group.add(m);
+      bridgesGroup.add(m);
     }
     if (timberBridgeGeos.length > 0) {
       const m = new THREE.Mesh(
@@ -860,7 +2460,7 @@ export function buildGeneratedRiversGroup(
       );
       m.castShadow = true;
       m.receiveShadow = true;
-      group.add(m);
+      bridgesGroup.add(m);
     }
   }
 
@@ -882,7 +2482,8 @@ export function buildGeneratedRiversGroup(
   updateFoam(0);
 
   return {
-    group,
+    waterGroup,
+    bridgesGroup,
     update(elapsed: number, reducedMotion: boolean): void {
       if (!reducedMotion) {
         updateFoam(elapsed);
@@ -892,45 +2493,179 @@ export function buildGeneratedRiversGroup(
 }
 
 /**
- * Builds beveled flagstones settled individually onto `groundHeightAt(x, z)` along paths (+1 DC).
+ * Builds rich multi-tone vertex-colored colonial cobblestone streets (adoquines),
+ * raised dressed-stone curbs (bordillos), corner bollards, and a central paved plaza
+ * apron aligned to local terrain slope normals in a SINGLE merged draw call (+1 DC).
  */
 export function buildGeneratedPathFlagstones(
   paths: readonly PathPolyline[],
   groundHeightAt: (x: number, z: number) => number,
   layout: SolvedGeneratedWorldLayout,
-  colors: BiomeAssetColors
+  colors: BiomeAssetColors,
+  pathStyle: WorldPathStyle = 'cobble'
 ): THREE.Mesh | null {
   const stones: THREE.BufferGeometry[] = [];
+  const baseStone = new THREE.Color(colors.stoneHex);
+  const warmSand = new THREE.Color('#c5b79c');
+  const darkSlate = new THREE.Color('#5f656e');
+  const tonePalette = [
+    baseStone.clone().lerp(warmSand, 0.32),
+    baseStone.clone().lerp(warmSand, 0.14),
+    baseStone.clone(),
+    baseStone.clone().lerp(darkSlate, 0.22),
+  ];
+  const curbTone = baseStone.clone().lerp(warmSand, 0.18);
+
+  const upAxis = new THREE.Vector3(0, 1, 0);
+  const slopeNormal = new THREE.Vector3();
+  const tiltQuat = new THREE.Quaternion();
+  const yawQuat = new THREE.Quaternion();
+  const combinedQuat = new THREE.Quaternion();
+  const placeMat = new THREE.Matrix4();
+  const posVec = new THREE.Vector3();
+  const scaleVec = new THREE.Vector3(1, 1, 1);
+
+  const placeOnSlope = (
+    geo: THREE.BufferGeometry,
+    px: number,
+    pz: number,
+    yOffset: number,
+    yaw: number,
+    color: THREE.Color
+  ) => {
+    const py = groundHeightAt(px, pz);
+    const eps = 0.45;
+    const dhx = (groundHeightAt(px + eps, pz) - groundHeightAt(px - eps, pz)) / (2 * eps);
+    const dhz = (groundHeightAt(px, pz + eps) - groundHeightAt(px, pz - eps)) / (2 * eps);
+    slopeNormal.set(-dhx, 1, -dhz).normalize();
+    tiltQuat.setFromUnitVectors(upAxis, slopeNormal);
+    yawQuat.setFromAxisAngle(upAxis, yaw);
+    combinedQuat.copy(tiltQuat).multiply(yawQuat);
+    posVec.set(px, py + yOffset, pz);
+    placeMat.compose(posVec, combinedQuat, scaleVec);
+    geo.applyMatrix4(placeMat);
+    stones.push(paintGeometrySolidColor(geo, color));
+  };
+
+  // Central colonial plaza cobblestone ring apron (unless dirt-only)
+  if (pathStyle !== 'dirt') {
+    const ringCount = 16;
+    const ringRadius = 3.15;
+    for (let r = 0; r < ringCount; r += 1) {
+      const a = (r / ringCount) * Math.PI * 2;
+      const px = Math.cos(a) * ringRadius;
+      const pz = Math.sin(a) * ringRadius;
+      const slab = createBeveledBoxGeometry(0.92, 0.1, 0.62, 0.025);
+      placeOnSlope(slab, px, pz, 0.025, -a + Math.PI * 0.5, tonePalette[r % 4]);
+    }
+  }
+
+  let stoneIdx = 0;
   for (const path of paths) {
     for (let i = 0; i < path.points.length - 1; i += 1) {
       const a = path.points[i];
       const b = path.points[i + 1];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const steps = Math.max(2, Math.floor(len / 2.2));
+      const spacing = pathStyle === 'curbed' ? 1.05 : pathStyle === 'cobble' ? 1.3 : 2.35;
+      const steps = Math.max(2, Math.floor(len / spacing));
       const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+      const nx = Math.cos(yaw);
+      const nz = -Math.sin(yaw);
 
       for (let s = 1; s < steps; s += 1) {
         const t = s / steps;
-        const px = a.x + (b.x - a.x) * t + (s % 2 === 0 ? 1 : -1) * 0.28;
-        const pz = a.z + (b.z - a.z) * t;
+        const bx = a.x + (b.x - a.x) * t;
+        const bz = a.z + (b.z - a.z) * t;
         const nearBridge = layout.bridges.some(
-          (br) => Math.hypot(px - br.x, pz - br.z) < br.spanLength * 0.65
+          (br) => Math.hypot(bx - br.x, bz - br.z) < br.spanLength * 0.72
         );
         if (nearBridge) continue;
-        const py = groundHeightAt(px, pz);
-        const slab = createBeveledBoxGeometry(0.62, 0.08, 0.46, 0.02);
-        slab.rotateY(yaw + (s % 3) * 0.18);
-        slab.translate(px, py + 0.02, pz);
-        stones.push(slab);
+
+        if (pathStyle === 'curbed') {
+          // Staggered colonial adoquín street courses (2 or 3 stones across)
+          const offsets = s % 2 === 0 ? [-0.52, 0, 0.52] : [-0.32, 0.32];
+          for (const frac of offsets) {
+            const lat = frac * path.halfWidth * 0.85;
+            const px = bx + nx * lat;
+            const pz = bz + nz * lat;
+            const slabW = Math.min(0.68, path.halfWidth * 0.44);
+            const slab = createBeveledBoxGeometry(slabW, 0.09, 0.58, 0.02);
+            placeOnSlope(
+              slab,
+              px,
+              pz,
+              0.025,
+              yaw + ((stoneIdx % 3) - 1) * 0.06,
+              tonePalette[stoneIdx % 4]
+            );
+            stoneIdx += 1;
+          }
+          // Raised continuous stone curbs (bordillos) + corner milestone bollards
+          for (const side of [-1, 1]) {
+            const cx = bx + nx * (path.halfWidth * 0.98) * side;
+            const cz = bz + nz * (path.halfWidth * 0.98) * side;
+            const curb = createBeveledBoxGeometry(0.24, 0.16, 0.82, 0.03);
+            placeOnSlope(curb, cx, cz, 0.04, yaw, curbTone);
+            if (s % 5 === 2) {
+              const bollard = new THREE.CylinderGeometry(0.11, 0.14, 0.44, 6);
+              placeOnSlope(
+                bollard,
+                cx + nx * side * 0.14,
+                cz + nz * side * 0.14,
+                0.18,
+                yaw,
+                tonePalette[3]
+              );
+            }
+          }
+        } else if (pathStyle === 'cobble') {
+          // Artisanal staggered flagstones across the village lane
+          const offsets = s % 2 === 0 ? [-0.36, 0.34] : [-0.08, 0.48];
+          for (const frac of offsets) {
+            const lat = frac * path.halfWidth * 0.78;
+            const px = bx + nx * lat;
+            const pz = bz + nz * lat;
+            const slab = createBeveledBoxGeometry(
+              0.58 + (stoneIdx % 2) * 0.12,
+              0.085,
+              0.48 + ((stoneIdx + 1) % 2) * 0.1,
+              0.025
+            );
+            placeOnSlope(
+              slab,
+              px,
+              pz,
+              0.02,
+              yaw + ((stoneIdx % 5) - 2) * 0.12,
+              tonePalette[stoneIdx % 4]
+            );
+            stoneIdx += 1;
+          }
+        } else {
+          // Warm dirt trail with scattered stepping slabs & border pebbles
+          const px = bx + nx * (s % 2 === 0 ? 0.2 : -0.2);
+          const pz = bz + nz * (s % 2 === 0 ? 0.2 : -0.2);
+          const stepStone = createBeveledBoxGeometry(0.52, 0.07, 0.42, 0.025);
+          placeOnSlope(stepStone, px, pz, 0.015, yaw + (s % 3) * 0.22, tonePalette[0]);
+          for (const side of [-1, 1]) {
+            const cx = bx + nx * (path.halfWidth * 0.9) * side;
+            const cz = bz + nz * (path.halfWidth * 0.9) * side;
+            const pebble = new THREE.DodecahedronGeometry(0.14, 0);
+            pebble.scale(1.2, 0.55, 1.0);
+            placeOnSlope(pebble, cx, cz, 0.02, yaw + side * 0.3, tonePalette[2]);
+          }
+        }
       }
     }
   }
+
   if (stones.length === 0) return null;
   const mesh = new THREE.Mesh(
-    mergeStaticGeometries(stones),
-    makeMatteMaterial(colors.stoneHex, 0.9, 0.03)
+    mergeColoredGeometries(stones),
+    makeMatteMaterial('#ffffff', 0.9, 0.03, { vertexColors: true })
   );
   mesh.receiveShadow = true;
+  mesh.castShadow = true;
   return mesh;
 }
 
@@ -941,8 +2676,13 @@ export interface GeneratedVegetationHandle {
 }
 
 /**
- * Builds multi-species trees (broadleaf, palms/pines, giant landmark tree, bushes,
- * fallen logs) and boulders in ~7 GPU-instanced/batched draw calls.
+ * Builds sculpted multi-species Latin American trees & stratified mossy boulder clusters:
+ * - Broadleaf / Roble de Sabana & Guayacán: flared root buttresses, 3 forked branches,
+ *   asymmetric 4-lobe sculpted canopy + tropical blossom tufts + per-instance setColorAt
+ * - Mountain Pine / Ciprés: flared bark trunk + 4 rotated scalloped whorls + setColorAt
+ * - Palma Real / Cocotero: curved ringed trunk + coconut cluster + arched palm fronds
+ * - Monumental Ceiba, bougainvillea shrubs & mossy fallen logs
+ * - Stratified 3-piece mossy rock clusters with per-vertex shading & setColorAt
  */
 export function buildGeneratedVegetationGroup(
   trees: readonly TreePlacement[],
@@ -961,18 +2701,52 @@ export function buildGeneratedVegetationGroup(
   const logList = trees.filter((t) => t.kind === 'fallen_log');
 
   const dummy = new THREE.Object3D();
+  const tintColor = new THREE.Color();
+  const baseFoliage = new THREE.Color(colors.foliagePrimaryHex);
+  const altFoliage = new THREE.Color(colors.foliageSecondaryHex);
+  const blossomPink = new THREE.Color('#df6889');
+  const blossomGold = new THREE.Color('#e6b647');
   const isWarmPalmBiome =
     biome === 'breeze_plaza' || biome === 'fractal_garden' || biome === 'synaptic_isle';
 
-  // 1. Broadleaf layered trees (trunk InstancedMesh + dual-crown InstancedMesh)
-  const trunkGeo = new THREE.CylinderGeometry(0.16, 0.28, 2.0, 6);
-  trunkGeo.translate(0, 0.85, 0);
-  const crownLow = new THREE.IcosahedronGeometry(1.15, 0);
-  crownLow.scale(1.1, 0.82, 1.1);
-  crownLow.translate(0, 2.15, 0);
-  const crownHigh = new THREE.IcosahedronGeometry(0.84, 0);
-  crownHigh.translate(0.18, 2.85, -0.12);
-  const crownGeo = mergeStaticGeometries([crownLow, crownHigh]);
+  // 1. Sculpted Broadleaf / Roble de Sabana trees (flared roots + forked branches + 4-lobe canopy + blossoms)
+  const trunkParts: THREE.BufferGeometry[] = [];
+  const mainStem = new THREE.CylinderGeometry(0.14, 0.3, 2.25, 7);
+  mainStem.translate(0, 1.0, 0);
+  trunkParts.push(mainStem);
+  // 4 flared root buttresses embedded deeply below y=0
+  for (let r = 0; r < 4; r += 1) {
+    const a = (r / 4) * Math.PI * 2 + 0.3;
+    const root = createBeveledBoxGeometry(0.14, 0.72, 0.42, 0.03);
+    root.rotateX(0.32);
+    root.rotateY(a);
+    root.translate(Math.sin(a) * 0.22, 0.14, Math.cos(a) * 0.22);
+    trunkParts.push(root);
+  }
+  // 3 forked primary branches reaching into the sculpted canopy
+  for (let br = 0; br < 3; br += 1) {
+    const a = (br / 3) * Math.PI * 2 + 0.5;
+    const limb = new THREE.CylinderGeometry(0.06, 0.11, 1.12, 5);
+    limb.rotateZ(0.58);
+    limb.rotateY(a);
+    limb.translate(Math.cos(a) * 0.34, 2.02, Math.sin(a) * 0.34);
+    trunkParts.push(limb);
+  }
+  const trunkGeo = mergeStaticGeometries(trunkParts);
+
+  const lobeA = new THREE.IcosahedronGeometry(1.06, 0);
+  lobeA.scale(1.18, 0.78, 1.12);
+  lobeA.translate(0, 2.55, 0);
+  const lobeB = new THREE.IcosahedronGeometry(0.82, 0);
+  lobeB.scale(1.08, 0.8, 1.05);
+  lobeB.translate(0.68, 2.32, 0.32);
+  const lobeC = new THREE.IcosahedronGeometry(0.78, 0);
+  lobeC.scale(1.05, 0.78, 1.08);
+  lobeC.translate(-0.62, 2.38, -0.34);
+  const lobeD = new THREE.IcosahedronGeometry(0.72, 0);
+  lobeD.scale(1.0, 0.75, 1.0);
+  lobeD.translate(0.12, 3.12, -0.18);
+  const crownGeo = mergeStaticGeometries([lobeA, lobeB, lobeC, lobeD]);
 
   const broadleafTrunks = new THREE.InstancedMesh(
     trunkGeo,
@@ -981,27 +2755,70 @@ export function buildGeneratedVegetationGroup(
   );
   const broadleafCrowns = new THREE.InstancedMesh(
     crownGeo,
-    makeMatteMaterial(colors.foliagePrimaryHex, 0.88, 0.03),
+    makeMatteMaterial('#ffffff', 0.88, 0.03),
     Math.max(1, broadleafList.length)
   );
+  // Tropical blossom clusters on ~30% of broadleaf trees (Roble de Sabana / Corteza Amarilla)
+  const bloomingTrees = broadleafList.filter((_, idx) => idx % 3 === 1);
+  const blossomGeo = mergeStaticGeometries([
+    new THREE.IcosahedronGeometry(0.32, 0).translate(0.65, 2.68, 0.36),
+    new THREE.IcosahedronGeometry(0.28, 0).translate(-0.48, 2.86, -0.28),
+    new THREE.IcosahedronGeometry(0.24, 0).translate(0.14, 3.45, 0.16),
+  ]);
+  const broadleafBlossoms =
+    bloomingTrees.length > 0
+      ? new THREE.InstancedMesh(
+          blossomGeo,
+          makeMatteMaterial('#ffffff', 0.84, 0.02),
+          bloomingTrees.length
+        )
+      : null;
+
+  let blossomIdx = 0;
   broadleafList.forEach((t, idx) => {
-    dummy.position.set(t.x, t.y - 0.14, t.z);
-    dummy.rotation.set(0, t.rotY, 0);
-    dummy.scale.setScalar(t.scale);
+    dummy.position.set(t.x, t.y - 0.16, t.z);
+    dummy.rotation.set(((idx % 5) - 2) * 0.025, t.rotY, (((idx + 2) % 5) - 2) * 0.025);
+    dummy.scale.set(
+      t.scale * (0.94 + (idx % 3) * 0.06),
+      t.scale * (0.95 + ((idx + 1) % 3) * 0.06),
+      t.scale * (0.94 + ((idx + 2) % 3) * 0.06)
+    );
     dummy.updateMatrix();
     broadleafTrunks.setMatrixAt(idx, dummy.matrix);
     broadleafCrowns.setMatrixAt(idx, dummy.matrix);
+
+    const mix = (idx % 5) / 4;
+    tintColor.copy(baseFoliage).lerp(altFoliage, mix);
+    tintColor.offsetHSL(((idx % 3) - 1) * 0.014, 0, ((idx % 4) - 1.5) * 0.025);
+    broadleafCrowns.setColorAt(idx, tintColor);
+
+    if (idx % 3 === 1 && broadleafBlossoms && blossomIdx < bloomingTrees.length) {
+      broadleafBlossoms.setMatrixAt(blossomIdx, dummy.matrix);
+      broadleafBlossoms.setColorAt(
+        blossomIdx,
+        blossomIdx % 2 === 0 ? blossomPink : blossomGold
+      );
+      blossomIdx += 1;
+    }
   });
   broadleafTrunks.count = broadleafList.length;
   broadleafCrowns.count = broadleafList.length;
   broadleafTrunks.castShadow = true;
   broadleafCrowns.castShadow = true;
   broadleafCrowns.receiveShadow = true;
+  if (broadleafCrowns.instanceColor) broadleafCrowns.instanceColor.needsUpdate = true;
   if (broadleafList.length > 0) {
     group.add(broadleafTrunks, broadleafCrowns);
   }
+  if (broadleafBlossoms) {
+    broadleafBlossoms.count = blossomIdx;
+    broadleafBlossoms.castShadow = true;
+    if (broadleafBlossoms.instanceColor)
+      broadleafBlossoms.instanceColor.needsUpdate = true;
+    group.add(broadleafBlossoms);
+  }
 
-  // 2. Biome secondary trees: curved palms in warm biomes OR tiered alpine pines in highland biomes
+  // 2. Biome secondary trees: arched Royal Palms OR 4-tier sculpted Mountain Pines/Cypress
   let secondaryCount = secondaryList.length;
   let pineTrunks: THREE.InstancedMesh | null = null;
   let pineCones: THREE.InstancedMesh | null = null;
@@ -1009,20 +2826,32 @@ export function buildGeneratedVegetationGroup(
     if (isWarmPalmBiome) {
       const palmTrunks: THREE.BufferGeometry[] = [];
       const palmFronds: THREE.BufferGeometry[] = [];
+      const coconutGeos: THREE.BufferGeometry[] = [];
       for (const p of secondaryList) {
         appendLowPolyPalmTree(
           palmTrunks,
           palmFronds,
           p.x,
-          p.y - 0.12,
+          p.y - 0.14,
           p.z,
           p.scale,
           p.rotY
         );
+        // Subtle cluster of 3 coconuts tucked beneath the palm crown
+        for (let c = 0; c < 3; c += 1) {
+          const ca = p.rotY + (c * Math.PI * 2) / 3;
+          const nut = new THREE.IcosahedronGeometry(0.13 * p.scale, 0);
+          nut.translate(
+            p.x + Math.cos(ca) * 0.22 * p.scale + Math.sin(p.rotY) * 0.55 * p.scale,
+            p.y + 3.65 * p.scale,
+            p.z + Math.sin(ca) * 0.22 * p.scale + Math.cos(p.rotY) * 0.55 * p.scale
+          );
+          coconutGeos.push(nut);
+        }
       }
       if (palmTrunks.length > 0) {
         const m = new THREE.Mesh(
-          mergeStaticGeometries(palmTrunks),
+          mergeStaticGeometries([...palmTrunks, ...coconutGeos]),
           makeMatteMaterial(colors.trunkHex, 0.9, 0.03)
         );
         m.castShadow = true;
@@ -1037,15 +2866,24 @@ export function buildGeneratedVegetationGroup(
         group.add(m);
       }
     } else {
-      const pTrunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.7, 6);
-      pTrunkGeo.translate(0, 0.72, 0);
-      const tier1 = new THREE.ConeGeometry(1.22, 1.55, 6);
-      tier1.translate(0, 1.85, 0);
-      const tier2 = new THREE.ConeGeometry(0.95, 1.4, 6);
-      tier2.translate(0, 2.65, 0);
-      const tier3 = new THREE.ConeGeometry(0.65, 1.15, 6);
-      tier3.translate(0, 3.35, 0);
-      const pConeGeo = mergeStaticGeometries([tier1, tier2, tier3]);
+      const pBaseRoot = new THREE.CylinderGeometry(0.22, 0.34, 0.6, 6);
+      pBaseRoot.translate(0, 0.15, 0);
+      const pStem = new THREE.CylinderGeometry(0.12, 0.22, 2.0, 6);
+      pStem.translate(0, 1.0, 0);
+      const pTrunkGeo = mergeStaticGeometries([pBaseRoot, pStem]);
+
+      const tier1 = new THREE.ConeGeometry(1.36, 1.5, 7);
+      tier1.translate(0, 1.72, 0);
+      const tier2 = new THREE.ConeGeometry(1.12, 1.38, 7);
+      tier2.rotateY(0.42);
+      tier2.translate(0.05, 2.48, -0.04);
+      const tier3 = new THREE.ConeGeometry(0.84, 1.24, 7);
+      tier3.rotateY(0.84);
+      tier3.translate(-0.04, 3.18, 0.05);
+      const tier4 = new THREE.ConeGeometry(0.54, 1.02, 6);
+      tier4.rotateY(1.25);
+      tier4.translate(0, 3.82, 0);
+      const pConeGeo = mergeStaticGeometries([tier1, tier2, tier3, tier4]);
 
       pineTrunks = new THREE.InstancedMesh(
         pTrunkGeo,
@@ -1054,68 +2892,112 @@ export function buildGeneratedVegetationGroup(
       );
       pineCones = new THREE.InstancedMesh(
         pConeGeo,
-        makeMatteMaterial(colors.foliageSecondaryHex, 0.88, 0.03),
+        makeMatteMaterial('#ffffff', 0.88, 0.03),
         secondaryList.length
       );
       secondaryList.forEach((t, idx) => {
-        dummy.position.set(t.x, t.y - 0.14, t.z);
-        dummy.rotation.set(0, t.rotY, 0);
+        dummy.position.set(t.x, t.y - 0.16, t.z);
+        dummy.rotation.set(((idx % 3) - 1) * 0.025, t.rotY, 0);
         dummy.scale.setScalar(t.scale);
         dummy.updateMatrix();
         pineTrunks!.setMatrixAt(idx, dummy.matrix);
         pineCones!.setMatrixAt(idx, dummy.matrix);
+
+        tintColor.copy(altFoliage).lerp(baseFoliage, (idx % 4) / 4);
+        tintColor.offsetHSL(0, 0, ((idx % 3) - 1) * 0.03);
+        pineCones!.setColorAt(idx, tintColor);
       });
       pineTrunks.castShadow = true;
       pineCones.castShadow = true;
+      pineCones.receiveShadow = true;
+      if (pineCones.instanceColor) pineCones.instanceColor.needsUpdate = true;
       group.add(pineTrunks, pineCones);
     }
   }
 
-  // 3. Giant Landmark Ceiba / Ancient Tree + Fallen Logs (merged into shared trunk/foliage meshes)
+  // 3. Giant Monumental Ceiba / Guanacaste, Mossy Fallen Logs & Flowering Bougainvillea Bushes
   const extraTrunkGeos: THREE.BufferGeometry[] = [];
   const extraFoliageGeos: THREE.BufferGeometry[] = [];
+  const bushFlowerGeos: THREE.BufferGeometry[] = [];
+
   for (const lm of landmarkList) {
-    const mainT = new THREE.CylinderGeometry(0.45, 0.88, 4.2, 7);
-    mainT.translate(lm.x, lm.y + 1.85, lm.z);
+    const mainT = new THREE.CylinderGeometry(0.46, 0.96, 4.4, 8);
+    mainT.translate(lm.x, lm.y + 1.9, lm.z);
     extraTrunkGeos.push(mainT);
-    for (let b = 0; b < 4; b += 1) {
-      const a = lm.rotY + (b * Math.PI) / 2;
-      const rootFin = createBeveledBoxGeometry(0.28, 1.35, 1.15, 0.04);
+    // 5 flared tabular buttress roots
+    for (let b = 0; b < 5; b += 1) {
+      const a = lm.rotY + (b * Math.PI * 2) / 5;
+      const rootFin = createBeveledBoxGeometry(0.28, 1.55, 1.32, 0.05);
       rootFin.rotateY(a);
       rootFin.translate(
-        lm.x + Math.cos(a) * 0.72,
+        lm.x + Math.cos(a) * 0.78,
         lm.y + 0.45,
-        lm.z + Math.sin(a) * 0.72
+        lm.z + Math.sin(a) * 0.78
       );
       extraTrunkGeos.push(rootFin);
     }
+    // 3 heavy forked upper boughs
+    for (let b = 0; b < 3; b += 1) {
+      const a = lm.rotY + (b * Math.PI * 2) / 3 + 0.4;
+      const bough = new THREE.CylinderGeometry(0.18, 0.34, 2.3, 6);
+      bough.rotateZ(0.68);
+      bough.rotateY(a);
+      bough.translate(lm.x + Math.cos(a) * 0.95, lm.y + 3.65, lm.z + Math.sin(a) * 0.95);
+      extraTrunkGeos.push(bough);
+    }
+    // Sprawling 6-lobe Guanacaste / Ceiba umbrella canopy
     for (const [ox, oy, oz, r] of [
-      [0, 4.35, 0, 2.3],
-      [-1.3, 3.95, 0.8, 1.6],
-      [1.35, 4.05, -0.7, 1.65],
+      [0, 4.75, 0, 2.35],
+      [-1.55, 4.25, 0.92, 1.65],
+      [1.62, 4.35, -0.78, 1.7],
+      [0.45, 4.45, 1.55, 1.48],
+      [-0.78, 4.5, -1.45, 1.52],
+      [0.18, 5.45, -0.15, 1.38],
     ] as const) {
       const canopy = new THREE.IcosahedronGeometry(r, 0);
-      canopy.scale(1.15, 0.65, 1.15);
+      canopy.scale(1.22, 0.58, 1.18);
       canopy.translate(lm.x + ox, lm.y + oy, lm.z + oz);
       extraFoliageGeos.push(canopy);
     }
   }
+
   for (const lg of logList) {
-    const logGeo = new THREE.CylinderGeometry(0.22, 0.26, 2.3 * lg.scale, 6);
+    const logGeo = new THREE.CylinderGeometry(0.22, 0.28, 2.4 * lg.scale, 7);
     logGeo.rotateZ(Math.PI * 0.5);
     logGeo.rotateY(lg.rotY);
     logGeo.translate(lg.x, lg.y + 0.16, lg.z);
     extraTrunkGeos.push(logGeo);
-    const moss = new THREE.IcosahedronGeometry(0.26, 0);
+    const moss = new THREE.IcosahedronGeometry(0.3, 0);
+    moss.scale(1.3, 0.6, 0.9);
     moss.translate(lg.x, lg.y + 0.34, lg.z);
     extraFoliageGeos.push(moss);
   }
-  for (const b of bushList) {
-    const bushGeo = new THREE.IcosahedronGeometry(0.55 * b.scale, 0);
-    bushGeo.scale(1.15, 0.78, 1.1);
-    bushGeo.translate(b.x, b.y + 0.25, b.z);
-    extraFoliageGeos.push(bushGeo);
-  }
+
+  bushList.forEach((b, idx) => {
+    const mainB = new THREE.IcosahedronGeometry(0.56 * b.scale, 0);
+    mainB.scale(1.2, 0.78, 1.12);
+    mainB.translate(b.x, b.y + 0.24, b.z);
+    extraFoliageGeos.push(mainB);
+    const sideB = new THREE.IcosahedronGeometry(0.38 * b.scale, 0);
+    sideB.scale(1.1, 0.72, 1.05);
+    sideB.translate(
+      b.x + Math.cos(b.rotY) * 0.38 * b.scale,
+      b.y + 0.18,
+      b.z + Math.sin(b.rotY) * 0.38 * b.scale
+    );
+    extraFoliageGeos.push(sideB);
+
+    if (idx % 2 === 0) {
+      const flower = new THREE.IcosahedronGeometry(0.18 * b.scale, 0);
+      flower.translate(
+        b.x - Math.sin(b.rotY) * 0.2 * b.scale,
+        b.y + 0.52 * b.scale,
+        b.z + Math.cos(b.rotY) * 0.2 * b.scale
+      );
+      bushFlowerGeos.push(flower);
+    }
+  });
+
   if (extraTrunkGeos.length > 0) {
     const m = new THREE.Mesh(
       mergeStaticGeometries(extraTrunkGeos),
@@ -1134,23 +3016,69 @@ export function buildGeneratedVegetationGroup(
     m.receiveShadow = true;
     group.add(m);
   }
+  if (bushFlowerGeos.length > 0) {
+    const m = new THREE.Mesh(
+      mergeStaticGeometries(bushFlowerGeos),
+      makeMatteMaterial('#d84f78', 0.84, 0.02)
+    );
+    m.castShadow = true;
+    group.add(m);
+  }
 
-  // 4. Boulders InstancedMesh
+  // 4. Stratified 3-piece Mossy Rock Clusters (primary fractured slab + companion rock + moss cap)
+  const rockBaseCol = new THREE.Color('#d8dce2');
+  const rockDarkCol = new THREE.Color('#aeb4bc');
+  const mossCapCol = new THREE.Color('#7ca36b');
+
+  const mainRock = new THREE.DodecahedronGeometry(0.68, 0);
+  mainRock.scale(1.24, 0.72, 1.02);
+  mainRock.translate(0, 0.14, 0);
+
+  const companionRock = new THREE.DodecahedronGeometry(0.42, 0);
+  companionRock.scale(1.15, 0.68, 0.92);
+  companionRock.rotateY(0.95);
+  companionRock.translate(0.54, 0.02, 0.28);
+
+  const shardRock = new THREE.DodecahedronGeometry(0.32, 0);
+  shardRock.scale(0.95, 0.62, 1.25);
+  shardRock.rotateY(-0.7);
+  shardRock.translate(-0.46, -0.02, -0.24);
+
+  const mossCap = new THREE.IcosahedronGeometry(0.36, 0);
+  mossCap.scale(1.35, 0.28, 1.1);
+  mossCap.translate(-0.04, 0.56, 0.02);
+
+  const rockClusterGeo = mergeColoredGeometries([
+    paintGeometrySolidColor(mainRock, rockBaseCol),
+    paintGeometrySolidColor(companionRock, rockDarkCol),
+    paintGeometrySolidColor(shardRock, rockDarkCol),
+    paintGeometrySolidColor(mossCap, mossCapCol),
+  ]);
+
   const rockInst = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(0.7, 0),
-    makeMatteMaterial(colors.rockHex, 0.9, 0.04),
+    rockClusterGeo,
+    makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true }),
     Math.max(1, rocks.length)
   );
+  const baseRockTint = new THREE.Color(colors.rockHex);
+  const warmRockTint = baseRockTint.clone().offsetHSL(0.03, 0.04, 0.05);
   rocks.forEach((r, idx) => {
-    dummy.position.set(r.x, r.y + r.scale * 0.14, r.z);
-    dummy.rotation.set(r.rotX, r.rotY, r.rotZ);
-    dummy.scale.set(r.scale * 1.15, r.scale * 0.74, r.scale);
+    dummy.position.set(r.x, r.y - r.scale * 0.06, r.z);
+    dummy.rotation.set(r.rotX * 0.35, r.rotY, r.rotZ * 0.35);
+    dummy.scale.set(
+      r.scale * (0.95 + (idx % 3) * 0.1),
+      r.scale * (0.85 + ((idx + 1) % 3) * 0.12),
+      r.scale * (0.92 + ((idx + 2) % 3) * 0.1)
+    );
     dummy.updateMatrix();
     rockInst.setMatrixAt(idx, dummy.matrix);
+    tintColor.copy(baseRockTint).lerp(warmRockTint, (idx % 4) / 3);
+    rockInst.setColorAt(idx, tintColor);
   });
   rockInst.count = rocks.length;
   rockInst.castShadow = true;
   rockInst.receiveShadow = true;
+  if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
   if (rocks.length > 0) {
     group.add(rockInst);
   }
@@ -1159,6 +3087,9 @@ export function buildGeneratedVegetationGroup(
     const ratio = q === 'low' ? 0.5 : q === 'medium' ? 0.8 : 1.0;
     broadleafTrunks.count = Math.ceil(broadleafList.length * ratio);
     broadleafCrowns.count = broadleafTrunks.count;
+    if (broadleafBlossoms) {
+      broadleafBlossoms.count = Math.ceil(bloomingTrees.length * ratio);
+    }
     if (pineTrunks && pineCones) {
       pineTrunks.count = Math.ceil(secondaryList.length * ratio);
       pineCones.count = pineTrunks.count;
@@ -1174,6 +3105,7 @@ export function buildGeneratedVegetationGroup(
     getInstanceCount(): number {
       return (
         broadleafTrunks.count +
+        (broadleafBlossoms ? broadleafBlossoms.count : 0) +
         secondaryCount +
         landmarkList.length +
         bushList.length +
