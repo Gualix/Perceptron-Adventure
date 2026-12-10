@@ -19,104 +19,114 @@ interface WindTurbineSpec {
   readonly durationSec: number;
   readonly initialAngleDeg: number;
   readonly tiltX?: number;
+  readonly opacity?: number;
 }
 
 const SPLASH_TURBINES: readonly WindTurbineSpec[] = [
   {
     id: 'splash-left',
-    cx: 446.2,
-    cy: 373.4,
-    bladeLength: 54,
-    hubRadius: 5.5,
+    cx: 449.7,
+    cy: 375.9,
+    bladeLength: 52,
+    hubRadius: 4.4,
     durationSec: 11.4,
     initialAngleDeg: 18,
-    tiltX: 0.94,
+    tiltX: 0.88,
+    opacity: 0.9,
   },
   {
     id: 'splash-mid-back',
-    cx: 578.5,
-    cy: 310.4,
-    bladeLength: 42,
-    hubRadius: 4.5,
+    cx: 581.0,
+    cy: 312.4,
+    bladeLength: 40,
+    hubRadius: 3.6,
     durationSec: 13.6,
     initialAngleDeg: 74,
-    tiltX: 0.94,
+    tiltX: 0.88,
+    opacity: 0.82,
   },
   {
     id: 'splash-mid-front',
-    cx: 655.8,
-    cy: 377.8,
-    bladeLength: 74,
-    hubRadius: 7.2,
+    cx: 661.3,
+    cy: 381.3,
+    bladeLength: 72,
+    hubRadius: 5.8,
     durationSec: 9.6,
     initialAngleDeg: -22,
-    tiltX: 0.95,
+    tiltX: 0.9,
+    opacity: 0.96,
   },
   {
     id: 'splash-right',
-    cx: 1118.7,
-    cy: 357.9,
-    bladeLength: 54,
-    hubRadius: 5.5,
+    cx: 1120.2,
+    cy: 360.4,
+    bladeLength: 50,
+    hubRadius: 4.2,
     durationSec: 12.2,
     initialAngleDeg: 45,
-    tiltX: 0.94,
+    tiltX: 0.88,
+    opacity: 0.88,
   },
 ] as const;
 
 const MENU_TURBINES: readonly WindTurbineSpec[] = [
   {
     id: 'menu-left',
-    cx: 510.6,
-    cy: 417.6,
-    bladeLength: 62,
-    hubRadius: 6.2,
+    cx: 511.6,
+    cy: 419.1,
+    bladeLength: 60,
+    hubRadius: 4.8,
     durationSec: 11.8,
     initialAngleDeg: 28,
-    tiltX: 0.94,
+    tiltX: 0.88,
+    opacity: 0.9,
   },
   {
     id: 'menu-front',
     cx: 688.0,
-    cy: 503.4,
-    bladeLength: 92,
-    hubRadius: 8.6,
+    cy: 503.9,
+    bladeLength: 90,
+    hubRadius: 6.8,
     durationSec: 9.2,
     initialAngleDeg: -14,
-    tiltX: 0.96,
+    tiltX: 0.92,
+    opacity: 0.97,
   },
   {
     id: 'menu-mid-high',
-    cx: 720.1,
-    cy: 340.1,
-    bladeLength: 82,
-    hubRadius: 7.8,
+    cx: 720.6,
+    cy: 340.6,
+    bladeLength: 80,
+    hubRadius: 6.2,
     durationSec: 10.6,
     initialAngleDeg: 52,
-    tiltX: 0.95,
+    tiltX: 0.9,
+    opacity: 0.94,
   },
   {
     id: 'menu-right',
-    cx: 1137.3,
-    cy: 320.7,
-    bladeLength: 56,
-    hubRadius: 5.6,
+    cx: 1138.3,
+    cy: 322.2,
+    bladeLength: 54,
+    hubRadius: 4.4,
     durationSec: 13.0,
     initialAngleDeg: 95,
-    tiltX: 0.93,
+    tiltX: 0.88,
+    opacity: 0.86,
   },
 ] as const;
 
 const CREATOR_TURBINES: readonly WindTurbineSpec[] = [
   {
     id: 'creator-top-right',
-    cx: 1347.1,
-    cy: 177.5,
-    bladeLength: 88,
-    hubRadius: 8.5,
+    cx: 1343.1,
+    cy: 176.0,
+    bladeLength: 86,
+    hubRadius: 6.8,
     durationSec: 10.4,
     initialAngleDeg: 12,
-    tiltX: 0.95,
+    tiltX: 0.9,
+    opacity: 0.95,
   },
 ] as const;
 
@@ -133,7 +143,11 @@ function WindTurbineBladesLayer({
   readonly reducedMotion: boolean;
   readonly fadeClass: string;
 }) {
-  const glowId = `turbine-hub-glow-${layerId}`;
+  const litGradId = `turbine-blade-lit-${layerId}`;
+  const shadeGradId = `turbine-blade-shade-${layerId}`;
+  const capGradId = `turbine-cap-soft-${layerId}`;
+  const shadowId = `turbine-soft-shadow-${layerId}`;
+
   return (
     <svg
       viewBox="0 0 1600 900"
@@ -144,36 +158,49 @@ function WindTurbineBladesLayer({
       }`}
     >
       <defs>
-        <radialGradient id={glowId} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#d8ffff" stopOpacity="0.95" />
-          <stop offset="55%" stopColor="#58e6ff" stopOpacity="0.72" />
-          <stop offset="100%" stopColor="#22b8e6" stopOpacity="0" />
+        <linearGradient id={litGradId} x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stopColor="#d9ebf7" />
+          <stop offset="45%" stopColor="#edf5fb" />
+          <stop offset="100%" stopColor="#f5f9fd" />
+        </linearGradient>
+        <linearGradient id={shadeGradId} x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stopColor="#9eb8d2" />
+          <stop offset="55%" stopColor="#b8cfe4" />
+          <stop offset="100%" stopColor="#cfdfee" />
+        </linearGradient>
+        <radialGradient id={capGradId} cx="42%" cy="38%" r="60%">
+          <stop offset="0%" stopColor="#e8ffff" stopOpacity="0.95" />
+          <stop offset="55%" stopColor="#6ce8f7" stopOpacity="0.88" />
+          <stop offset="100%" stopColor="#35bfd9" stopOpacity="0" />
         </radialGradient>
+        <filter id={shadowId} x="-30%" y="-30%" width="160%" height="160%">
+          <feDropShadow
+            dx="0.8"
+            dy="1.4"
+            stdDeviation="1.4"
+            floodColor="#143254"
+            floodOpacity="0.22"
+          />
+        </filter>
       </defs>
       {turbines.map((turbine) => {
         const len = turbine.bladeLength;
-        const halfBase = len * 0.088;
-        const tipWidth = len * 0.022;
-        const midY = -len * 0.42;
-        const tilt = turbine.tiltX ?? 1;
+        const halfBase = len * 0.082;
+        const tipWidth = len * 0.018;
+        const midY = -len * 0.38;
+        const tilt = turbine.tiltX ?? 0.9;
+        const layerOpacity = turbine.opacity ?? 0.94;
 
         return (
           <g
             key={turbine.id}
             transform={`translate(${turbine.cx} ${turbine.cy}) scale(${tilt} 1)`}
+            opacity={layerOpacity}
           >
-            {/* Soft cyan energy halo around hub */}
-            <circle
-              cx="0"
-              cy="0"
-              r={turbine.hubRadius * 2.1}
-              fill={`url(#${glowId})`}
-              opacity="0.75"
-            />
-
-            {/* Rotating 3-blade Low Poly rotor */}
+            {/* Rotating 3-blade Low Poly rotor integrated with scene lighting */}
             <g transform={`rotate(${turbine.initialAngleDeg})`}>
               <g
+                filter={`url(#${shadowId})`}
                 className={reducedMotion ? '' : 'turbine-rotor-spin'}
                 style={
                   reducedMotion
@@ -183,35 +210,27 @@ function WindTurbineBladesLayer({
               >
                 {[0, 120, 240].map((angle) => (
                   <g key={angle} transform={`rotate(${angle})`}>
-                    {/* Lit facet (left half of Low Poly blade) */}
+                    {/* Lit Low Poly facet */}
                     <polygon
-                      points={`0,${-turbine.hubRadius * 0.7} ${-halfBase},${midY} ${-tipWidth},${-len} 0,${-len}`}
-                      fill="#f5fbff"
+                      points={`0,${-turbine.hubRadius * 0.45} ${-halfBase},${midY} ${-tipWidth},${-len} 0,${-len}`}
+                      fill={`url(#${litGradId})`}
                     />
-                    {/* Shaded facet (right half of Low Poly blade) */}
+                    {/* Shaded Low Poly facet */}
                     <polygon
-                      points={`0,${-turbine.hubRadius * 0.7} 0,${-len} ${tipWidth},${-len} ${halfBase * 0.92},${midY}`}
-                      fill="#cfe2f2"
+                      points={`0,${-turbine.hubRadius * 0.45} 0,${-len} ${tipWidth},${-len} ${halfBase * 0.9},${midY}`}
+                      fill={`url(#${shadeGradId})`}
                     />
                   </g>
                 ))}
               </g>
             </g>
 
-            {/* Center faceted hub cap matching the turquoise crystal core */}
+            {/* Seamless soft core cap blending with the painted turquoise nacelle (zero hard white ring) */}
             <circle
               cx="0"
               cy="0"
-              r={turbine.hubRadius}
-              fill="#42d9f5"
-              stroke="#e6fbff"
-              strokeWidth="1.2"
-            />
-            <circle
-              cx={-turbine.hubRadius * 0.22}
-              cy={-turbine.hubRadius * 0.22}
-              r={turbine.hubRadius * 0.42}
-              fill="#eaffff"
+              r={turbine.hubRadius * 0.95}
+              fill={`url(#${capGradId})`}
             />
           </g>
         );
