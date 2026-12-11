@@ -69,7 +69,7 @@ export function createNpcPortraitScene(
   let disposed = false;
   let currentReducedMotion = options.reducedMotion;
   let currentIndicatorState: NpcIndicatorState = options.initialIndicatorState;
-  let currentNpcId = options.npcDef.id;
+  let currentNpcSignature = `${options.npcDef.id}:${JSON.stringify(options.npcDef.palette)}`;
 
   const scene = new THREE.Scene();
   scene.environment = managed.environmentTexture;
@@ -177,7 +177,8 @@ export function createNpcPortraitScene(
         return;
       }
       currentIndicatorState = indicatorState;
-      if (nextDef.id === currentNpcId) {
+      const nextSignature = `${nextDef.id}:${JSON.stringify(nextDef.palette)}`;
+      if (nextSignature === currentNpcSignature) {
         rig.setIndicatorState(indicatorState);
         renderSingleFrame(0.016);
         return;
@@ -188,7 +189,7 @@ export function createNpcPortraitScene(
       scene.remove(pedestal);
       disposeObject3DTree(pedestal);
 
-      currentNpcId = nextDef.id;
+      currentNpcSignature = nextSignature;
       pedestal = buildPortraitPedestal(nextDef.palette.accentHex);
       scene.add(pedestal);
 

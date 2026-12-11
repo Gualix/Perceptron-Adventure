@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
-import { ArrowLeft, BarChart3, Compass, Download, Home, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  BarChart3,
+  Compass,
+  Download,
+  Home,
+  ShieldAlert,
+  Users,
+} from 'lucide-react';
 import { SUPPORTED_LOCALES, type LocaleCode } from '../core/i18n';
 import type { ExtendedWorldZoneId } from '../core/territoryAtlas';
 import type { AtmospherePreferences } from '../core/weatherSystem';
@@ -14,6 +22,7 @@ import { demoAnalyticsService } from '../adapters/analyticsService';
 import { resolveConfiguredApiBaseUrl } from '../adapters/authService';
 import { RealAdminPanel } from '../components/admin/RealAdminPanel';
 import { WorldGeneratorStudio } from '../components/admin/WorldGeneratorStudio';
+import { NpcStudio } from '../components/admin/NpcStudio';
 
 interface AdminMockScreenProps {
   readonly locale: LocaleCode;
@@ -53,7 +62,9 @@ export function AdminMockScreen({
   t,
 }: AdminMockScreenProps) {
   const configuredApiBaseUrl = resolveConfiguredApiBaseUrl();
-  const [adminView, setAdminView] = useState<'metrics' | 'world_generator'>('metrics');
+  const [adminView, setAdminView] = useState<
+    'metrics' | 'world_generator' | 'npc_studio'
+  >('metrics');
 
   const [role, setRole] = useState<AdminMockRole>('analyst');
   const [filters, setFilters] = useState<AdminMetricsFilters>({
@@ -158,6 +169,31 @@ export function AdminMockScreen({
               )}
             </button>
 
+            <button
+              type="button"
+              data-testid="admin-toggle-npc-studio-btn"
+              onClick={() =>
+                setAdminView((prev) => (prev === 'npc_studio' ? 'metrics' : 'npc_studio'))
+              }
+              className={`btn-tactile inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap shrink-0 ${
+                adminView === 'npc_studio'
+                  ? 'pill-option pill-option-active'
+                  : 'btn-lime-cta'
+              }`}
+            >
+              {adminView === 'npc_studio' ? (
+                <>
+                  <BarChart3 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('adminMock.heading')}</span>
+                </>
+              ) : (
+                <>
+                  <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('e29.tabLabel')}</span>
+                </>
+              )}
+            </button>
+
             {adminView === 'metrics' ? (
               <button
                 type="button"
@@ -202,6 +238,8 @@ export function AdminMockScreen({
           onExit={() => setAdminView('metrics')}
           t={t}
         />
+      ) : adminView === 'npc_studio' ? (
+        <NpcStudio reducedMotion={reducedMotion} onWalkTestZone={onWalkTestZone} t={t} />
       ) : (
         <div className="mx-auto max-w-7xl px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-[270px_1fr] gap-6 items-start">
           {/* Sidebar: Role Preview & Live Filters */}

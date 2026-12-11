@@ -4,9 +4,15 @@ import {
   useContext,
   useMemo,
   useReducer,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { ALDEA_BRISA_NARRATIVE_CATALOG } from '../../content/narrativeCatalog';
+import {
+  buildEffectiveNarrativeCatalog,
+  getRuntimeCustomNpcRevision,
+  subscribeRuntimeCustomNpcs,
+} from '../../core/npcStudio';
 import {
   createInitialNarrativeState,
   reduceNarrativeState,
@@ -62,16 +68,32 @@ export function NarrativeProvider({
   initialTrackedQuestId = null,
   children,
 }: NarrativeProviderProps) {
+  const customNpcRevision = useSyncExternalStore(
+    subscribeRuntimeCustomNpcs,
+    getRuntimeCustomNpcRevision,
+    getRuntimeCustomNpcRevision
+  );
+
+  const effectiveCatalog = useMemo(() => {
+    void customNpcRevision;
+    return buildEffectiveNarrativeCatalog(catalog);
+  }, [catalog, customNpcRevision]);
+
   const [state, dispatch] = useReducer(
     (current: NarrativeState, action: Parameters<typeof reduceNarrativeState>[2]) =>
-      reduceNarrativeState(catalog, current, action),
+      reduceNarrativeState(effectiveCatalog, current, action),
     undefined,
-    () => createInitialNarrativeState(catalog, initialFlags ?? {}, initialTrackedQuestId)
+    () =>
+      createInitialNarrativeState(
+        effectiveCatalog,
+        initialFlags ?? {},
+        initialTrackedQuestId
+      )
   );
 
   const snapshot = useMemo(
-    () => selectNarrativeSnapshot(catalog, state),
-    [catalog, state]
+    () => selectNarrativeSnapshot(effectiveCatalog, state),
+    [effectiveCatalog, state]
   );
 
   const hydrate = useCallback((flags: StoryFlagMap, trackedQuestId?: string | null) => {
@@ -108,7 +130,7 @@ export function NarrativeProvider({
 
   const value = useMemo<NarrativeContextValue>(
     () => ({
-      catalog,
+      catalog: effectiveCatalog,
       state,
       storyFlags: state.flags,
       trackedQuestId: snapshot.trackedQuest?.def.id ?? state.trackedQuestId,
@@ -133,10 +155,10 @@ export function NarrativeProvider({
     }),
     [
       advanceDialogue,
-      catalog,
       closeDialogue,
       dismissNotification,
       dispatchEvent,
+      effectiveCatalog,
       hydrate,
       reset,
       setTrackedQuest,

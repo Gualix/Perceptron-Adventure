@@ -6,6 +6,7 @@
  */
 
 import type { NarrativeCatalog, NpcDef } from '../core/narrativeEngine';
+import { buildEffectiveNarrativeCatalog } from '../core/npcStudio';
 import type { WorldZoneId } from '../core/worldManifest';
 
 export const ALDEA_BRISA_NARRATIVE_CATALOG: NarrativeCatalog = {
@@ -506,7 +507,9 @@ export const ALDEA_BRISA_NARRATIVE_CATALOG: NarrativeCatalog = {
 
 export function getNpcsForZone(
   zoneId: WorldZoneId,
-  catalog: NarrativeCatalog = ALDEA_BRISA_NARRATIVE_CATALOG
+  catalog?: NarrativeCatalog
 ): readonly NpcDef[] {
-  return catalog.npcs.filter((npc) => npc.zoneId === zoneId);
+  const effective =
+    catalog ?? buildEffectiveNarrativeCatalog(ALDEA_BRISA_NARRATIVE_CATALOG);
+  return effective.npcs.filter((npc) => npc.zoneId === zoneId);
 }

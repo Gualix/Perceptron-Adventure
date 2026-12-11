@@ -813,3 +813,159 @@ export const AdminUpsertWorldMapResponseSchema = z.object({
 export type AdminUpsertWorldMapResponse = z.infer<
   typeof AdminUpsertWorldMapResponseSchema
 >;
+
+// ============================================================================
+// Admin NPC Studio & Persistent Narrative NPCs (Migration 007)
+// ============================================================================
+
+export const CustomNpcIdSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9_-]{2,63}$/, 'Invalid NPC identifier');
+
+export const CustomNpcHairStyleSchema = z.enum([
+  'bun',
+  'bob',
+  'short_silver_crop',
+  'braid',
+  'spiky',
+]);
+
+export const CustomNpcOutfitStyleSchema = z.enum([
+  'artisan_tunic',
+  'cardigan_blouse',
+  'coat',
+  'vest',
+]);
+
+export const CustomNpcEyewearStyleSchema = z.enum([
+  'none',
+  'half_rim_glasses',
+  'round_glasses',
+]);
+
+export const CustomNpcEarringStyleSchema = z.enum(['none', 'gold_hoops', 'studs']);
+
+export const CustomNpcPropKindSchema = z.enum([
+  'none',
+  'lantern_charm',
+  'archivist_tablet',
+]);
+
+export const CustomNpcPersonalitySchema = z.enum([
+  'warm_artisan',
+  'wise_scholar',
+  'energetic_scout',
+  'calm_guardian',
+]);
+
+export const CustomNpcStoryChapterSchema = z.enum([
+  'prologo',
+  'acto_1_costa',
+  'acto_2_bosques',
+  'acto_3_cumbres',
+  'acto_4_nucleo',
+  'secundaria',
+]);
+export type CustomNpcStoryChapter = z.infer<typeof CustomNpcStoryChapterSchema>;
+
+export const CustomNpcDialogueChoiceSchema = z
+  .object({
+    id: z.string().trim().min(1).max(48),
+    label: z.string().trim().min(1).max(120),
+    reply: z.string().trim().min(1).max(420),
+    setFlag: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9_]{3,64}$/)
+      .optional(),
+  })
+  .strict();
+export type CustomNpcDialogueChoice = z.infer<typeof CustomNpcDialogueChoiceSchema>;
+
+export const CustomNpcPaletteSchema = z
+  .object({
+    skinHex: WorldHexColorSchema,
+    hairHex: WorldHexColorSchema,
+    hairHighlightHex: WorldHexColorSchema.optional(),
+    tunicHex: WorldHexColorSchema,
+    accentHex: WorldHexColorSchema,
+    trimHex: WorldHexColorSchema,
+    bootHex: WorldHexColorSchema,
+    hairStyle: CustomNpcHairStyleSchema,
+    outfitStyle: CustomNpcOutfitStyleSchema,
+    eyewear: CustomNpcEyewearStyleSchema,
+    earrings: CustomNpcEarringStyleSchema,
+    propKind: CustomNpcPropKindSchema,
+    bodyScale: z
+      .object({
+        height: z.number().min(0.82).max(1.18),
+        width: z.number().min(0.85).max(1.16),
+      })
+      .strict(),
+  })
+  .strict();
+export type CustomNpcPalette = z.infer<typeof CustomNpcPaletteSchema>;
+
+export const CustomNpcDefinitionSchema = z
+  .object({
+    schemaVersion: z.literal(1).default(1),
+    id: CustomNpcIdSchema,
+    name: z.string().trim().min(1).max(60),
+    role: z.string().trim().min(1).max(80),
+    bio: z.string().trim().max(400).default(''),
+    personality: CustomNpcPersonalitySchema,
+    traits: z.array(z.string().trim().min(1).max(32)).max(6).default([]),
+    storyChapter: CustomNpcStoryChapterSchema.default('prologo'),
+    zoneId: WorldMapIdSchema,
+    position: z.tuple([z.number().min(-40).max(40), z.number().min(-40).max(40)]),
+    yawDegrees: z.number().min(-180).max(180).default(0),
+    palette: CustomNpcPaletteSchema,
+    dialogue: z
+      .object({
+        greeting: z.string().trim().min(1).max(420),
+        choices: z.array(CustomNpcDialogueChoiceSchema).max(3).default([]),
+        setFlagOnTalk: z
+          .string()
+          .trim()
+          .regex(/^[a-z0-9_]{3,64}$/)
+          .optional(),
+      })
+      .strict(),
+    isCanonicalOverride: z.boolean().default(false),
+  })
+  .strict();
+export type CustomNpcDefinition = z.infer<typeof CustomNpcDefinitionSchema>;
+
+export const AdminNpcRecordSchema = z.object({
+  npcId: CustomNpcIdSchema,
+  zoneId: WorldMapIdSchema,
+  storyChapter: CustomNpcStoryChapterSchema,
+  definition: CustomNpcDefinitionSchema,
+  revision: z.number().int().positive(),
+  updatedByUserId: z.string().uuid().nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type AdminNpcRecord = z.infer<typeof AdminNpcRecordSchema>;
+
+export const PublicNpcsResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  npcs: z.array(AdminNpcRecordSchema),
+});
+export type PublicNpcsResponse = z.infer<typeof PublicNpcsResponseSchema>;
+
+export const AdminUpsertNpcRequestSchema = z
+  .object({
+    definition: CustomNpcDefinitionSchema,
+    reason: z.string().trim().min(4).max(200).default('Admin NPC studio update'),
+  })
+  .strict();
+export type AdminUpsertNpcRequest = z.infer<typeof AdminUpsertNpcRequestSchema>;
+
+export const AdminUpsertNpcResponseSchema = z.object({
+  ok: z.literal(true),
+  record: AdminNpcRecordSchema,
+});
+export type AdminUpsertNpcResponse = z.infer<typeof AdminUpsertNpcResponseSchema>;

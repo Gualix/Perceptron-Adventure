@@ -34,6 +34,7 @@ import { SUPPORTED_LOCALES, type LocaleCode } from '../../core/i18n';
 import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
 import type { AtmospherePreferences } from '../../core/weatherSystem';
 import { WorldGeneratorStudio } from './WorldGeneratorStudio';
+import { NpcStudio } from './NpcStudio';
 
 interface RealAdminPanelProps {
   readonly apiBaseUrl: string;
@@ -584,11 +585,15 @@ export function RealAdminPanel({
                           ? BookOpen
                           : sectionId === 'world_generator'
                             ? Compass
-                            : ClipboardList;
+                            : sectionId === 'npc_studio'
+                              ? Users
+                              : ClipboardList;
                   const tabTitle =
                     sectionId === 'world_generator'
                       ? t('e28.tabLabel')
-                      : t(`adminReal.tabs.${sectionId}`);
+                      : sectionId === 'npc_studio'
+                        ? t('e29.tabLabel')
+                        : t(`adminReal.tabs.${sectionId}`);
                   return (
                     <button
                       key={sectionId}
@@ -1336,6 +1341,15 @@ export function RealAdminPanel({
                   reducedMotion={reducedMotion}
                   onWalkTestZone={onWalkTestZone}
                   onExit={() => setActiveTab('metrics')}
+                  t={t}
+                />
+              ) : null}
+
+              {activeTab === 'npc_studio' ? (
+                <NpcStudio
+                  apiBaseUrl={apiBaseUrl}
+                  reducedMotion={reducedMotion}
+                  onWalkTestZone={onWalkTestZone}
                   t={t}
                 />
               ) : null}

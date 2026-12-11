@@ -102,12 +102,18 @@ export function interpolateTemplate(
   });
 }
 
+export const LITERAL_TEXT_PREFIX = 'literal:';
+
 export function translateKey(
   catalogs: Readonly<Record<LocaleCode, TranslationCatalog>>,
   locale: LocaleCode,
   key: string,
   params?: Readonly<Record<string, string | number>>
 ): string {
+  if (key.startsWith(LITERAL_TEXT_PREFIX)) {
+    return interpolateTemplate(key.slice(LITERAL_TEXT_PREFIX.length), params);
+  }
+
   const localized =
     getNestedValue(catalogs[locale], key) ??
     getNestedValue(catalogs[FALLBACK_LOCALE], key) ??

@@ -13,8 +13,12 @@ import {
   AdminStaffRoleSchema,
   AdminUpdateAccountRoleRequestSchema,
   AdminUpdateAccountStatusRequestSchema,
+  AdminUpsertNpcRequestSchema,
+  AdminUpsertNpcResponseSchema,
   AdminUpsertWorldMapRequestSchema,
   AdminUpsertWorldMapResponseSchema,
+  CustomNpcIdSchema,
+  PublicNpcsResponseSchema,
   PublicWorldMapsResponseSchema,
   WorldMapIdSchema,
   type AdminStaffRole,
@@ -39,6 +43,7 @@ import {
   listWorldMapBlueprints,
   upsertWorldMapBlueprint,
 } from './worldMaps';
+import { deleteNpcDefinition, listNpcDefinitions, upsertNpcDefinition } from './npcs';
 
 export interface RegisterAdminRoutesOptions {
   readonly db: DatabaseClient;
@@ -556,6 +561,120 @@ export function registerAdminRoutes(
 
       const deleted = await deleteWorldMapBlueprint(db, {
         mapId: parsedParams.data.mapId,
+        actorUserId: verified.session.user.id,
+        actorRole: verified.actorRole,
+      });
+
+      return reply.code(200).send({ ok: true, deleted });
+    }
+  );
+
+  // Public read-only endpoint so all players hydrate Admin-created & modified NPCs
+  app.get('/api/v1/npcs', { config: adminRateLimit }, async (_request, reply) => {
+    const npcs = await listNpcDefinitions(db);
+    return reply.code(200).send(
+      PublicNpcsResponseSchema.parse({
+        generatedAtUtc: new Date().toISOString(),
+        npcs,
+      })
+    );
+  });
+
+  app.get('/api/v1/admin/npcs', { config: adminRateLimit }, async (request, reply) => {
+    const verified = await requireAdminSession(request, reply, db, config, {
+      allowedRoles: ['editor', 'admin'],
+      requireCsrf: false,
+    });
+    if (!verified) {
+      return;
+    }
+    const npcs = await listNpcDefinitions(db);
+    return reply.code(200).send(
+      PublicNpcsResponseSchema.parse({
+        generatedAtUtc: new Date().toISOString(),
+        npcs,
+      })
+    );
+  });
+
+  const NpcIdParamSchema = z.object({ npcId: CustomNpcIdSchema }).strict();
+
+  app.put(
+    '/api/v1/admin/npcs/:npcId',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: true,
+      });
+      if (!verified) {
+        return;
+      }
+
+      const parsedParams = NpcIdParamSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid NPC identifier.'
+        );
+      }
+
+      const parsedBody = AdminUpsertNpcRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid NPC definition payload.'
+        );
+      }
+
+      const record = await upsertNpcDefinition(db, {
+        npcId: parsedParams.data.npcId,
+        definition: parsedBody.data.definition,
+        actorUserId: verified.session.user.id,
+        actorRole: verified.actorRole,
+        reason: parsedBody.data.reason,
+      });
+
+      return reply.code(200).send(
+        AdminUpsertNpcResponseSchema.parse({
+          ok: true,
+          record,
+        })
+      );
+    }
+  );
+
+  app.delete(
+    '/api/v1/admin/npcs/:npcId',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: true,
+      });
+      if (!verified) {
+        return;
+      }
+
+      const parsedParams = NpcIdParamSchema.safeParse(request.params);
+      if (!parsedParams.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid NPC identifier.'
+        );
+      }
+
+      const deleted = await deleteNpcDefinition(db, {
+        npcId: parsedParams.data.npcId,
         actorUserId: verified.session.user.id,
         actorRole: verified.actorRole,
       });

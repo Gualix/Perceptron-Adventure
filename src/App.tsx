@@ -80,6 +80,7 @@ import { ContinueScreen } from './screens/ContinueScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { CreditsScreen } from './screens/CreditsScreen';
 import { loadAllPublishedWorldMaps } from './adapters/worldMapRepository';
+import { loadAllCustomNpcs } from './adapters/npcRepository';
 import { AccountMockScreen } from './screens/AccountMockScreen';
 import { AdminMockScreen } from './screens/AdminMockScreen';
 import { BabylonTechTestScreen } from './screens/BabylonTechTestScreen';
@@ -187,6 +188,7 @@ function AppContent() {
 
   useEffect(() => {
     void loadAllPublishedWorldMaps();
+    void loadAllCustomNpcs();
   }, []);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {

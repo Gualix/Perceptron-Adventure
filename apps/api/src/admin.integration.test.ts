@@ -9,10 +9,12 @@ import {
   AdminAuditLogsResponseSchema,
   AdminContentOverviewResponseSchema,
   AdminMetricsOverviewResponseSchema,
+  AdminUpsertNpcResponseSchema,
   AdminUpsertWorldMapResponseSchema,
   ApiErrorResponseSchema,
   AuthSessionResponseSchema,
   MfaSetupResponseSchema,
+  PublicNpcsResponseSchema,
   PublicWorldMapsResponseSchema,
   type AdminStaffRole,
 } from '../../../packages/contracts/src/index';
@@ -748,6 +750,129 @@ describe('E13 Real Admin API — RBAC, MFA, Metrics Accuracy, Accounts & Audit',
       ).entries.map((e) => e.action);
       assert.ok(auditActions.includes('admin_world_map_upsert'));
       assert.ok(auditActions.includes('admin_world_map_delete'));
+    } finally {
+      await app.close();
+      await db.close();
+    }
+  });
+
+  it('persists Admin NPC Studio definitions with RBAC, revisions, public hydration, and audit trail', async () => {
+    const { app, db } = await createE13TestServer();
+    try {
+      const admin = await createStaffWithMfa(app, db, 'npc_admin', 'admin');
+      const support = await createStaffWithMfa(app, db, 'npc_support', 'support');
+
+      const sampleNpc = {
+        schemaVersion: 1 as const,
+        id: 'npc_tarek_test',
+        name: 'Tarek',
+        role: 'Vigía del Puente',
+        bio: 'Protector de los caminos de Aldea Brisa.',
+        personality: 'calm_guardian' as const,
+        traits: ['protector', 'sereno'],
+        storyChapter: 'prologo' as const,
+        zoneId: 'aldea_brisa_plaza',
+        position: [-2.5, 1.8] as [number, number],
+        yawDegrees: 30,
+        palette: {
+          skinHex: '#d9a57c',
+          hairHex: '#3f2e28',
+          tunicHex: '#326c68',
+          accentHex: '#b86246',
+          trimHex: '#d4b262',
+          bootHex: '#4a3525',
+          hairStyle: 'spiky' as const,
+          outfitStyle: 'coat' as const,
+          eyewear: 'round_glasses' as const,
+          earrings: 'none' as const,
+          propKind: 'lantern_charm' as const,
+          bodyScale: { height: 1.05, width: 1.02 },
+        },
+        dialogue: {
+          greeting: '¡Bienvenido, {{playerName}}!',
+          choices: [
+            {
+              id: 'choice_1',
+              label: '¿Qué vigilas aquí?',
+              reply: 'El puente hacia el Bosque de Datos.',
+            },
+          ],
+        },
+        isCanonicalOverride: false,
+      };
+
+      const forbiddenRes = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/npcs/npc_tarek_test',
+        headers: {
+          cookie: support.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': support.csrfToken,
+        },
+        payload: { definition: sampleNpc, reason: 'Unauthorized attempt' },
+      });
+      assert.equal(forbiddenRes.statusCode, 403);
+
+      const putRes1 = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/npcs/npc_tarek_test',
+        headers: {
+          cookie: admin.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': admin.csrfToken,
+        },
+        payload: { definition: sampleNpc, reason: 'Create Tarek NPC' },
+      });
+      assert.equal(putRes1.statusCode, 200);
+      assert.equal(AdminUpsertNpcResponseSchema.parse(putRes1.json()).record.revision, 1);
+
+      const putRes2 = await app.inject({
+        method: 'PUT',
+        url: '/api/v1/admin/npcs/npc_tarek_test',
+        headers: {
+          cookie: admin.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': admin.csrfToken,
+        },
+        payload: {
+          definition: { ...sampleNpc, role: 'Guardián Mayor del Puente' },
+          reason: 'Promote Tarek role',
+        },
+      });
+      assert.equal(putRes2.statusCode, 200);
+      assert.equal(AdminUpsertNpcResponseSchema.parse(putRes2.json()).record.revision, 2);
+
+      const publicRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/npcs',
+      });
+      assert.equal(publicRes.statusCode, 200);
+      const publicBody = PublicNpcsResponseSchema.parse(publicRes.json());
+      assert.equal(publicBody.npcs.length, 1);
+      assert.equal(publicBody.npcs[0]?.definition.role, 'Guardián Mayor del Puente');
+
+      const delRes = await app.inject({
+        method: 'DELETE',
+        url: '/api/v1/admin/npcs/npc_tarek_test',
+        headers: {
+          cookie: admin.cookieHeader,
+          origin: 'http://localhost:3000',
+          'x-csrf-token': admin.csrfToken,
+        },
+      });
+      assert.equal(delRes.statusCode, 200);
+
+      const auditRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/admin/audit-logs?limit=15',
+        headers: { cookie: admin.cookieHeader },
+      });
+      assert.equal(auditRes.statusCode, 200);
+      const auditActions = AdminAuditLogsResponseSchema.parse(
+        auditRes.json()
+      ).entries.map((e) => e.action);
+      assert.ok(auditActions.includes('admin_npc_upsert'));
+      assert.ok(auditActions.includes('admin_npc_delete'));
     } finally {
       await app.close();
       await db.close();
