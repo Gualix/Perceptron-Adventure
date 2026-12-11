@@ -25,6 +25,7 @@ import { buildAldeaTreeVariety } from '../aldeaTreeVariety';
 import {
   appendAldeaBrisaChapel,
   appendLowPolyPalmTree,
+  batchGroupMeshesByMaterial,
   buildAldeaBrisaTerrain,
   buildChapelStainedGlassRosette,
   buildHighAltitudeClouds,
@@ -991,7 +992,14 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     primaryMeshName: 'E18ParkSteppingPavers',
     plazaExcludeRadius: 5.05,
   });
+  // Batch all static village architecture/props by shared material to cut GPU draw calls & shadow passes
+  batchGroupMeshesByMaterial(villageGroup);
+
   villageGroup.add(flagstonePaths.group);
+  villageGroup.updateMatrixWorld(true);
+  villageGroup.traverse((obj) => {
+    obj.matrixAutoUpdate = false;
+  });
 
   assetManager.trackInScope(scopeId, villageGroup);
   root.add(villageGroup);

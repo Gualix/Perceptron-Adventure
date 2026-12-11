@@ -855,6 +855,20 @@ test('E18 Aldea Brisa zones include batched park/workshop/signpost props and ins
     plazaTotalDc < 150,
     `E18 Plaza + Elara + Mito draw calls (${plazaTotalDc}) must remain strictly under 150`
   );
+  let plazaMainDc = 0;
+  let plazaShadowDc = 0;
+  plaza.root.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && obj.visible) {
+      plazaMainDc += 1;
+      if (obj.castShadow) {
+        plazaShadowDc += 1;
+      }
+    }
+  });
+  assert.ok(
+    plazaMainDc + plazaShadowDc < 150,
+    `Plaza Aldea Brisa combined main+shadow DC (${plazaMainDc} + ${plazaShadowDc} = ${plazaMainDc + plazaShadowDc}) must stay < 150`
+  );
   plaza.dispose();
   disposeObject3DTree(plaza.root);
   assetManager.disposeScope(plazaScope);

@@ -2472,6 +2472,14 @@ export function BabylonTechTestScreen({
                           {telemetry.fps > 0 ? telemetry.fps.toFixed(1) : '—'}
                         </dd>
                       </div>
+                      {telemetry.fps >= 28.5 &&
+                      telemetry.fps <= 31.5 &&
+                      telemetry.p95FrameMs > 0 &&
+                      telemetry.p95FrameMs <= 37 ? (
+                        <div className="col-span-3 sm:col-span-6 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1 text-[10px] font-semibold text-amber-200">
+                          {t('e29.fpsCap30Notice')}
+                        </div>
+                      ) : null}
                       <div className="glass-inset px-2.5 py-1.5">
                         <dt className="text-[10px] text-[var(--ink-muted)]">
                           {t('techDemo3d.metricP95')}

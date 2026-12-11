@@ -1281,10 +1281,12 @@ export function createWorldSceneManager(
   const applyQualitySettings = (nextQuality: RenderQualityPreset) => {
     currentQuality = nextQuality;
     const cfg = QUALITY_PRESETS[nextQuality];
+    const maxDpr = nextQuality === 'high' ? 2 : nextQuality === 'medium' ? 1.5 : 1;
     renderer.setPixelRatio(
       isSoftwareWebGL
         ? 1
-        : Math.min(window.devicePixelRatio || 1, 2) / cfg.hardwareScaling
+        : Math.min(window.devicePixelRatio || 1, maxDpr) /
+            (nextQuality === 'low' ? cfg.hardwareScaling : 1)
     );
     sunLight.castShadow = !isSoftwareWebGL && cfg.enableShadows;
     if (cfg.shadowMapSize > 0 && !isSoftwareWebGL) {

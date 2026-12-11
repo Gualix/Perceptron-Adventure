@@ -116,6 +116,8 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
         lantern_charm: 'Farolillo de brisa',
         archivist_tablet: 'Tablilla archivista',
       },
+      fpsCap30Notice:
+        'Tope de 30 Hz detectado (modo de bajo consumo del sistema o ahorro del navegador).',
     },
   },
   en: {
@@ -231,6 +233,8 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
         lantern_charm: 'Breeze Lantern',
         archivist_tablet: 'Archivist Tablet',
       },
+      fpsCap30Notice:
+        '30 Hz frame cap detected (system Low Power Mode or browser energy saver).',
     },
   },
   'pt-BR': {
@@ -346,6 +350,8 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
         lantern_charm: 'Lanterna de brisa',
         archivist_tablet: 'Tabuleta arquivista',
       },
+      fpsCap30Notice:
+        'Limite de 30 Hz detectado (modo de economia do sistema ou do navegador).',
     },
   },
   ja: {
@@ -461,6 +467,8 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
         lantern_charm: '風のランタン',
         archivist_tablet: '記録タブレット',
       },
+      fpsCap30Notice:
+        '30 Hz のフレーム制限を検出しました（OSの低電力モードまたはブラウザの省電力機能）。',
     },
   },
   hi: {
@@ -576,6 +584,7 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
         lantern_charm: 'वायु लालटेन',
         archivist_tablet: 'अभिलेख टैबलेट',
       },
+      fpsCap30Notice: '30 Hz फ़्रेम सीमा मिली (सिस्टम लो-पावर मोड या ब्राउज़र एनर्जी सेवर)।',
     },
   },
 };
