@@ -29,9 +29,17 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
       importedNotice: 'Se importaron {{count}} NPC(s) correctamente.',
       importError: 'No se pudo importar el JSON de NPCs.',
       tabs: {
-        identity: 'Identidad y personalidad',
+        library: 'Biblioteca',
+        identity: 'Identidad',
+        faceHair: 'Rostro y pelo',
+        outfit: 'Vestuario',
         appearance: 'Apariencia 3D',
-        story: 'Historia y diálogos',
+        story: 'Historia',
+      },
+      camera: {
+        front: 'Frontal',
+        threeQuarter: '3/4',
+        back: 'Espalda',
       },
       fields: {
         name: 'Nombre del NPC',
@@ -136,9 +144,17 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
       importedNotice: 'Imported {{count}} NPC(s) successfully.',
       importError: 'Could not import NPC JSON.',
       tabs: {
-        identity: 'Identity & Personality',
+        library: 'Library',
+        identity: 'Identity',
+        faceHair: 'Face & Hair',
+        outfit: 'Outfit',
         appearance: '3D Appearance',
-        story: 'Story & Dialogues',
+        story: 'Story',
+      },
+      camera: {
+        front: 'Front',
+        threeQuarter: '3/4',
+        back: 'Back',
       },
       fields: {
         name: 'NPC Name',
@@ -243,9 +259,17 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
       importedNotice: '{{count}} NPC(s) importado(s) com sucesso.',
       importError: 'Não foi possível importar o JSON de NPCs.',
       tabs: {
-        identity: 'Identidade e personalidade',
+        library: 'Biblioteca',
+        identity: 'Identidade',
+        faceHair: 'Rosto e cabelo',
+        outfit: 'Vestuário',
         appearance: 'Aparência 3D',
-        story: 'História e diálogos',
+        story: 'História',
+      },
+      camera: {
+        front: 'Frontal',
+        threeQuarter: '3/4',
+        back: 'Costas',
       },
       fields: {
         name: 'Nome do NPC',
@@ -350,9 +374,17 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
       importedNotice: '{{count}}件のNPCを読み込みました。',
       importError: 'NPCのJSONを読み込めませんでした。',
       tabs: {
-        identity: '基本情報と性格',
+        library: '一覧',
+        identity: '基本情報',
+        faceHair: '顔と髪',
+        outfit: '衣装',
         appearance: '3D外観',
-        story: 'ストーリーと会話',
+        story: 'ストーリー',
+      },
+      camera: {
+        front: '正面',
+        threeQuarter: '斜め',
+        back: '背面',
       },
       fields: {
         name: 'NPC名',
@@ -457,9 +489,17 @@ export const E29_NPC_STUDIO_LOCALE_ADDITIONS: Readonly<
       importedNotice: '{{count}} NPC सफलतापूर्वक आयात किए गए।',
       importError: 'NPC JSON आयात नहीं किया जा सका।',
       tabs: {
-        identity: 'पहचान और व्यक्तित्व',
+        library: 'लाइब्रेरी',
+        identity: 'पहचान',
+        faceHair: 'चेहरा और बाल',
+        outfit: 'पोशाक',
         appearance: '3D रूप-रंग',
-        story: 'कहानी और संवाद',
+        story: 'कहानी',
+      },
+      camera: {
+        front: 'सामने',
+        threeQuarter: '3/4',
+        back: 'पीछे',
       },
       fields: {
         name: 'NPC का नाम',
