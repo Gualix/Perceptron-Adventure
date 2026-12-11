@@ -2533,7 +2533,7 @@ function buildOutfitMesh(
       ? shirtMat
       : clothMat;
   const torso = new THREE.Mesh(
-    createBeveledBoxGeometry(0.5, 0.445, 0.335, 0.044, 1.07, 1.02, 0.94, 0.96),
+    createBeveledBoxGeometry(0.485, 0.445, 0.322, 0.056, 1.08, 1.03, 0.87, 0.88),
     torsoBaseMat
   );
   torso.position.set(0, 0.275, 0);
@@ -2549,7 +2549,7 @@ function buildOutfitMesh(
 
   if (usesSashBelt) {
     const sashBelt = new THREE.Mesh(
-      createBeveledBoxGeometry(0.505, 0.082, 0.356, 0.018, 0.99, 0.99, 1.01, 1.01),
+      createBeveledBoxGeometry(0.456, 0.072, 0.308, 0.048, 0.99, 0.99, 1.01, 1.01),
       outfit === 'hills-poncho' ? shadeMat : accentMat
     );
     sashBelt.position.set(0, 0.036, 0);
@@ -2557,41 +2557,41 @@ function buildOutfitMesh(
     waistGroup.add(sashBelt);
 
     const knot = new THREE.Mesh(
-      createBeveledBoxGeometry(0.088, 0.068, 0.036, 0.012),
+      createBeveledBoxGeometry(0.082, 0.062, 0.032, 0.012),
       brassMat
     );
-    knot.position.set(0, 0.036, 0.186);
+    knot.position.set(0, 0.036, 0.162);
     waistGroup.add(knot);
   } else {
     const belt = new THREE.Mesh(
-      createBeveledBoxGeometry(0.518, 0.094, 0.372, 0.018, 0.99, 0.99, 1.01, 1.01),
+      createBeveledBoxGeometry(0.464, 0.078, 0.316, 0.052, 0.99, 0.99, 1.01, 1.01),
       leatherMat
     );
     belt.position.set(0, 0.035, 0);
     belt.castShadow = true;
     waistGroup.add(belt);
 
-    addOpenBuckleFrame(waistGroup, 0, 0.035, 0.198, brassMat, leatherDarkMat);
+    addOpenBuckleFrame(waistGroup, 0, 0.035, 0.166, brassMat, leatherDarkMat);
 
-    // Compact beveled leather side pouch tucked tightly at hip (max x <= 0.305, clear of arm hang)
+    // Compact beveled leather side pouch tucked tightly at hip (max x <= 0.275, clear of arm hang)
     const pouchLoop = new THREE.Mesh(
-      createBeveledBoxGeometry(0.034, 0.064, 0.054, 0.007),
+      createBeveledBoxGeometry(0.03, 0.058, 0.05, 0.007),
       leatherDarkMat
     );
-    pouchLoop.position.set(0.258, 0.044, 0.052);
+    pouchLoop.position.set(0.232, 0.042, 0.044);
     const pouch = new THREE.Mesh(
-      createBeveledBoxGeometry(0.058, 0.094, 0.094, 0.012),
+      createBeveledBoxGeometry(0.052, 0.086, 0.086, 0.012),
       leatherMat
     );
-    pouch.position.set(0.272, 0.014, 0.052);
+    pouch.position.set(0.244, 0.014, 0.044);
     pouch.castShadow = true;
     const pouchFlap = new THREE.Mesh(
-      createBeveledBoxGeometry(0.064, 0.036, 0.102, 0.008),
+      createBeveledBoxGeometry(0.058, 0.032, 0.094, 0.008),
       leatherDarkMat
     );
-    pouchFlap.position.set(0.274, 0.044, 0.052);
+    pouchFlap.position.set(0.246, 0.042, 0.044);
     const pouchStud = new THREE.Mesh(
-      createBeveledBoxGeometry(0.016, 0.018, 0.02, 0.004),
+      createBeveledBoxGeometry(0.014, 0.016, 0.018, 0.004),
       brassMat
     );
     pouchStud.position.set(0.302, 0.034, 0.052);
@@ -4222,19 +4222,20 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   const bracerMat = makeMat('#694024', 0.84, 0.05, true);
   const pantsMat = makeMat('#3b4652', 0.88, 0.04, true);
 
-  // Pelvis core anchored deeply inside waist belt and upper thighs (sealed for sprint stride)
+  // Pelvis core anchored deeply inside waist belt and upper thighs (smoothly beveled for organic waist)
   const pelvis = new THREE.Mesh(
-    createBeveledBoxGeometry(0.46, 0.165, 0.33, 0.03),
+    createBeveledBoxGeometry(0.42, 0.165, 0.295, 0.048),
     pantsMat
   );
   pelvis.position.set(0, -0.006, 0);
   pelvis.castShadow = true;
   hipsGroup.add(pelvis);
 
-  // Waist belt & side pouch slot mounted directly on hipsGroup so pelvis articulates visibly against torso
+  // Waist belt & side pouch slot mounted directly on hipsGroup with intermediate spine blend
   const waistSlot = new THREE.Group();
   waistSlot.name = 'Slot_MitoWaist';
   waistSlot.position.set(0, TORSO_BASE_Y, 0);
+  waistSlot.rotation.order = 'YXZ';
   hipsGroup.add(waistSlot);
 
   // Articulated Upper-Body Torso Group (child of hipsGroup at y = +0.03, YXZ order for crisp counter-twist)
@@ -4772,6 +4773,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     bodyRoot.rotation.set(0, 0, 0);
     hipsGroup.position.set(0, HIPS_BASE_Y, 0);
     hipsGroup.rotation.set(0, 0, 0);
+    waistSlot.rotation.set(0, 0, 0);
     torsoGroup.position.set(0, TORSO_BASE_Y, 0);
     torsoGroup.rotation.set(0, 0, 0);
     torsoGroup.scale.set(1, 1, 1);
@@ -5006,39 +5008,39 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       leftLegRig.shin.rotation.x = leftKneeRot;
       rightLegRig.shin.rotation.x = rightKneeRot;
 
-      // Pelvis vertical stride bounce, stance-aligned lateral weight shift, pelvic drop & visible pelvic twist
+      // Pelvis vertical stride bounce, stance-aligned lateral weight shift, pelvic drop & natural pelvic twist
       const strideIntensity = Math.min(1, blendMove * 1.45);
-      const strideBob = Math.abs(sinP) * (0.044 + blendSprint * 0.028) * strideIntensity;
-      const strideDrop = -(0.018 + blendSprint * 0.018) * strideIntensity;
-      const lateralWeightShift = cosP * (0.042 + blendSprint * 0.02) * strideIntensity;
+      const strideBob = Math.abs(sinP) * (0.036 + blendSprint * 0.024) * strideIntensity;
+      const strideDrop = -(0.015 + blendSprint * 0.015) * strideIntensity;
+      const lateralWeightShift = cosP * (0.022 + blendSprint * 0.012) * strideIntensity;
       const stopInertia =
-        sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.16 : 0;
+        sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.14 : 0;
 
-      hipsGroup.position.x = swayWave * 0.013 * idleWeight + lateralWeightShift;
+      hipsGroup.position.x = swayWave * 0.01 * idleWeight + lateralWeightShift;
       hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
       hipsGroup.position.z = 0;
       hipsGroup.rotation.x =
-        (0.06 + blendSprint * 0.09) * strideIntensity +
-        doubleBounce * 0.032 * strideIntensity +
-        stopInertia * 0.35;
+        (0.045 + blendSprint * 0.075) * strideIntensity +
+        doubleBounce * 0.022 * strideIntensity +
+        stopInertia * 0.3;
       hipsGroup.rotation.y =
-        sinP * (0.24 + blendSprint * 0.1) * strideIntensity +
-        swayLag * 0.032 * idleWeight;
+        sinP * (0.13 + blendSprint * 0.06) * strideIntensity +
+        swayLag * 0.022 * idleWeight;
       hipsGroup.rotation.z =
-        -cosP * (0.11 + blendSprint * 0.045) * strideIntensity +
-        swayWave * 0.042 * idleWeight;
+        -cosP * (0.055 + blendSprint * 0.025) * strideIntensity +
+        swayWave * 0.028 * idleWeight;
 
-      // Torso forward lean, double-frequency spine bounce, counter-tilt & net counter-twist against hips
+      // Torso forward lean, double-frequency spine bounce, counter-tilt & organic counter-twist against hips
       torsoGroup.rotation.x =
-        (0.07 + blendSprint * 0.12) * strideIntensity +
-        doubleBounce * (0.028 + blendSprint * 0.028) * strideIntensity +
-        stopInertia -
-        breathWave * 0.016 * idleWeight;
+        (0.05 + blendSprint * 0.095) * strideIntensity +
+        doubleBounce * (0.02 + blendSprint * 0.022) * strideIntensity +
+        stopInertia * 0.85 -
+        breathWave * 0.014 * idleWeight;
       torsoGroup.rotation.y =
-        -sinLag * (0.42 + blendSprint * 0.16) * strideIntensity -
-        swayLag * 0.026 * idleWeight +
+        -sinLag * (0.23 + blendSprint * 0.1) * strideIntensity -
+        swayLag * 0.018 * idleWeight +
         lookAroundTorsoYaw;
-      torsoGroup.rotation.z = -hipsGroup.rotation.z * 0.88 - swayLag * 0.022 * idleWeight;
+      torsoGroup.rotation.z = -hipsGroup.rotation.z * 0.88 - swayLag * 0.016 * idleWeight;
       const chestExpand = breathWave * idleWeight;
       torsoGroup.scale.set(
         1 + chestExpand * 0.008,
@@ -5354,6 +5356,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
           headRollOverride = 0.16 * env + ponderWave * 0.04 * env;
         }
       }
+
+      // Smooth intermediate waist articulation so belt/pouch bridges hips and torso without stepping/jutting
+      waistSlot.rotation.x = torsoGroup.rotation.x * 0.58;
+      waistSlot.rotation.y = torsoGroup.rotation.y * 0.52;
+      waistSlot.rotation.z = torsoGroup.rotation.z * 0.52;
 
       // --- Two-Segment Articulated Neck + Head (vestibulo-ocular stabilization, turn anticipation & follow-through) ---
       const turnLookTarget = Math.max(-0.32, Math.min(0.32, turnRate * 0.11));

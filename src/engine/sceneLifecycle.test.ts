@@ -1063,6 +1063,12 @@ test('Mito natural hip/torso sprint kinematics, jump arc and expressive emotes w
     undefined,
     'Slot_MitoWaist must not be parented under torsoGroup'
   );
+  // Waist belt must smoothly bridge hips -> torso rotation so it never juts out behind the back
+  assert.ok(
+    Math.abs(waistSlot.rotation.x - mito.torsoGroup.rotation.x * 0.58) < 1e-4 &&
+      Math.abs(waistSlot.rotation.y - mito.torsoGroup.rotation.y * 0.52) < 1e-4,
+    'Slot_MitoWaist must smoothly interpolate between hipsGroup and torsoGroup during locomotion'
+  );
 
   // Trigger jump and verify airborne height peak & pelvic articulation
   mito.animate(2.0, false, 0, 0.016, false, 0);
