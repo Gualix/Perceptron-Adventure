@@ -114,6 +114,11 @@ export interface InteriorCameraContainment {
   readonly maxInteriorY: number;
   readonly cutawayRoofClearY: number;
   readonly minDistanceFromTarget: number;
+  /**
+   * When true, the camera passes freely through interior walls in 360° while
+   * the zone's dynamic wall cutaway hides obstructing walls automatically.
+   */
+  readonly passThroughWalls?: boolean;
 }
 
 export interface ZoneNavigationLayout {
@@ -228,111 +233,102 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
     walkableRegions: [
       {
         kind: 'box',
-        // Exact inner baseboard faces (x = ±4.25, z = -3.55) to veranda front railing/posts (z = +4.04)
-        minX: -4.25,
-        maxX: 4.25,
-        minZ: -3.55,
-        maxZ: 4.04,
+        // Expanded 12.0m x 10.1m interior + wide front veranda
+        minX: -5.85,
+        maxX: 5.85,
+        minZ: -4.85,
+        maxZ: 5.25,
       },
     ],
     obstacles: [
-      // Bed + headboard sealed past left & back walls so MTV always pushes cleanly into open room
-      { id: 'casa_bed', kind: 'box', minX: -6.0, maxX: -2.1, minZ: -6.0, maxZ: -0.17 },
-      // Bookshelf sealed past back wall, bridging seamlessly from bed to desk to close the 75cm slit
+      // NW Bedroom: large carved bed + headboard sealed past west & north walls
+      { id: 'casa_bed', kind: 'box', minX: -7.0, maxX: -3.05, minZ: -6.0, maxZ: -2.25 },
+      // NW Bedroom: nightstand with lantern next to bed
+      {
+        id: 'casa_nightstand',
+        kind: 'box',
+        minX: -3.05,
+        maxX: -2.1,
+        minZ: -6.0,
+        maxZ: -3.9,
+      },
+      // North wall: tall bookshelf filled with journals & specimens
       {
         id: 'casa_bookshelf',
         kind: 'box',
-        minX: -2.15,
-        maxX: 0.25,
+        minX: -1.45,
+        maxX: 1.15,
         minZ: -6.0,
-        maxZ: -2.98,
+        maxZ: -4.05,
       },
-      // Study desk sealed past back wall so Mito cannot squeeze behind into the window sill
-      { id: 'casa_desk', kind: 'box', minX: 0.2, maxX: 2.8, minZ: -6.0, maxZ: -1.88 },
-      // Desk stool tucked against front of desk (1.35, -1.78)
-      { id: 'casa_stool', kind: 'circle', cx: 1.35, cz: -1.78, radius: 0.32 },
-      // Explorer supply chest + brass clasp sealed past right wall
-      { id: 'casa_chest', kind: 'box', minX: 3.32, maxX: 6.0, minZ: -0.36, maxZ: 1.06 },
-      // Front interior doorway wall piers + timber jambs flanking the wide 3.88m center passage
+      // NE Dario's Study: expanded study desk sealed past north wall
+      { id: 'casa_desk', kind: 'box', minX: 1.95, maxX: 5.25, minZ: -6.0, maxZ: -3.25 },
+      // NE Study stool tucked in front of desk
+      { id: 'casa_stool', kind: 'circle', cx: 3.45, cz: -2.95, radius: 0.34 },
+      // East wall: Archipelago wall map & chart stand
+      {
+        id: 'casa_map_table',
+        kind: 'box',
+        minX: 5.1,
+        maxX: 7.0,
+        minZ: -2.45,
+        maxZ: -0.85,
+      },
+      // SW Dining & Hearth: stone Low Poly fireplace sealed past west wall
+      {
+        id: 'casa_fireplace',
+        kind: 'box',
+        minX: -7.0,
+        maxX: -4.75,
+        minZ: -0.45,
+        maxZ: 1.95,
+      },
+      // SW Dining table with two chairs
+      {
+        id: 'casa_dining_table',
+        kind: 'box',
+        minX: -3.9,
+        maxX: -2.1,
+        minZ: 0.25,
+        maxZ: 1.85,
+      },
+      // SE Home Workshop: Mito's workbench sealed past east wall
+      {
+        id: 'casa_workbench',
+        kind: 'box',
+        minX: 4.55,
+        maxX: 7.0,
+        minZ: 0.05,
+        maxZ: 2.15,
+      },
+      // SE Expedition supply chest near doorway pier
+      { id: 'casa_chest', kind: 'box', minX: 2.55, maxX: 4.25, minZ: 2.05, maxZ: 3.15 },
+      // Front interior doorway wall piers flanking the wide 4.4m center passage
       {
         id: 'casa_pier_left',
         kind: 'box',
-        minX: -6.0,
-        maxX: -1.94,
-        minZ: 2.13,
-        maxZ: 2.51,
+        minX: -7.0,
+        maxX: -2.2,
+        minZ: 3.22,
+        maxZ: 3.68,
       },
       {
         id: 'casa_pier_right',
         kind: 'box',
-        minX: 1.94,
-        maxX: 6.0,
-        minZ: 2.13,
-        maxZ: 2.51,
+        minX: 2.2,
+        maxX: 7.0,
+        minZ: 3.22,
+        maxZ: 3.68,
       },
     ],
     cameraContainment: {
-      // Solid plaster walls, timber door piers, and overhead doorway lintel expanded by ~0.36m camera near-plane margin
-      wallBlockers: [
-        {
-          id: 'wall_back',
-          minX: -4.9,
-          maxX: 4.9,
-          minY: 0,
-          maxY: 4.2,
-          minZ: -4.2,
-          maxZ: -3.24,
-        },
-        {
-          id: 'wall_left',
-          minX: -4.9,
-          maxX: -3.94,
-          minY: 0,
-          maxY: 4.2,
-          minZ: -4.2,
-          maxZ: 2.7,
-        },
-        {
-          id: 'wall_right',
-          minX: 3.94,
-          maxX: 4.9,
-          minY: 0,
-          maxY: 4.2,
-          minZ: -4.2,
-          maxZ: 2.7,
-        },
-        {
-          id: 'pier_left',
-          minX: -4.9,
-          maxX: -1.62,
-          minY: 0,
-          maxY: 4.2,
-          minZ: 1.8,
-          maxZ: 2.84,
-        },
-        {
-          id: 'pier_right',
-          minX: 1.62,
-          maxX: 4.9,
-          minY: 0,
-          maxY: 4.2,
-          minZ: 1.8,
-          maxZ: 2.84,
-        },
-        {
-          id: 'door_lintel',
-          minX: -2.4,
-          maxX: 2.4,
-          minY: 2.95,
-          maxY: 4.2,
-          minZ: 1.85,
-          maxZ: 2.78,
-        },
-      ],
-      interiorMaxZ: 2.5,
-      minInteriorY: 0.75,
-      maxInteriorY: 3.35,
-      cutawayRoofClearY: 4.4,
+      // Camera passes freely through interior walls in 360° while dynamic wall cutaway keeps Mito visible
+      passThroughWalls: true,
+      wallBlockers: [],
+      interiorMaxZ: 3.6,
+      minInteriorY: 0.85,
+      maxInteriorY: 6.5,
+      cutawayRoofClearY: 4.8,
       minDistanceFromTarget: 1.65,
     },
     triggers: [
@@ -341,8 +337,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         zoneId: 'aldea_brisa_casa',
         kind: 'portal',
         x: 0.0,
-        z: 3.35,
-        radius: 1.45,
+        z: 4.55,
+        radius: 1.55,
         labelKey: 'interaction.triggers.exitToPlaza.label',
         actionKey: 'interaction.triggers.exitToPlaza.action',
         targetZoneId: 'aldea_brisa_plaza',
@@ -352,13 +348,61 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         id: 'inspect_dario_desk',
         zoneId: 'aldea_brisa_casa',
         kind: 'inspect',
-        x: 1.5,
-        z: -0.95,
-        radius: 1.65,
+        x: 3.45,
+        z: -2.15,
+        radius: 1.75,
         labelKey: 'interaction.triggers.darioDesk.label',
         actionKey: 'interaction.triggers.darioDesk.action',
         inspectTitleKey: 'interaction.inspect.darioDesk.title',
         inspectBodyKey: 'interaction.inspect.darioDesk.body',
+      },
+      {
+        id: 'inspect_home_map',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'inspect',
+        x: 4.55,
+        z: -1.65,
+        radius: 1.5,
+        labelKey: 'interaction.triggers.homeMap.label',
+        actionKey: 'interaction.triggers.homeMap.action',
+        inspectTitleKey: 'interaction.inspect.homeMap.title',
+        inspectBodyKey: 'interaction.inspect.homeMap.body',
+      },
+      {
+        id: 'inspect_home_workbench',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'inspect',
+        x: 4.05,
+        z: 0.95,
+        radius: 1.5,
+        labelKey: 'interaction.triggers.homeWorkbench.label',
+        actionKey: 'interaction.triggers.homeWorkbench.action',
+        inspectTitleKey: 'interaction.inspect.homeWorkbench.title',
+        inspectBodyKey: 'interaction.inspect.homeWorkbench.body',
+      },
+      {
+        id: 'inspect_home_bed',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'inspect',
+        x: -2.45,
+        z: -2.75,
+        radius: 1.55,
+        labelKey: 'interaction.triggers.homeBed.label',
+        actionKey: 'interaction.triggers.homeBed.action',
+        inspectTitleKey: 'interaction.inspect.homeBed.title',
+        inspectBodyKey: 'interaction.inspect.homeBed.body',
+      },
+      {
+        id: 'inspect_home_chest',
+        zoneId: 'aldea_brisa_casa',
+        kind: 'inspect',
+        x: 2.35,
+        z: 2.35,
+        radius: 1.4,
+        labelKey: 'interaction.triggers.homeChest.label',
+        actionKey: 'interaction.triggers.homeChest.action',
+        inspectTitleKey: 'interaction.inspect.homeChest.title',
+        inspectBodyKey: 'interaction.inspect.homeChest.body',
       },
     ],
   },
@@ -1121,6 +1165,18 @@ export function resolveZoneCameraPosition(
 ): CameraContainmentResult {
   const containment = ZONE_NAVIGATION_LAYOUTS[zoneId].cameraContainment;
   if (!containment) {
+    return { position: desired, clipped: false };
+  }
+
+  // Pass-through cutaway interiors allow 360° camera orbit/follow freely through walls,
+  // preserving only safe floor clearance so the camera never clips below the floorboards.
+  if (containment.passThroughWalls) {
+    if (desired.y < containment.minInteriorY) {
+      return {
+        position: { x: desired.x, y: containment.minInteriorY, z: desired.z },
+        clipped: true,
+      };
+    }
     return { position: desired, clipped: false };
   }
 

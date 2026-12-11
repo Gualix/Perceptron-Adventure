@@ -52,10 +52,10 @@ test('E16 every spawn point in every Alpha zone is inside walkable bounds and cl
 });
 
 test('E16 obstacle collisions block penetration and allow smooth sliding in all three zones', () => {
-  // Casa de Mito: trying to walk straight through Darío's study desk
+  // Casa de Mito: trying to walk straight through Darío's expanded study desk
   const casaStart: CharacterMotionState = {
-    x: 1.5,
-    z: -1.1,
+    x: 3.55,
+    z: -1.8,
     yaw: Math.PI,
     speed: 0,
     isMoving: false,
@@ -78,7 +78,7 @@ test('E16 obstacle collisions block penetration and allow smooth sliding in all 
   }
   assert.equal(hitObstacle, true, 'Walking into Casa desk/stool must collide');
   assert.ok(
-    state.z > -1.85,
+    state.z > -3.15,
     `Mito must stay outside desk bounds (got z=${state.z.toFixed(2)})`
   );
 
@@ -225,85 +225,83 @@ test('E16 sprint speed exceeds walk speed and triggers resolve cleanly with loca
   }
 });
 
-test('E16 Casa de Mito bounding boxes keep full silhouette clearance from walls, seal narrow furniture pockets, and keep doorway clear', () => {
+test('E16 Casa de Mito expanded layout keeps silhouette clearance from walls, seals furniture pockets, exposes 5 room triggers, and keeps doorway clear', () => {
   // 1. Sprinting straight into all 4 perimeter walls must keep >= 0.50m center clearance from inner baseboards/railings
   const wallProbes: readonly [number, number][] = [
-    [-10, 0.8], // left wall (inner face -4.25 -> max center -3.75)
-    [10, 1.5], // right wall (inner face +4.25 -> max center +3.75)
-    [0.0, -10], // back wall (inner face -3.55 -> min center -3.05)
-    [0.0, 10], // veranda railing/posts (inner face +4.04 -> max center +3.54)
+    [-12, 0.8], // west wall (inner face -5.85 -> min center -5.35)
+    [12, 1.5], // east wall (inner face +5.85 -> max center +5.35)
+    [0.0, -12], // north wall (inner face -4.85 -> min center -4.35)
+    [0.0, 12], // veranda railing/posts (inner face +5.25 -> max center +4.75)
   ];
   for (const [px, pz] of wallProbes) {
     const res = resolveZoneCollision('aldea_brisa_casa', px, pz);
     assert.ok(
-      res.x >= -3.75 - 1e-6 && res.x <= 3.75 + 1e-6,
-      `Casa X must stay within [-3.75, 3.75] (got x=${res.x.toFixed(3)})`
+      res.x >= -5.35 - 1e-6 && res.x <= 5.35 + 1e-6,
+      `Casa X must stay within [-5.35, 5.35] (got x=${res.x.toFixed(3)})`
     );
     assert.ok(
-      res.z >= -3.05 - 1e-6 && res.z <= 3.54 + 1e-6,
-      `Casa Z must stay within [-3.05, 3.54] (got z=${res.z.toFixed(3)})`
+      res.z >= -4.35 - 1e-6 && res.z <= 4.75 + 1e-6,
+      `Casa Z must stay within [-4.35, 4.75] (got z=${res.z.toFixed(3)})`
     );
   }
 
-  // 2. Sealed narrow pockets behind bed, bookshelf, desk, and chest must reject penetration
-  const behindBed = resolveZoneCollision('aldea_brisa_casa', -3.1, -3.25);
+  // 2. Sealed narrow pockets behind bed, desk, fireplace, and workbench must reject penetration
+  const behindBed = resolveZoneCollision('aldea_brisa_casa', -4.2, -3.5);
   assert.equal(behindBed.collidedObstacle, true);
   assert.ok(
-    behindBed.x >= -2.1 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
-      behindBed.z >= -0.17 + CHARACTER_COLLIDER_RADIUS - 1e-3,
+    behindBed.x >= -3.05 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
+      behindBed.z >= -2.25 + CHARACTER_COLLIDER_RADIUS - 1e-3,
     `Must be pushed out of sealed bed block (got ${behindBed.x.toFixed(2)}, ${behindBed.z.toFixed(2)})`
   );
 
-  const behindDesk = resolveZoneCollision('aldea_brisa_casa', 1.5, -3.3);
+  const behindDesk = resolveZoneCollision('aldea_brisa_casa', 3.4, -4.1);
   assert.equal(behindDesk.collidedObstacle, true);
   assert.ok(
-    behindDesk.z >= -1.88 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
-      behindDesk.x >= 2.8 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
-      behindDesk.x <= 0.2 - CHARACTER_COLLIDER_RADIUS + 1e-3,
+    behindDesk.z >= -3.25 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
+      behindDesk.x >= 5.25 + CHARACTER_COLLIDER_RADIUS - 1e-3 ||
+      behindDesk.x <= 1.95 - CHARACTER_COLLIDER_RADIUS + 1e-3,
     `Must be pushed out of sealed desk block (got ${behindDesk.x.toFixed(2)}, ${behindDesk.z.toFixed(2)})`
   );
 
-  const chestClasp = resolveZoneCollision('aldea_brisa_casa', 3.4, 0.35);
-  assert.equal(chestClasp.collidedObstacle, true);
+  const workbenchProbe = resolveZoneCollision('aldea_brisa_casa', 5.1, 1.1);
+  assert.equal(workbenchProbe.collidedObstacle, true);
   assert.ok(
-    chestClasp.x <= 3.32 - CHARACTER_COLLIDER_RADIUS + 1e-3,
-    `Chest clasp collider must stop Mito at x <= 2.90 (got x=${chestClasp.x.toFixed(2)})`
+    workbenchProbe.x <= 4.55 - CHARACTER_COLLIDER_RADIUS + 1e-3,
+    `Workbench collider must stop Mito cleanly (got x=${workbenchProbe.x.toFixed(2)})`
   );
 
-  // 3. Driving diagonally into the narrow slit between bookshelf (-0.55) and desk (+0.20) must never penetrate either box
-  let nookState: CharacterMotionState = {
-    x: -0.18,
-    z: -1.1,
-    yaw: Math.PI,
-    speed: 0,
-    isMoving: false,
-    isSprinting: false,
-  };
-  for (let i = 0; i < 60; i += 1) {
-    const step = stepCharacterMovement('aldea_brisa_casa', nookState, {
-      moveX: 0,
-      moveZ: -1,
-      cameraYaw: 0,
-      sprint: true,
-      dt: 0.035,
-    });
-    nookState = step.state;
-  }
-  assert.ok(
-    nookState.z >= -2.98 + CHARACTER_COLLIDER_RADIUS - 1e-3,
-    `Mito must never enter the narrow bookshelf/desk slit (got z=${nookState.z.toFixed(3)})`
+  // 3. New expanded home interactive triggers resolve cleanly in each room corner
+  assert.equal(
+    findNearestActiveTrigger('aldea_brisa_casa', 3.45, -2.15)?.id,
+    'inspect_dario_desk'
+  );
+  assert.equal(
+    findNearestActiveTrigger('aldea_brisa_casa', 4.55, -1.65)?.id,
+    'inspect_home_map'
+  );
+  assert.equal(
+    findNearestActiveTrigger('aldea_brisa_casa', 4.05, 0.95)?.id,
+    'inspect_home_workbench'
+  );
+  assert.equal(
+    findNearestActiveTrigger('aldea_brisa_casa', -2.45, -2.75)?.id,
+    'inspect_home_bed'
+  );
+  assert.equal(
+    findNearestActiveTrigger('aldea_brisa_casa', 2.35, 2.35)?.id,
+    'inspect_home_chest'
   );
 
-  // 4. Walking straight south from interior spawn through center doorway reaches veranda exit portal cleanly
+  // 4. Walking straight south from interior center through wide 4.4m doorway reaches veranda exit portal cleanly
   let walkOut: CharacterMotionState = {
-    x: 0.2,
+    x: 0.0,
     z: 0.8,
     yaw: 0,
     speed: 0,
     isMoving: false,
     isSprinting: false,
   };
-  for (let i = 0; i < 45; i += 1) {
+  for (let i = 0; i < 65; i += 1) {
     const step = stepCharacterMovement('aldea_brisa_casa', walkOut, {
       moveX: 0,
       moveZ: 1,
@@ -314,8 +312,8 @@ test('E16 Casa de Mito bounding boxes keep full silhouette clearance from walls,
     walkOut = step.state;
   }
   assert.ok(
-    walkOut.z >= 3.2,
-    `Center doorway must allow unobstructed passage to veranda (got z=${walkOut.z.toFixed(2)})`
+    walkOut.z >= 4.2,
+    `Center doorway must allow unobstructed passage to expanded veranda (got z=${walkOut.z.toFixed(2)})`
   );
   assert.equal(
     findNearestActiveTrigger('aldea_brisa_casa', walkOut.x, walkOut.z)?.id,
@@ -323,49 +321,47 @@ test('E16 Casa de Mito bounding boxes keep full silhouette clearance from walls,
   );
 });
 
-test('E16 interior camera containment prevents wall/pier clipping in Casa de Mito while preserving open views', () => {
-  // Default follow camera at spawn looks cleanly through open veranda without clipping
+test('E16 interior 360° pass-through camera follows Mito freely through walls while clamping floor clearance', () => {
+  // Default follow camera at spawn looks cleanly without clipping
   const defaultFollow = resolveZoneCameraPosition(
     'aldea_brisa_casa',
-    { x: 0.2, y: 1.29, z: 0.8 },
-    { x: 0.66, y: 3.09, z: 6.48 },
+    { x: 1.55, y: 1.29, z: -1.55 },
+    { x: 2.0, y: 3.1, z: 4.5 },
     'follow'
   );
   assert.equal(defaultFollow.clipped, false);
 
-  // Follow camera pushing past left plaster wall gets pulled safely inside room bounds
-  const leftWallClip = resolveZoneCameraPosition(
+  // Follow camera pushing past west wall passes freely (wall cutaway hides the wall visually)
+  const westPassThrough = resolveZoneCameraPosition(
     'aldea_brisa_casa',
     { x: -3.2, y: 1.29, z: 0.6 },
-    { x: -6.4, y: 3.09, z: 4.5 },
+    { x: -8.4, y: 3.09, z: 4.5 },
     'follow'
   );
-  assert.equal(leftWallClip.clipped, true);
-  assert.ok(
-    leftWallClip.position.x >= -3.96,
-    `Follow camera must stay clear of left plaster wall (got x=${leftWallClip.position.x.toFixed(2)})`
-  );
+  assert.equal(westPassThrough.clipped, false);
+  assert.equal(westPassThrough.position.x, -8.4);
 
-  // Elevated cutaway Orbit preset stays unobstructed above the roof
-  const elevatedOrbit = resolveZoneCameraPosition(
+  // Follow/Orbit camera swinging behind north wall passes freely in 360°
+  const northPassThrough = resolveZoneCameraPosition(
     'aldea_brisa_casa',
-    { x: 0, y: 1.35, z: 0.2 },
-    { x: 8.8, y: 7.2, z: 10.6 },
+    { x: 0, y: 1.35, z: -0.2 },
+    { x: 0, y: 2.6, z: -8.5 },
     'orbit'
   );
-  assert.equal(elevatedOrbit.clipped, false);
+  assert.equal(northPassThrough.clipped, false);
+  assert.equal(northPassThrough.position.z, -8.5);
 
-  // Room-height Orbit camera swinging behind back plaster wall gets clipped safely inside
-  const backWallOrbit = resolveZoneCameraPosition(
+  // Floor clearance is still enforced so camera never dips below floorboards
+  const belowFloor = resolveZoneCameraPosition(
     'aldea_brisa_casa',
-    { x: 0, y: 1.35, z: 0.2 },
-    { x: 0, y: 2.2, z: -6.5 },
-    'orbit'
+    { x: 0, y: 1.35, z: 0 },
+    { x: 2.0, y: 0.2, z: 3.0 },
+    'follow'
   );
-  assert.equal(backWallOrbit.clipped, true);
+  assert.equal(belowFloor.clipped, true);
   assert.ok(
-    backWallOrbit.position.z >= -3.25,
-    `Room-height orbit camera must not pass behind back wall (got z=${backWallOrbit.position.z.toFixed(2)})`
+    belowFloor.position.y >= 0.85,
+    `Camera Y must remain above floor clearance (got y=${belowFloor.position.y.toFixed(2)})`
   );
 
   // Exterior zones impose no interior wall clipping

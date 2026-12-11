@@ -852,6 +852,22 @@ export const esCatalog = {
         label: 'Escritorio de Darío',
         action: 'Examinar libreta',
       },
+      homeMap: {
+        label: 'Mapa mural del Archipiélago',
+        action: 'Consultar Atlas',
+      },
+      homeWorkbench: {
+        label: 'Mesa de trabajo de Mito',
+        action: 'Abrir taller',
+      },
+      homeBed: {
+        label: 'Cama de Mito',
+        action: 'Descansar',
+      },
+      homeChest: {
+        label: 'Baúl de expedición',
+        action: 'Revisar suministros',
+      },
       plazaBeacon: {
         label: 'Faro de la Red Raíz',
         action: 'Inspeccionar faro',
@@ -873,6 +889,22 @@ export const esCatalog = {
       darioDesk: {
         title: 'Libreta y mapa de Darío',
         body: 'Entre notas de mantenimiento y trazos incompletos sobre la Red Raíz, destaca una coordenada marcada al norte de Aldea Brisa: el Sendero de los Cristales. La brújula vibra suavemente hacia las Colinas del Viento.',
+      },
+      homeMap: {
+        title: 'Carta mural del Archipiélago Sintético',
+        body: 'El mapa trazado a mano por Darío conecta los cinco territorios y las veintiséis islas flotantes del archipiélago. Las rutas marcadas en dorado señalan los nodos de la Red Raíz por explorar.',
+      },
+      homeWorkbench: {
+        title: 'Mesa de calibración doméstica',
+        body: 'Herramientas de precisión, tornillo de banco y fragmentos minerales listos para ajustar tus módulos y fortalecer a tus Agentes Primarios antes de partir de expedición.',
+      },
+      homeBed: {
+        title: 'Rincón de descanso',
+        body: 'La brisa entra por las contraventanas verdes y el crepitar suave de la chimenea devuelve la calma. Un respiro breve basta para recuperar el foco antes de continuar el viaje.',
+      },
+      homeChest: {
+        title: 'Baúl de suministros de Darío',
+        body: 'Guarda cuerdas trenzadas, brújulas de repuesto, frascos de resonancia y cuadernos en blanco para anotar cada descubrimiento en los siete dominios.',
       },
       plazaBeacon: {
         title: 'Faro antiguo de Aldea Brisa',

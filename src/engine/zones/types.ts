@@ -18,6 +18,7 @@ export interface WorldZoneInstance {
   readonly root: THREE.Group;
   groundHeightAt(x: number, z: number): number;
   update(dt: number, elapsed: number, reducedMotion: boolean): void;
+  updateCameraView?(cameraPosition: THREE.Vector3, targetPosition: THREE.Vector3): void;
   updateSolarLighting?(
     sunDirection: THREE.Vector3,
     sunColor: THREE.Color,

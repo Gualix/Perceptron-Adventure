@@ -1751,6 +1751,32 @@ export function BabylonTechTestScreen({
               {t(activeInspection.inspectBodyKey)}
             </p>
             <div className="flex flex-wrap justify-end gap-2 pt-1">
+              {activeInspection.id === 'inspect_home_workbench' ? (
+                <button
+                  type="button"
+                  data-testid="open-workshop-from-home-cta"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setWorkshopOpen(true);
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('workshop.openWorkshopCta')}
+                </button>
+              ) : null}
+              {activeInspection.id === 'inspect_home_map' ? (
+                <button
+                  type="button"
+                  data-testid="open-atlas-from-home-cta"
+                  onClick={() => {
+                    setActiveInspection(null);
+                    setAtlasOpen(true);
+                  }}
+                  className="btn-tactile btn-lime-cta px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  {t('atlas.title')}
+                </button>
+              ) : null}
               {activeInspection.id === 'inspect_relay_arch' && !nimboJoined ? (
                 <button
                   type="button"

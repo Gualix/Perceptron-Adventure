@@ -848,6 +848,22 @@ export const ptBrCatalog = {
         label: 'Mesa de Darío',
         action: 'Ler caderno',
       },
+      homeMap: {
+        label: 'Mapa mural do Arquipélago',
+        action: 'Consultar Atlas',
+      },
+      homeWorkbench: {
+        label: 'Bancada de Mito',
+        action: 'Abrir oficina',
+      },
+      homeBed: {
+        label: 'Cama de Mito',
+        action: 'Descansar',
+      },
+      homeChest: {
+        label: 'Baú de expedição',
+        action: 'Ver suprimentos',
+      },
       plazaBeacon: {
         label: 'Farol da Rede Raiz',
         action: 'Inspecionar farol',
@@ -869,6 +885,22 @@ export const ptBrCatalog = {
       darioDesk: {
         title: 'Caderno e mapa de Darío',
         body: 'Entre anotações técnicas e esboços incompletos da Rede Raiz, há uma coordenada destacada ao norte da Vila Brisa: a Trilha dos Cristais. A bússola puxa suavemente na direção das Colinas do Vento.',
+      },
+      homeMap: {
+        title: 'Carta mural do Arquipélago Sintético',
+        body: 'O mapa desenhado por Darío conecta os cinco territórios e as vinte e seis ilhas flutuantes do arquipélago. Os pinos dourados indicam os nós da Rede Raiz a explorar.',
+      },
+      homeWorkbench: {
+        title: 'Bancada de calibração doméstica',
+        body: 'Ferramentas de precisão, torno de bancada e fragmentos de cristal prontos para ajustar módulos e fortalecer seus Agentes Primários antes de partir.',
+      },
+      homeBed: {
+        title: 'Canto de descanso',
+        body: 'A brisa entra pelas janelas verdes enquanto a lareira aquece o salão. Uma pausa breve renova o foco para continuar a jornada.',
+      },
+      homeChest: {
+        title: 'Baú de suprimentos de Darío',
+        body: 'Guarda cordas trançadas, bússolas sobressalentes, frascos de ressonância e cadernos em branco para registrar cada descoberta nos sete domínios.',
       },
       plazaBeacon: {
         title: 'Farol antigo da Vila Brisa',

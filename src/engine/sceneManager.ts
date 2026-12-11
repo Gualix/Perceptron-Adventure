@@ -1584,7 +1584,7 @@ export function createWorldSceneManager(
       elapsedSec: elapsedSeconds,
       anchorX: cameraMode === 'orbit' ? controls.target.x : playerState.x,
       anchorZ: cameraMode === 'orbit' ? controls.target.z : playerState.z,
-      areaRadius: activeZoneId === 'aldea_brisa_casa' ? 5.2 : 24,
+      areaRadius: activeZoneId === 'aldea_brisa_casa' ? 6.8 : 24,
       rainFactor: lastAtmosphereEval.visualRainFactor,
       windStrength: lastAtmosphereEval.windStrength,
       fireflyIntensity: lastAtmosphereEval.fireflyIntensity,
@@ -1772,6 +1772,7 @@ export function createWorldSceneManager(
     }
 
     activeZone?.update(dt, elapsedSeconds, currentReducedMotion);
+    activeZone?.updateCameraView?.(camera.position, controls.target);
     syncCompanionAndEcoVisuals(dt, elapsedSeconds, false);
 
     if (!contextLost) {

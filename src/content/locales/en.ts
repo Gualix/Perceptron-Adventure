@@ -847,6 +847,22 @@ export const enCatalog = {
         label: 'Darío’s Study Desk',
         action: 'Read notebook',
       },
+      homeMap: {
+        label: 'Archipelago Wall Map',
+        action: 'Open Atlas',
+      },
+      homeWorkbench: {
+        label: 'Mito’s Home Workbench',
+        action: 'Open Workshop',
+      },
+      homeBed: {
+        label: 'Mito’s Bed',
+        action: 'Rest a moment',
+      },
+      homeChest: {
+        label: 'Expedition Supply Chest',
+        action: 'Check supplies',
+      },
       plazaBeacon: {
         label: 'Root Network Beacon',
         action: 'Inspect beacon',
@@ -868,6 +884,22 @@ export const enCatalog = {
       darioDesk: {
         title: 'Darío’s Notebook & Map',
         body: 'Between maintenance logs and unfinished Root Network sketches sits a highlighted coordinate north of Breeze Village: the Crystal Trail. The brass compass gently pulls toward the Wind Hills.',
+      },
+      homeMap: {
+        title: 'Synthetic Archipelago Wall Chart',
+        body: 'Darío’s hand-drawn chart links all five territories and twenty-six floating islands across the archipelago. Gold pins mark the Root Network nodes awaiting exploration.',
+      },
+      homeWorkbench: {
+        title: 'Home Calibration Workbench',
+        body: 'Precision tools, a sturdy vise, and raw crystal shards stand ready to tune modules and strengthen your Primary Agents before heading out.',
+      },
+      homeBed: {
+        title: 'Cozy Rest Corner',
+        body: 'A cool breeze drifts through the green shutters while the hearth crackles softly. A brief pause here clears your mind for the journey ahead.',
+      },
+      homeChest: {
+        title: 'Darío’s Expedition Chest',
+        body: 'Packed with braided rope, spare brass compasses, resonance vials, and blank field journals ready to record every discovery across the seven domains.',
       },
       plazaBeacon: {
         title: 'Breeze Village Ancient Beacon',
