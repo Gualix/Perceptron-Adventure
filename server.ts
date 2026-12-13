@@ -210,7 +210,8 @@ async function startUnifiedServer(): Promise<void> {
 }
 
 startUnifiedServer().catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : 'Unknown startup error';
-  console.error(`[perceptron] Fatal startup error: ${message}`);
+  const rawMessage = error instanceof Error ? error.message : 'Unknown startup error';
+  const sanitized = rawMessage.replace(/postgres(?:ql)?:\/\/\S+/gi, '[REDACTED_URL]');
+  console.error(`[perceptron] Fatal startup error: ${sanitized}`);
   process.exit(1);
 });

@@ -111,6 +111,18 @@ function sanitizeDevOptional(
   return value.trim();
 }
 
+function isDockerComposeDevTemplateUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      parsed.hostname.toLowerCase() === 'postgres' &&
+      parsed.pathname.toLowerCase() === '/perceptron_dev'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function parseApiConfig(
   env: Record<string, string | undefined> = process.env
 ): ApiConfig {
@@ -130,11 +142,18 @@ export function parseApiConfig(
     isDev && rawAuthKey !== undefined && rawAuthKey.length < 32 ? undefined : rawAuthKey;
 
   const trimmedDatabaseUrl = env.DATABASE_URL?.trim();
+  const isUnconfiguredDbPlaceholder =
+    isDev &&
+    trimmedDatabaseUrl !== undefined &&
+    (isPlaceholderValue(trimmedDatabaseUrl) ||
+      /CHANGE_ME|LOCAL_DEV_ONLY/i.test(trimmedDatabaseUrl) ||
+      isDockerComposeDevTemplateUrl(trimmedDatabaseUrl));
   const safeDatabaseUrl =
     trimmedDatabaseUrl &&
     trimmedDatabaseUrl.length > 0 &&
     trimmedDatabaseUrl !== 'undefined' &&
-    trimmedDatabaseUrl !== 'null'
+    trimmedDatabaseUrl !== 'null' &&
+    !isUnconfiguredDbPlaceholder
       ? trimmedDatabaseUrl
       : undefined;
 
