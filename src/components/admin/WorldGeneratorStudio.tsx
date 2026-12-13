@@ -198,7 +198,12 @@ const RIVER_MODES: readonly WorldRiverMode[] = [
   'central_pond_outlet',
 ];
 
-const PATH_STYLES: readonly WorldPathStyle[] = ['dirt', 'cobble', 'curbed'];
+const PATH_STYLES: readonly WorldPathStyle[] = [
+  'curbed',
+  'cobble',
+  'dirt',
+  'mossy_cobble',
+];
 const TREE_DENSITIES: readonly WorldTreeDensity[] = ['sparse', 'balanced', 'lush'];
 const ROCK_DENSITIES: readonly WorldRockDensity[] = ['sparse', 'balanced', 'abundant'];
 const HOUSE_VARIETIES: readonly WorldHouseVariety[] = ['classic', 'mixed', 'highland'];

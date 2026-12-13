@@ -83,12 +83,41 @@ export interface CozyWaterfallSplashRibbonSpec {
   readonly seed: number;
 }
 
+export type CozyWaterfallMouthStyle = 'stone_sluice_arch' | 'mossy_rock_lip';
+
+export interface CozyWaterfallMouthOptions {
+  readonly style: CozyWaterfallMouthStyle;
+  readonly x: number;
+  readonly waterY: number;
+  readonly z: number;
+  readonly flowAngleY: number;
+  readonly spanWidth?: number;
+  readonly seed?: number;
+}
+
+export interface CozyWaterfallSprayOptions {
+  readonly x: number;
+  readonly waterY: number;
+  readonly z: number;
+  readonly flowAngleY: number;
+  readonly spanWidth?: number;
+  readonly plungeDepth?: number;
+  readonly seed?: number;
+}
+
 export interface CozyWaterfallSplashHandle {
   readonly mesh: THREE.Mesh;
   readonly material: THREE.ShaderMaterial;
   update(elapsed: number, reducedMotion: boolean): void;
   applyPalette(theme: DioramaPaletteTheme): void;
   updateSolarLighting(sunColor: THREE.Color, goldenFactor: number): void;
+}
+
+/**
+ * Computes `flowAngleY` so local `+Z` points along the downstream world direction `(dx, dz)`.
+ */
+export function resolveWaterfallFlowAngleY(dx: number, dz: number): number {
+  return Math.atan2(dx, dz);
 }
 
 /**
@@ -100,9 +129,11 @@ export function resolveCozyWaterPalette(
   customWaterHex?: string
 ): ResolvedCozyWaterPalette {
   const sandCol = new THREE.Color(theme.sandPath);
+  const skyTopCol = new THREE.Color(theme.skyTop);
   const skyBotCol = new THREE.Color(theme.skyBottom);
   const isFrost = sandCol.b > sandCol.r;
-  const isDusk = !isFrost && skyBotCol.r > skyBotCol.b + 0.08;
+  const isDusk =
+    !isFrost && skyTopCol.b - skyTopCol.r < 0.25 && skyBotCol.r > skyBotCol.b + 0.08;
 
   const shallow = new THREE.Color('#22e0ea');
   const mid = new THREE.Color('#1fa6ea');
@@ -435,19 +466,28 @@ export function createCozyWaterMaterial(
 
         // Multi-stream vertical aerated blue-white waterfall curtain (matching the reference sheet!)
         float streamBands =
-          0.5 + 0.5 * sin(vFlowUv.y * 22.0 + sin(vFlowUv.x * 2.2 - t * 4.4) * 1.4);
+          0.5 + 0.5 * sin(vFlowUv.y * 24.0 + sin(vFlowUv.x * 2.3 - t * 4.6) * 1.45);
+        float fineThreads =
+          0.5 + 0.5 * cos(vFlowUv.y * 46.0 - sin(vFlowUv.x * 3.6 - t * 6.2) * 1.1);
         float streakFall =
-          0.5 + 0.5 * sin(vFlowUv.x * 5.2 - t * 7.8 + streamBands * 2.2);
+          0.5 + 0.5 * sin(vFlowUv.x * 5.6 - t * 8.1 + streamBands * 2.3);
         float cascadeFoam =
-          vCascade * (0.42 + 0.54 * smoothstep(0.18, 0.86, streamBands * 0.65 + streakFall * 0.5));
+          vCascade *
+          (0.4 +
+            0.56 *
+              smoothstep(
+                0.16,
+                0.86,
+                streamBands * 0.52 + fineThreads * 0.24 + streakFall * 0.44
+              ));
         float crestCurl =
-          smoothstep(0.32, 0.62, vCascade) * (1.0 - smoothstep(0.68, 0.95, vCascade)) * 0.42;
+          smoothstep(0.28, 0.58, vCascade) * (1.0 - smoothstep(0.68, 0.96, vCascade)) * 0.46;
 
-        float foamAmount = clamp(shoreWisp + cascadeFoam + crestCurl, 0.0, 0.94);
+        float foamAmount = clamp(shoreWisp + cascadeFoam + crestCurl, 0.0, 0.95);
         vec3 tintedFoam = mix(uFoamColor, uFoamColor * vec3(1.0, 0.94, 0.86), golden * 0.55);
         // Aerated sky-turquoise tint beneath bright white cascade foam
-        vec3 cascadeBase = mix(uShallowColor, uFoamColor, 0.42);
-        waterCol = mix(waterCol, cascadeBase, vCascade * 0.45);
+        vec3 cascadeBase = mix(uShallowColor, uFoamColor, 0.44);
+        waterCol = mix(waterCol, cascadeBase, vCascade * 0.48);
         waterCol = mix(waterCol, tintedFoam, foamAmount);
 
         // 6. Crystal-Clear Shallow Alpha -> Luminous Mid -> Rich Deep Lagoon (submerged pebbles clearly visible!)
@@ -653,4 +693,384 @@ export function createCozyWaterfallSplashMesh(
       uniforms.uGoldenFactor.value = goldenFactor;
     },
   };
+}
+
+function waterfallSeededRand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0xffffffff;
+  };
+}
+
+function shadeWaterfallMouthPart(
+  geo: THREE.BufferGeometry,
+  topHex: string,
+  midHex: string,
+  botHex: string,
+  minY: number,
+  maxY: number
+): THREE.BufferGeometry {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (g !== geo) geo.dispose();
+  g.computeVertexNormals();
+
+  const pos = g.getAttribute('position') as THREE.BufferAttribute;
+  const norm = g.getAttribute('normal') as THREE.BufferAttribute;
+  const cols = new Float32Array(pos.count * 3);
+
+  const cTop = new THREE.Color(topHex);
+  const cMid = new THREE.Color(midHex);
+  const cBot = new THREE.Color(botHex);
+  const tmp = new THREE.Color();
+  const invSpan = 1 / Math.max(0.05, maxY - minY);
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const ny = (norm.getY(i) + norm.getY(i + 1) + norm.getY(i + 2)) / 3;
+    const nx = (norm.getX(i) + norm.getX(i + 1) + norm.getX(i + 2)) / 3;
+    const avgY = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const hT = THREE.MathUtils.clamp((avgY - minY) * invSpan, 0, 1);
+    const sunDot = THREE.MathUtils.clamp(ny * 0.72 + nx * 0.24, -1, 1);
+    const lightT = THREE.MathUtils.clamp(hT * 0.52 + (sunDot * 0.5 + 0.5) * 0.48, 0, 1);
+
+    if (lightT >= 0.5) {
+      tmp.copy(cMid).lerp(cTop, (lightT - 0.5) * 2);
+    } else {
+      tmp.copy(cBot).lerp(cMid, lightT * 2);
+    }
+
+    for (let k = 0; k < 3; k += 1) {
+      const idx = (i + k) * 3;
+      cols[idx] = tmp.r;
+      cols[idx + 1] = tmp.g;
+      cols[idx + 2] = tmp.b;
+    }
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  return g;
+}
+
+function mergeWaterfallMouthParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let totalVerts = 0;
+  for (const p of parts) {
+    totalVerts += p.getAttribute('position').count;
+  }
+  const posOut = new Float32Array(totalVerts * 3);
+  const normOut = new Float32Array(totalVerts * 3);
+  const colOut = new Float32Array(totalVerts * 3);
+
+  let cursor = 0;
+  for (const p of parts) {
+    const pAttr = p.getAttribute('position') as THREE.BufferAttribute;
+    const nAttr = p.getAttribute('normal') as THREE.BufferAttribute;
+    const cAttr = p.getAttribute('color') as THREE.BufferAttribute;
+    posOut.set(pAttr.array as Float32Array, cursor * 3);
+    normOut.set(nAttr.array as Float32Array, cursor * 3);
+    colOut.set(cAttr.array as Float32Array, cursor * 3);
+    cursor += pAttr.count;
+    p.dispose();
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(posOut, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(normOut, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(colOut, 3));
+  out.computeBoundingBox();
+  out.computeBoundingSphere();
+  return out;
+}
+
+/**
+ * Sculpts a grounded Cozy Low Poly waterfall outlet mouth in flat-shaded vertex colors:
+ * - `'stone_sluice_arch'`: Segmented masonry sluice culvert archway with keystone, voussoirs,
+ *   beveled parapet coping, mossy wet abutment piers, and recessed spillway threshold (ideal for
+ *   walled village rims like Aldea Brisa).
+ * - `'mossy_rock_lip'`: Stratified faceted gorge boulders, overhanging 2-tone moss cushions, and
+ *   stepped wet slate spillway ledges (ideal for natural forest streams & procedural islands).
+ */
+export function buildCozyWaterfallMouthGeometry(
+  options: CozyWaterfallMouthOptions
+): THREE.BufferGeometry {
+  const {
+    style,
+    x,
+    waterY,
+    z,
+    flowAngleY,
+    spanWidth = style === 'stone_sluice_arch' ? 3.2 : 2.8,
+    seed = 307,
+  } = options;
+  const rand = waterfallSeededRand(seed);
+  const parts: THREE.BufferGeometry[] = [];
+  const halfSpan = Math.max(0.95, spanWidth * 0.5);
+
+  if (style === 'stone_sluice_arch') {
+    // 1. Recessed wet slate spillway threshold & stepped lip weir stones below waterY
+    const sill = new THREE.BoxGeometry(spanWidth + 0.44, 0.34, 0.92);
+    sill.translate(0, -0.32, 0.06);
+    parts.push(
+      shadeWaterfallMouthPart(sill, '#5c6672', '#444d58', '#2f363f', -0.5, -0.1)
+    );
+
+    const lowerDropLedge = new THREE.BoxGeometry(spanWidth + 0.2, 0.62, 0.54);
+    lowerDropLedge.translate(0, -0.76, 0.24);
+    parts.push(
+      shadeWaterfallMouthPart(lowerDropLedge, '#56606c', '#3f4752', '#2b313a', -1.1, -0.4)
+    );
+
+    for (const side of [-1, 1] as const) {
+      const weirShoulder = new THREE.BoxGeometry(0.46, 0.22, 0.54);
+      weirShoulder.translate(side * (halfSpan - 0.18), -0.14, 0.2);
+      parts.push(
+        shadeWaterfallMouthPart(weirShoulder, '#8bc034', '#638f26', '#44631c', -0.26, 0.0)
+      );
+    }
+
+    // 2. Left & right dressed masonry abutment piers grounded deep into the cliff rim
+    const pierX = halfSpan + 0.42;
+    for (const side of [-1, 1] as const) {
+      const lowerPlinth = new THREE.BoxGeometry(0.92, 1.32, 1.22);
+      lowerPlinth.translate(side * pierX, -0.74, 0.04);
+      parts.push(
+        shadeWaterfallMouthPart(lowerPlinth, '#7ca832', '#5b8225', '#3e5420', -1.4, -0.05)
+      );
+
+      const midAshlar = new THREE.BoxGeometry(0.84, 1.18, 1.1);
+      midAshlar.translate(side * pierX, 0.5, 0.02);
+      parts.push(
+        shadeWaterfallMouthPart(midAshlar, '#b3bcc4', '#8f99a3', '#6e7883', -0.1, 1.12)
+      );
+
+      // Decorative ashlar rustication quoins on downstream & upstream pier faces
+      for (let q = 0; q < 2; q += 1) {
+        const quoin = new THREE.BoxGeometry(0.9, 0.24, 0.96);
+        quoin.translate(side * pierX, 0.2 + q * 0.48, 0.02);
+        parts.push(
+          shadeWaterfallMouthPart(quoin, '#c7cfd6', '#9ba5af', '#77818c', 0.05, 0.9)
+        );
+      }
+    }
+
+    // 3. Segmented 7-voussoir masonry arch ring + proud central keystone spanning cleanly over waterY
+    const archSpanR = halfSpan + 0.16;
+    const archRise = 0.82;
+    const archBaseY = 0.34;
+    const voussoirCount = 7;
+    for (let v = 0; v < voussoirCount; v += 1) {
+      const t = (v + 0.5) / voussoirCount;
+      const theta = Math.PI * (1 - t); // PI (left) -> 0 (right)
+      const isKeystone = v === 3;
+      const vx = Math.cos(theta) * archSpanR;
+      const vy = archBaseY + Math.sin(theta) * archRise + (isKeystone ? 0.04 : 0);
+      const tangAngle = theta - Math.PI * 0.5;
+
+      const vw = isKeystone ? archSpanR * 0.52 : archSpanR * 0.46;
+      const vh = isKeystone ? 0.44 : 0.32;
+      const vd = isKeystone ? 1.04 : 0.94;
+      const voussoir = new THREE.BoxGeometry(vw, vh, vd);
+      voussoir.rotateZ(tangAngle);
+      voussoir.translate(vx, vy, 0.02);
+      parts.push(
+        shadeWaterfallMouthPart(
+          voussoir,
+          isKeystone ? '#dde4ea' : v % 2 === 0 ? '#c3ccd4' : '#aeb8c2',
+          isKeystone ? '#b6c0c9' : v % 2 === 0 ? '#99a3ad' : '#858f99',
+          '#69737d',
+          archBaseY,
+          archBaseY + archRise + 0.3
+        )
+      );
+    }
+
+    // 4. Spandrel masonry backing & continuous beveled parapet coping capstone
+    for (const side of [-1, 1] as const) {
+      const spandrel = new THREE.BoxGeometry(halfSpan * 0.62, 0.38, 0.84);
+      spandrel.translate(side * (halfSpan * 0.66), 1.04, 0.02);
+      parts.push(
+        shadeWaterfallMouthPart(spandrel, '#b5bec6', '#929ca6', '#727b85', 0.82, 1.25)
+      );
+    }
+
+    const copingBeam = new THREE.BoxGeometry(spanWidth + 1.88, 0.19, 1.08);
+    copingBeam.translate(0, 1.32, 0.02);
+    parts.push(
+      shadeWaterfallMouthPart(copingBeam, '#dae1e7', '#b4bec7', '#8b959f', 1.2, 1.44)
+    );
+  } else {
+    // `'mossy_rock_lip'`: Stratified wet slate spillway threshold + asymmetric mossy gorge boulders
+    const wetSill = new THREE.DodecahedronGeometry(1.0, 0);
+    wetSill.scale(halfSpan * 0.96, 0.24, 0.58);
+    wetSill.translate(0, -0.24, 0.12);
+    parts.push(
+      shadeWaterfallMouthPart(wetSill, '#676270', '#4b4754', '#33303a', -0.45, -0.04)
+    );
+
+    // Stepped wet cliff ledges behind the plunging water curtain
+    for (let step = 0; step < 2; step += 1) {
+      const ledge = new THREE.DodecahedronGeometry(0.95, 0);
+      ledge.scale(halfSpan * (0.86 - step * 0.14), 0.34, 0.46);
+      ledge.rotateY((rand() - 0.5) * 0.24);
+      ledge.translate((rand() - 0.5) * 0.22, -0.62 - step * 0.54, 0.28 + step * 0.18);
+      parts.push(
+        shadeWaterfallMouthPart(ledge, '#766f7a', '#55505c', '#393642', -1.45, -0.3)
+      );
+    }
+
+    // Flanking faceted gorge boulders + overhanging 2-tone Cozy moss cushions on both banks
+    for (const side of [-1, 1] as const) {
+      for (let b = 0; b < 3; b += 1) {
+        const rx = 0.52 + rand() * 0.24;
+        const ry = 0.48 + (b === 0 ? 0.34 : rand() * 0.22);
+        const rz = 0.5 + rand() * 0.22;
+        const rock = new THREE.DodecahedronGeometry(1.0, 1);
+        const rPos = rock.getAttribute('position') as THREE.BufferAttribute;
+        const phase = rand() * Math.PI * 2;
+        for (let i = 0; i < rPos.count; i += 1) {
+          const ux = rPos.getX(i);
+          const uy = rPos.getY(i);
+          const uz = rPos.getZ(i);
+          const facet =
+            1.0 + Math.sin(ux * 3.1 + phase) * Math.cos(uz * 2.9 - phase) * 0.14;
+          rPos.setXYZ(i, ux * rx * facet, uy * ry * facet, uz * rz * facet);
+        }
+        const bx = side * (halfSpan + 0.22 + b * 0.34);
+        const by = -0.32 + (b === 1 ? 0.22 : -0.06 * b);
+        const bz = -0.18 + b * 0.26;
+        rock.translate(bx, by, bz);
+        parts.push(
+          shadeWaterfallMouthPart(rock, '#b2a8ac', '#867d86', '#5c5763', -1.25, 0.65)
+        );
+
+        // Lush overhanging moss cap on top of each bank boulder
+        const moss = new THREE.IcosahedronGeometry(1.0, 1);
+        moss.scale(rx * 0.86, 0.18 + rand() * 0.06, rz * 0.84);
+        moss.translate(bx - side * 0.04, by + ry * 0.78, bz + 0.03);
+        parts.push(
+          shadeWaterfallMouthPart(
+            moss,
+            '#97ce38',
+            '#6da02b',
+            '#476d1f',
+            by + ry * 0.58,
+            by + ry * 1.02
+          )
+        );
+      }
+    }
+  }
+
+  const merged = mergeWaterfallMouthParts(parts);
+  merged.rotateY(flowAngleY);
+  merged.translate(x, waterY, z);
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+/**
+ * Generates layered translucent frothy crest plumes, mid-curtain spray wisps, and wide lower
+ * plunge mist clouds aligned to `flowAngleY`, ready for `createCozyWaterfallSplashMesh` (1 DC).
+ */
+export function buildCozyWaterfallSpraySpecs(
+  options: CozyWaterfallSprayOptions
+): CozyWaterfallSplashRibbonSpec[] {
+  const {
+    x,
+    waterY,
+    z,
+    flowAngleY,
+    spanWidth = 2.8,
+    plungeDepth = 6.2,
+    seed = 1.7,
+  } = options;
+
+  const sinA = Math.sin(flowAngleY);
+  const cosA = Math.cos(flowAngleY);
+  const toWorld = (localX: number, localZ: number): [number, number] => [
+    x + localX * cosA + localZ * sinA,
+    z - localX * sinA + localZ * cosA,
+  ];
+
+  const w = Math.max(1.6, spanWidth);
+  const specs: CozyWaterfallSplashRibbonSpec[] = [];
+
+  // 1. Frothy crest curl right at the waterfall lip
+  const crestConfigs: readonly [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ][] = [
+    [0, -0.12, 0.42, w * 0.92, 0.95, 0.0, -0.34],
+    [-w * 0.24, -0.22, 0.5, w * 0.62, 0.88, 0.28, -0.26],
+    [w * 0.24, -0.22, 0.5, w * 0.62, 0.88, -0.28, -0.26],
+  ];
+  crestConfigs.forEach(([lx, dy, lz, rw, rh, dYaw, pitch], idx) => {
+    const [wx, wz] = toWorld(lx, lz);
+    specs.push({
+      x: wx,
+      y: waterY + dy,
+      z: wz,
+      width: rw,
+      height: rh,
+      rotY: flowAngleY + dYaw,
+      pitchX: pitch,
+      seed: seed + idx * 1.13,
+    });
+  });
+
+  // 2. Aerated mid-curtain spray wisps
+  const midConfigs: readonly [number, number, number, number, number, number, number][] =
+    [
+      [0, -plungeDepth * 0.3, 0.78, w * 0.88, 1.65, 0.0, -0.1],
+      [-w * 0.18, -plungeDepth * 0.52, 0.96, w * 0.76, 1.78, 0.36, -0.06],
+      [w * 0.18, -plungeDepth * 0.56, 0.98, w * 0.76, 1.78, -0.36, -0.06],
+    ];
+  midConfigs.forEach(([lx, dy, lz, rw, rh, dYaw, pitch], idx) => {
+    const [wx, wz] = toWorld(lx, lz);
+    specs.push({
+      x: wx,
+      y: waterY + dy,
+      z: wz,
+      width: rw,
+      height: rh,
+      rotY: flowAngleY + dYaw,
+      pitchX: pitch,
+      seed: seed + 3.7 + idx * 1.29,
+    });
+  });
+
+  // 3. Billowing lower plunge mist clouds cushioning the transition into the lower cloud sea
+  const plungeConfigs: readonly [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ][] = [
+    [0, -plungeDepth * 0.84, 1.18, w * 1.32, 2.15, 0.0, -0.18],
+    [-w * 0.32, -plungeDepth * 0.94, 1.34, w * 1.08, 1.95, 0.48, -0.24],
+    [w * 0.32, -plungeDepth * 0.94, 1.34, w * 1.08, 1.95, -0.48, -0.24],
+    [0, -plungeDepth * 1.02, 1.56, w * 1.46, 1.75, 0.0, -0.58],
+  ];
+  plungeConfigs.forEach(([lx, dy, lz, rw, rh, dYaw, pitch], idx) => {
+    const [wx, wz] = toWorld(lx, lz);
+    specs.push({
+      x: wx,
+      y: waterY + dy,
+      z: wz,
+      width: rw,
+      height: rh,
+      rotY: flowAngleY + dYaw,
+      pitchX: pitch,
+      seed: seed + 7.4 + idx * 1.41,
+    });
+  });
+
+  return specs;
 }

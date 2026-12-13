@@ -16,7 +16,8 @@ function seededRandom(seed: number): () => number {
   };
 }
 
-export type FlagstonePathStylePreset = 'village_artisanal' | 'mountain_trail';
+export type FlagstonePathStylePreset =
+  'village_artisanal' | 'mountain_trail' | 'mixed_earth_stone' | 'mossy_cobble';
 
 export interface FlagstoneRingSpec {
   readonly centerX: number;
@@ -83,12 +84,26 @@ const PRESET_CONFIGS: Record<FlagstonePathStylePreset, PresetConfig> = {
     bevelRatio: 0.84,
     baseLift: 0.011,
   },
+  mixed_earth_stone: {
+    tones: ['#d8c8af', '#c6b49a', '#b1a696', '#cfb898', '#9e978c', '#e0d3be'],
+    segmentSpacing: 0.96,
+    heightMultiplier: 0.96,
+    bevelRatio: 0.83,
+    baseLift: 0.011,
+  },
   mountain_trail: {
     tones: ['#9a9c9e', '#868b90', '#aca99f', '#899282', '#7a8086', '#9a9285'],
     segmentSpacing: 1.28,
     heightMultiplier: 1.18,
     bevelRatio: 0.78,
     baseLift: 0.015,
+  },
+  mossy_cobble: {
+    tones: ['#c3c0aa', '#aeb296', '#9ea688', '#ccc5ae', '#8d987a', '#bdbba4'],
+    segmentSpacing: 0.84,
+    heightMultiplier: 1.02,
+    bevelRatio: 0.82,
+    baseLift: 0.012,
   },
 };
 
@@ -1279,7 +1294,15 @@ export function generateProceduralFlagstonePaths(
       polygonOffsetUnits: -1,
     }),
     'cozy_stone',
-    { detailStrength: 1.0, mossStrength: stylePreset === 'mountain_trail' ? 0.42 : 0.24 }
+    {
+      detailStrength: 1.0,
+      mossStrength:
+        stylePreset === 'mossy_cobble'
+          ? 0.65
+          : stylePreset === 'mountain_trail'
+            ? 0.42
+            : 0.24,
+    }
   );
 
   const group = new THREE.Group();

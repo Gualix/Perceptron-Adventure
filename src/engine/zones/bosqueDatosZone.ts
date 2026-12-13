@@ -13,12 +13,17 @@
 
 import * as THREE from 'three';
 import {
-  COZY_CLASICA_PALETTE,
+  COZY_BALANCED_SPRING_PALETTE,
   computeCozyPathEdgeBlend,
   sampleCozyRegionalField,
 } from '../../core/cozyTerrainPalette';
 import { QUALITY_PRESETS, type RenderQualityPreset } from '../../core/engineBenchmark';
 import { generateCozyRuralFloraAndDetails } from '../cozyEnvironmentBuilder';
+import {
+  buildCozyFloatingPedestal,
+  createDefaultCozyPedestalPalette,
+  type CozyFloatingPedestalPalette,
+} from '../cozyFloatingPedestal';
 import {
   buildCozyBroadleafCanopyGeometry,
   buildCozyBroadleafTrunkGeometry,
@@ -184,7 +189,7 @@ function buildHexDataTerrain(
   const cWarmSage = new THREE.Color('#78a661');
   const cDeepOlive = new THREE.Color('#427756');
   const cDryOchre = new THREE.Color('#b0a564');
-  const cPathOchre = new THREE.Color(COZY_CLASICA_PALETTE.ochreEarth).lerp(
+  const cPathOchre = new THREE.Color(COZY_BALANCED_SPRING_PALETTE.ochreEarth).lerp(
     new THREE.Color('#d2c096'),
     0.35
   );
@@ -221,44 +226,22 @@ function buildHexDataTerrain(
   return { geometry: geo, rimPoints: ringNodes[rings] };
 }
 
-function buildWatertightRimAndCliff(rimPoints: readonly THREE.Vector3[]): {
-  readonly lipGeo: THREE.BufferGeometry;
-  readonly cliffGeo: THREE.BufferGeometry;
-} {
-  const n = rimPoints.length;
-  const lipVerts: number[] = [];
-  const cliffVerts: number[] = [];
-  const push = (arr: number[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
-    arr.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  };
-
-  for (let i = 0; i < n; i += 1) {
-    const p0 = rimPoints[i];
-    const p1 = rimPoints[(i + 1) % n];
-
-    const l0 = new THREE.Vector3(p0.x * 1.015, p0.y - 0.55, p0.z * 1.015);
-    const l1 = new THREE.Vector3(p1.x * 1.015, p1.y - 0.55, p1.z * 1.015);
-    push(lipVerts, p0, p1, l1);
-    push(lipVerts, p0, l1, l0);
-
-    const mid0 = new THREE.Vector3(p0.x * 0.88, -3.2 - (i % 3) * 0.45, p0.z * 0.88);
-    const mid1 = new THREE.Vector3(p1.x * 0.88, -3.2 - ((i + 1) % 3) * 0.45, p1.z * 0.88);
-    const bot = new THREE.Vector3(0, -9.2, 0);
-
-    push(cliffVerts, l0, l1, mid1);
-    push(cliffVerts, l0, mid1, mid0);
-    push(cliffVerts, mid0, mid1, bot);
-  }
-
-  const lipGeo = new THREE.BufferGeometry();
-  lipGeo.setAttribute('position', new THREE.Float32BufferAttribute(lipVerts, 3));
-  lipGeo.computeVertexNormals();
-
-  const cliffGeo = new THREE.BufferGeometry();
-  cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
-  cliffGeo.computeVertexNormals();
-
-  return { lipGeo, cliffGeo };
+function resolveBosqueDatosPedestalPalette(
+  activeTheme: DioramaPaletteTheme
+): CozyFloatingPedestalPalette {
+  return createDefaultCozyPedestalPalette({
+    turfTopHex: '#78a862',
+    turfMidHex: '#539464',
+    turfShadeHex: '#356d4e',
+    vineLeafHex: '#3e7c58',
+    strataHexes: [
+      activeTheme.strataColors[0] ?? '#a6714f',
+      activeTheme.strataColors[1] ?? '#8b5c42',
+      activeTheme.strataColors[2] ?? '#704938',
+      activeTheme.strataColors[3] ?? '#54372d',
+    ],
+    crystalAccentHex: '#48cae4',
+  });
 }
 
 export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
@@ -268,7 +251,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
 
   const rand = seededRandom(22041);
 
-  // 1. Hex-equilateral terrain + watertight 360° lip & cliff skirt
+  // 1. Hex-equilateral terrain + Cozy floating pedestal (scalloped turf, vines, cliff spire & bobbing shards)
   const { geometry: terrainGeo, rimPoints } = buildHexDataTerrain(20.4, 14);
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
@@ -283,27 +266,20 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
   root.add(terrainMesh);
   assetManager.trackInScope(scopeId, terrainMesh);
 
-  const { lipGeo, cliffGeo } = buildWatertightRimAndCliff(rimPoints);
-  const lipMat = new THREE.MeshStandardMaterial({
-    color: '#347855',
-    roughness: 0.9,
-    metalness: 0.03,
-    flatShading: true,
+  const bosquePedestal = buildCozyFloatingPedestal({
+    rimPoints,
+    seed: 22087,
+    includeCliffSpire: true,
+    floralVines: true,
+    underShardCount: 10,
+    depthScale: 0.85,
+    palette: resolveBosqueDatosPedestalPalette(theme),
+    overhangMeshName: 'BosqueDatosCozyRimOverhang',
+    cliffMeshName: 'BosqueDatosCozyCliffSpire',
+    shardsMeshName: 'BosqueDatosFloatingUnderShards',
   });
-  const cliffMat = new THREE.MeshStandardMaterial({
-    color: theme.strataColors[0] ?? '#6e5746',
-    roughness: 0.92,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const lipMesh = new THREE.Mesh(lipGeo, lipMat);
-  const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
-  lipMesh.receiveShadow = true;
-  cliffMesh.castShadow = true;
-  cliffMesh.receiveShadow = true;
-  root.add(lipMesh, cliffMesh);
-  assetManager.trackInScope(scopeId, lipMesh);
-  assetManager.trackInScope(scopeId, cliffMesh);
+  root.add(bosquePedestal.group);
+  assetManager.trackInScope(scopeId, bosquePedestal.group);
 
   // 2. Scenic Cloud-Sea Horizon & High-Altitude Clouds
   const scenicHorizon = buildScenicArenalHorizon(theme);
@@ -682,6 +658,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
     );
     bouldersInst.count = Math.min(rockCoords.length, cfg.rockInstances);
     cozyDatosDetails.applyQuality(q);
+    scenicHorizon.applyQuality?.(q);
     trunksInst.computeBoundingSphere();
     canopiesInst.computeBoundingSphere();
     otonalInst.computeBoundingSphere();
@@ -699,6 +676,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
       returnPortal.update(elapsed, reducedMotion);
       prismMarker.rotation.y = elapsed * 0.95;
       prismMarker.position.y = ringCenterY + 2.4 + Math.sin(elapsed * 2.0) * 0.14;
+      bosquePedestal.update(elapsed, reducedMotion);
       scenicHorizon.update(dt, elapsed, reducedMotion);
       skyClouds.update(dt, elapsed, reducedMotion);
     },
@@ -718,7 +696,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
       );
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
-      cliffMat.color.set(nextTheme.strataColors[0] ?? '#6e5746');
+      bosquePedestal.applyPalette(resolveBosqueDatosPedestalPalette(nextTheme));
       cozyDatosDetails.applyPalette(nextTheme);
       scenicHorizon.applyPalette(nextTheme);
       skyClouds.applyPalette(nextTheme);

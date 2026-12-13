@@ -8,6 +8,13 @@
  */
 
 import * as THREE from 'three';
+import {
+  buildCozyFlowerPlanterGeometry,
+  buildCozyGableHalfTimberGeometry,
+  buildCozyStripedAwningGeometry,
+  buildCozySwallowtailBannerGeometry,
+  buildCozyWallTimberFrameGeometry,
+} from './cozyBlock2Kit';
 import { appendCostaRicanHouse, type VillageArchitectureBuckets } from './dioramaProps';
 
 export type AldeaHouseArchetype =
@@ -198,6 +205,13 @@ interface HouseTransformHelper {
     rotZ?: number,
     shadeJitter?: number
   ) => void;
+  pushPreColored: (
+    geo: THREE.BufferGeometry,
+    lx: number,
+    ly: number,
+    lz: number,
+    rotYLocal?: number
+  ) => void;
   addShutteredWindow: (
     lx: number,
     ly: number,
@@ -250,6 +264,16 @@ function createHouseHelper(
   ) => {
     const painted = paintGeometry(geo, hex, shadeJitter);
     push(coloredBucket, painted, lx, ly, lz, rotX, rotYLocal, rotZ);
+  };
+
+  const pushPreColored: HouseTransformHelper['pushPreColored'] = (
+    geo,
+    lx,
+    ly,
+    lz,
+    rotYLocal = 0
+  ) => {
+    push(coloredBucket, geo, lx, ly, lz, 0, rotYLocal, 0);
   };
 
   const addShutteredWindow: HouseTransformHelper['addShutteredWindow'] = (
@@ -376,7 +400,7 @@ function createHouseHelper(
     }
   };
 
-  return { push, pushColored, addShutteredWindow };
+  return { push, pushColored, pushPreColored, addShutteredWindow };
 }
 
 /**
@@ -387,7 +411,10 @@ function appendTwoStoryMiradorHouse(
   buckets: VillageArchitectureBuckets,
   spec: AldeaDistinctHouseSpec
 ): void {
-  const { push, pushColored, addShutteredWindow } = createHouseHelper(buckets, spec);
+  const { push, pushColored, pushPreColored, addShutteredWindow } = createHouseHelper(
+    buckets,
+    spec
+  );
   const pal = spec.palette;
   const w = 2.95;
   const d = 2.55;
@@ -782,6 +809,44 @@ function appendTwoStoryMiradorHouse(
     false,
     0.82
   );
+
+  // Cozy Block 2 Architectural Details: Gable half-timber framing, upper wall timber frame,
+  // striped red-and-cream window awning, and village swallowtail Δ banner
+  for (const side of [-1, 1] as const) {
+    pushPreColored(
+      buildCozyGableHalfTimberGeometry(d2, roofH - 0.12),
+      side * (w2 * 0.5 + 0.03),
+      roofBaseY,
+      0.02,
+      side * Math.PI * 0.5
+    );
+    pushPreColored(
+      buildCozyWallTimberFrameGeometry(d2 - 0.12, 1.56),
+      side * (w2 * 0.5 + 0.03),
+      floor2Y + 0.06,
+      0.02,
+      side * Math.PI * 0.5
+    );
+  }
+  pushPreColored(
+    buildCozyStripedAwningGeometry({
+      width: 1.24,
+      projection: 0.56,
+      drop: 0.3,
+      stripeCount: 5,
+    }),
+    0.66,
+    0.34 + 1.56,
+    d * 0.5 + 0.04,
+    0
+  );
+  pushPreColored(
+    buildCozySwallowtailBannerGeometry({ scale: 0.82, clothHex: '#4e7e54' }),
+    -w * 0.5 + 0.08,
+    floor2Y + 0.28,
+    d * 0.5 + 0.06,
+    0
+  );
 }
 
 /**
@@ -1124,6 +1189,45 @@ function appendArtisanWorkshopHouse(
     0.34 + h + roofH * 0.68 + 0.58,
     -d * 0.2
   );
+
+  // Cozy Block 2 Architectural Details: Gable half-timber struts, striped side window awning,
+  // terracotta swallowtail Δ guild banner, and rustic wooden flower planter
+  const { pushPreColored: pushWorkshopCozy } = createHouseHelper(buckets, spec);
+  for (const side of [-1, 1] as const) {
+    pushWorkshopCozy(
+      buildCozyGableHalfTimberGeometry(d, roofH - 0.12),
+      side * (w * 0.5 + 0.03),
+      0.34 + h,
+      0,
+      side * Math.PI * 0.5
+    );
+  }
+  pushWorkshopCozy(
+    buildCozyStripedAwningGeometry({
+      width: 1.16,
+      projection: 0.52,
+      drop: 0.28,
+      stripeCount: 5,
+    }),
+    w * 0.5 + 0.04,
+    0.34 + 1.68,
+    0.18,
+    Math.PI * 0.5
+  );
+  pushWorkshopCozy(
+    buildCozySwallowtailBannerGeometry({ scale: 0.84, clothHex: '#c9523e' }),
+    -w * 0.46,
+    0.22 + postH - 0.08,
+    postZ + 0.06,
+    0
+  );
+  pushWorkshopCozy(
+    buildCozyFlowerPlanterGeometry(521),
+    0.78,
+    0.22,
+    d * 0.5 + awningDepth + 0.16,
+    0
+  );
 }
 
 /**
@@ -1408,6 +1512,28 @@ function appendGardenPergolaHouse(
       pergZ + 0.22
     );
   }
+
+  // Cozy Block 2 Architectural Details: Half-timber rear/flank wall frame & striped window awning
+  const { pushPreColored: pushPergolaCozy } = createHouseHelper(buckets, spec);
+  pushPergolaCozy(
+    buildCozyWallTimberFrameGeometry(w - 0.24, h - 0.22),
+    0,
+    0.44,
+    -d * 0.5 - 0.03,
+    Math.PI
+  );
+  pushPergolaCozy(
+    buildCozyStripedAwningGeometry({
+      width: 1.14,
+      projection: 0.5,
+      drop: 0.28,
+      stripeCount: 5,
+    }),
+    -w * 0.5 - 0.04,
+    0.32 + 1.62,
+    0,
+    -Math.PI * 0.5
+  );
 }
 
 /**
@@ -1740,6 +1866,30 @@ function appendLShapedCourtyardHouse(
     0.34 + h + roofH * 0.65 + 0.54,
     mainCz - 0.22
   );
+
+  // Cozy Block 2 Architectural Details: Forward cross-gable half-timber framing, striped window awning,
+  // and wooden flower planter in the sheltered L-courtyard
+  const { pushPreColored: pushCourtyardCozy } = createHouseHelper(buckets, spec);
+  pushCourtyardCozy(
+    buildCozyGableHalfTimberGeometry(wingW, roofH - 0.14),
+    wingCx,
+    0.34 + h,
+    wingCz + wingD * 0.5 + 0.04,
+    0
+  );
+  pushCourtyardCozy(
+    buildCozyStripedAwningGeometry({
+      width: 1.22,
+      projection: 0.54,
+      drop: 0.28,
+      stripeCount: 5,
+    }),
+    wingCx,
+    0.34 + 1.64,
+    wingCz + wingD * 0.5 + 0.04,
+    0
+  );
+  pushCourtyardCozy(buildCozyFlowerPlanterGeometry(539), 0.84, 0.24, 1.52, 0);
 }
 
 /**

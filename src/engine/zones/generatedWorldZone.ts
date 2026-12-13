@@ -8,7 +8,8 @@
 
 import * as THREE from 'three';
 import {
-  COZY_CLASICA_PALETTE,
+  COZY_BALANCED_SPRING_PALETTE,
+  COZY_FLORAL_ACCENT_TOKENS,
   computeCozyPathEdgeBlend,
   sampleCozyRegionalField,
 } from '../../core/cozyTerrainPalette';
@@ -34,6 +35,11 @@ import {
   generateCozyRuralFloraAndDetails,
   type CozyFloraAndDetailsHandle,
 } from '../cozyEnvironmentBuilder';
+import {
+  buildCozyFloatingPedestal,
+  createDefaultCozyPedestalPalette,
+  type CozyFloatingPedestalPalette,
+} from '../cozyFloatingPedestal';
 import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
 import {
   buildHighAltitudeClouds,
@@ -71,20 +77,20 @@ interface BiomeTerrainSpec {
 const BIOME_TERRAIN_SPECS: Readonly<Record<WorldBiomeKind, BiomeTerrainSpec>> = {
   breeze_plaza: {
     groundPalette: [
-      COZY_CLASICA_PALETTE.meadowGreen,
-      COZY_CLASICA_PALETTE.warmGreen,
-      COZY_CLASICA_PALETTE.oliveGreen,
-      COZY_CLASICA_PALETTE.dryGrassOchre,
+      COZY_BALANCED_SPRING_PALETTE.meadowGreen,
+      COZY_BALANCED_SPRING_PALETTE.warmGreen,
+      COZY_BALANCED_SPRING_PALETTE.oliveGreen,
+      COZY_BALANCED_SPRING_PALETTE.dryGrassOchre,
     ],
     pathPalette: [
-      COZY_CLASICA_PALETTE.ochreEarth,
-      COZY_CLASICA_PALETTE.ochreEarthLight,
-      '#b6894f',
+      COZY_BALANCED_SPRING_PALETTE.ochreEarth,
+      COZY_BALANCED_SPRING_PALETTE.ochreEarthLight,
+      '#c39356',
     ],
-    slopeRockPalette: ['#857c70', '#736b61'],
+    slopeRockPalette: ['#8b8072', '#776d61'],
     riverbedPalette: ['#7e715d', '#6d6252'],
-    rimHex: '#567536',
-    cliffHex: '#7d624c',
+    rimHex: '#639b3e',
+    cliffHex: '#9d6647',
     monumentHex: '#e5dfd1',
     accentHex: '#4ab5aa',
     portalTheme: 'village_breeze',
@@ -312,13 +318,30 @@ function buildDeformedHexTerrain(
     }
 
     const pathSigned = signedDistToGeneratedPaths(layout.paths, vx, vz);
-    const pathBlend = computeCozyPathEdgeBlend(pathSigned, reg.edgeNoise, 'primary');
+    const activePathStyle = blueprint.paths?.style ?? 'cobble';
+    const pathBlend = computeCozyPathEdgeBlend(
+      pathSigned,
+      reg.edgeNoise,
+      activePathStyle === 'dirt' ? 'secondary' : 'primary'
+    );
     if (pathBlend.dryRimBlend > 0.01) {
-      cTmp.lerp(cDry, pathBlend.dryRimBlend * 0.55);
+      cTmp.lerp(
+        activePathStyle === 'mossy_cobble' ? cOlive : cDry,
+        pathBlend.dryRimBlend * 0.55
+      );
     }
     if (pathBlend.soilBlend > 0.01) {
       const pathTone = cPath.clone().lerp(cPathLight, reg.sunlit * 0.45);
-      cTmp.lerp(pathTone, pathBlend.soilBlend * 0.92);
+      if (activePathStyle === 'mossy_cobble') {
+        pathTone.lerp(
+          new THREE.Color(COZY_FLORAL_ACCENT_TOKENS.mossyCobbleGreen),
+          0.38 + reg.olive * 0.24
+        );
+      }
+      cTmp.lerp(
+        pathTone,
+        pathBlend.soilBlend * (activePathStyle === 'mossy_cobble' ? 0.84 : 0.92)
+      );
     }
 
     const riverProx = getRiverProximity(blueprint, vx, vz);
@@ -335,68 +358,38 @@ function buildDeformedHexTerrain(
   return { geometry: geo, rimPoints: ringNodes[rings] };
 }
 
-function buildWatertightNonCircularCliff(rimPoints: readonly THREE.Vector3[]): {
-  readonly lipGeo: THREE.BufferGeometry;
-  readonly cliffGeo: THREE.BufferGeometry;
-} {
-  const n = rimPoints.length;
-  let centroidX = 0;
-  let centroidZ = 0;
-  let minRimY = Infinity;
-  for (const p of rimPoints) {
-    centroidX += p.x;
-    centroidZ += p.z;
-    if (p.y < minRimY) minRimY = p.y;
-  }
-  centroidX /= n || 1;
-  centroidZ /= n || 1;
-
-  const lipVerts: number[] = [];
-  const cliffVerts: number[] = [];
-  const push = (arr: number[], a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
-    arr.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  };
-
-  const bot = new THREE.Vector3(centroidX, minRimY - 10.8, centroidZ);
-
-  for (let i = 0; i < n; i += 1) {
-    const p0 = rimPoints[i];
-    const p1 = rimPoints[(i + 1) % n];
-
-    const out0x = centroidX + (p0.x - centroidX) * 1.015;
-    const out0z = centroidZ + (p0.z - centroidZ) * 1.015;
-    const out1x = centroidX + (p1.x - centroidX) * 1.015;
-    const out1z = centroidZ + (p1.z - centroidZ) * 1.015;
-
-    const l0 = new THREE.Vector3(out0x, p0.y - 0.58, out0z);
-    const l1 = new THREE.Vector3(out1x, p1.y - 0.58, out1z);
-    push(lipVerts, p0, p1, l1);
-    push(lipVerts, p0, l1, l0);
-
-    const mid0 = new THREE.Vector3(
-      centroidX + (p0.x - centroidX) * 0.86,
-      minRimY - 3.6 - (i % 3) * 0.45,
-      centroidZ + (p0.z - centroidZ) * 0.86
-    );
-    const mid1 = new THREE.Vector3(
-      centroidX + (p1.x - centroidX) * 0.86,
-      minRimY - 3.6 - ((i + 1) % 3) * 0.45,
-      centroidZ + (p1.z - centroidZ) * 0.86
-    );
-    push(cliffVerts, l0, l1, mid1);
-    push(cliffVerts, l0, mid1, mid0);
-    push(cliffVerts, mid0, mid1, bot);
-  }
-
-  const lipGeo = new THREE.BufferGeometry();
-  lipGeo.setAttribute('position', new THREE.Float32BufferAttribute(lipVerts, 3));
-  lipGeo.computeVertexNormals();
-
-  const cliffGeo = new THREE.BufferGeometry();
-  cliffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
-  cliffGeo.computeVertexNormals();
-
-  return { lipGeo, cliffGeo };
+function resolveGeneratedPedestalPalette(
+  spec: BiomeTerrainSpec,
+  activeTheme: DioramaPaletteTheme
+): CozyFloatingPedestalPalette {
+  const cliffBase = new THREE.Color(spec.cliffHex);
+  const strata0 = `#${cliffBase
+    .clone()
+    .lerp(new THREE.Color(activeTheme.strataColors[0] ?? spec.cliffHex), 0.45)
+    .getHexString()}`;
+  const strata1 = `#${cliffBase
+    .clone()
+    .multiplyScalar(0.86)
+    .lerp(new THREE.Color(activeTheme.strataColors[1] ?? spec.cliffHex), 0.4)
+    .getHexString()}`;
+  const strata2 = `#${cliffBase
+    .clone()
+    .multiplyScalar(0.72)
+    .lerp(new THREE.Color(activeTheme.strataColors[2] ?? spec.cliffHex), 0.35)
+    .getHexString()}`;
+  const strata3 = `#${cliffBase
+    .clone()
+    .multiplyScalar(0.58)
+    .lerp(new THREE.Color(activeTheme.strataColors[3] ?? spec.cliffHex), 0.35)
+    .getHexString()}`;
+  return createDefaultCozyPedestalPalette({
+    turfTopHex: spec.groundPalette[1],
+    turfMidHex: spec.groundPalette[0],
+    turfShadeHex: spec.rimHex,
+    vineLeafHex: spec.rimHex,
+    strataHexes: [strata0, strata1, strata2, strata3],
+    crystalAccentHex: spec.portalTheme === 'forest_crystal' ? spec.accentHex : undefined,
+  });
 }
 
 export interface BuildGeneratedWorldZoneOptions {
@@ -458,31 +451,24 @@ export function buildGeneratedWorldZone(
   terrainLayer.add(terrainMesh);
   assetManager.trackInScope(scopeId, terrainMesh);
 
-  const { lipGeo, cliffGeo } = buildWatertightNonCircularCliff(rimPoints);
-  const lipMesh = new THREE.Mesh(
-    lipGeo,
-    new THREE.MeshStandardMaterial({
-      color: spec.rimHex,
-      roughness: 0.9,
-      metalness: 0.03,
-      flatShading: true,
-    })
-  );
-  const cliffMesh = new THREE.Mesh(
-    cliffGeo,
-    new THREE.MeshStandardMaterial({
-      color: spec.cliffHex,
-      roughness: 0.92,
-      metalness: 0.04,
-      flatShading: true,
-    })
-  );
-  lipMesh.receiveShadow = true;
-  cliffMesh.castShadow = true;
-  cliffMesh.receiveShadow = true;
-  terrainLayer.add(lipMesh, cliffMesh);
-  assetManager.trackInScope(scopeId, lipMesh);
-  assetManager.trackInScope(scopeId, cliffMesh);
+  const hasWaterfallOutlet = blueprint.river.mode !== 'none' && blueprint.river.waterfall;
+  const cozyPedestal = buildCozyFloatingPedestal({
+    rimPoints,
+    seed: (blueprint.seed ^ 0x3b71) >>> 0,
+    includeCliffSpire: true,
+    floralVines: isGrassyBiome,
+    underShardCount: 10,
+    depthScale: WORLD_SIZE_SPECS[blueprint.sizeTier].baseRadius / 28,
+    palette: resolveGeneratedPedestalPalette(spec, theme),
+    shouldSkipRimPoint: hasWaterfallOutlet
+      ? (x, z) => getRiverProximity(blueprint, x, z).inChannel
+      : undefined,
+    overhangMeshName: 'generated_cozy_rim_overhang',
+    cliffMeshName: 'generated_cozy_cliff_spire',
+    shardsMeshName: 'generated_cozy_under_shards',
+  });
+  terrainLayer.add(cozyPedestal.group);
+  assetManager.trackInScope(scopeId, cozyPedestal.group);
 
   // 2. Scenic Horizon & Clouds (always visible backdrop)
   const scenicHorizon = buildScenicArenalHorizon(theme);
@@ -600,11 +586,41 @@ export function buildGeneratedWorldZone(
   }
 
   // 7. Varied Houses, 3D Workshop & Village Life Props (Structures Layer)
+  const isValidRuralSpot = (x: number, z: number, clearance: number): boolean => {
+    if (!isInsideRimPolygon(x, z, rimPoints, 1.35 + clearance)) return false;
+    if (isPointNearAnyPath(layout.paths, x, z, clearance + 0.25)) return false;
+    if (getRiverProximity(blueprint, x, z).inChannel) return false;
+    if (computeGeneratedGroundSlope(blueprint, x, z) > 0.56) return false;
+    if (Math.hypot(x - hubPt.x, z - hubPt.z) < 3.4 + clearance) return false;
+    for (const h of layout.houses) {
+      const minHouseDist = Math.max(h.width, h.depth) * 0.5 + 0.55;
+      if (Math.hypot(x - h.x, z - h.z) < minHouseDist) return false;
+    }
+    if (
+      layout.workshop &&
+      Math.hypot(x - layout.workshop.x, z - layout.workshop.z) < 3.6 + clearance
+    ) {
+      return false;
+    }
+    for (const p of layout.portals) {
+      if (Math.hypot(x - p.x, z - p.z) < 3.2 + clearance) return false;
+    }
+    return true;
+  };
+
   const architecture = buildGeneratedArchitectureGroup(
     layout.houses,
     layout.workshop,
-    assetColors
+    assetColors,
+    {
+      biome: blueprint.biome,
+      groundHeightAt,
+      animals: layout.animals,
+      isValidRuralSpot,
+      seed: blueprint.seed,
+    }
   );
+  architecture.applyPalette(theme);
   if (architecture.group.children.length > 0) {
     structuresLayer.add(architecture.group);
     assetManager.trackInScope(scopeId, architecture.group);
@@ -699,6 +715,7 @@ export function buildGeneratedWorldZone(
       architecture.update(elapsed, reducedMotion);
       riverSystem.update(elapsed, reducedMotion);
       animalsHandle.update(dt, elapsed, reducedMotion);
+      cozyPedestal.update(elapsed, reducedMotion);
       scenicHorizon.update(dt, elapsed, reducedMotion);
       skyClouds.update(dt, elapsed, reducedMotion);
     },
@@ -709,6 +726,12 @@ export function buildGeneratedWorldZone(
       fogColor: THREE.Color,
       goldenFactor: number
     ): void {
+      architecture.updateSolarLighting(
+        sunDirection,
+        sunColor,
+        skyBottomColor,
+        goldenFactor
+      );
       riverSystem.updateSolarLighting(
         sunDirection,
         sunColor,
@@ -731,6 +754,8 @@ export function buildGeneratedWorldZone(
       gameplayLayer.visible = layers.gameplay;
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
+      architecture.applyPalette(nextTheme);
+      cozyPedestal.applyPalette(resolveGeneratedPedestalPalette(spec, nextTheme));
       riverSystem.applyPalette(nextTheme);
       scenicHorizon.applyPalette(nextTheme);
       skyClouds.applyPalette(nextTheme);
@@ -740,6 +765,7 @@ export function buildGeneratedWorldZone(
     applyQuality(nextQuality: RenderQualityPreset): void {
       vegetation.applyQuality(nextQuality);
       cozyFlora?.applyQuality(nextQuality);
+      scenicHorizon.applyQuality?.(nextQuality);
     },
     getInstanceCount(): number {
       return (

@@ -44,6 +44,25 @@ import {
   type CozyAquaticPlacementPoint,
 } from './cozyAquaticCatalog';
 import {
+  appendTransformedColoredGeo,
+  buildCozyFlowerPlanterGeometry,
+  buildCozyGableHalfTimberGeometry,
+  buildCozyMilkCanPairGeometry,
+  buildCozyPastureShelterGeometry,
+  buildCozyRaisedCropBedGeometry,
+  buildCozyStripedAwningGeometry,
+  buildCozySwallowtailBannerGeometry,
+  buildCozyWallTimberFrameGeometry,
+  buildCozyWaterTroughGeometry,
+  type CozyCropBedKind,
+} from './cozyBlock2Kit';
+import {
+  applyCozyPainterlySurface,
+  syncCozyFacadeMaterialsWithPalette,
+  syncCozyFacadeMaterialsWithSun,
+  type CozyFacadePaletteThemeLike,
+} from './cozySurfaceMaterials';
+import {
   buildCozyBroadleafCanopyGeometry,
   buildCozyBroadleafTrunkGeometry,
   buildCozyPineCanopyGeometry,
@@ -55,6 +74,8 @@ import {
   type CozyWoodArchetype,
 } from './cozyNatureCatalog';
 import {
+  buildCozyWaterfallMouthGeometry,
+  buildCozyWaterfallSpraySpecs,
   createCozyWaterfallSplashMesh,
   createCozyWaterMaterial,
   type CozyWaterfallSplashHandle,
@@ -306,6 +327,7 @@ interface ArtisanalArchBuckets {
   readonly pink: THREE.BufferGeometry[];
   readonly yellow: THREE.BufferGeometry[];
   readonly foliage: THREE.BufferGeometry[];
+  readonly cozyColored: THREE.BufferGeometry[];
 }
 
 type LocalPusher = (
@@ -1014,6 +1036,43 @@ function appendCasaDeCorredor(
       porchFrontZ - 0.42
     );
   }
+
+  // Cozy Block 2 exterior architectural details: gable half-timbering, striped awnings & flower planter
+  for (const sx of [-1, 1] as const) {
+    const sideRot = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    push(
+      buckets.cozyColored,
+      buildCozyGableHalfTimberGeometry(d * 0.94, peakH * 0.95),
+      sx * (w * 0.5 + 0.025),
+      roofBaseY,
+      bodyZ,
+      0,
+      sideRot,
+      0
+    );
+    push(
+      buckets.cozyColored,
+      buildCozyStripedAwningGeometry({
+        width: 1.18,
+        projection: 0.54,
+        drop: 0.28,
+        stripeCount: 5,
+      }),
+      sx * (w * 0.5 + 0.03),
+      1.66,
+      bodyZ,
+      0,
+      sideRot,
+      0
+    );
+  }
+  push(
+    buckets.cozyColored,
+    buildCozyFlowerPlanterGeometry(511),
+    w * 0.32,
+    0.02,
+    porchFrontZ + 0.32
+  );
 }
 
 /**
@@ -1242,6 +1301,54 @@ function appendCasonaColonialDosPisos(
 
   // Tall colonial chimney with clay cap
   appendColonialChimney(buckets, push, w * 0.26, totalH + 0.3, -d * 0.22, 1.55);
+
+  // Cozy Block 2 exterior details: upper half-timber wall & gable framing, striped awnings & village Δ banner
+  for (const sx of [-1, 1] as const) {
+    const sideRot = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    push(
+      buckets.cozyColored,
+      buildCozyGableHalfTimberGeometry(d * 0.9, peakH * 0.94),
+      sx * (w * 0.48 + 0.025),
+      totalH,
+      0,
+      0,
+      sideRot,
+      0
+    );
+    push(
+      buckets.cozyColored,
+      buildCozyWallTimberFrameGeometry(d * 0.88, h2 * 0.92),
+      sx * (w * 0.48 + 0.02),
+      h1 + 0.04,
+      0,
+      0,
+      sideRot,
+      0
+    );
+    push(
+      buckets.cozyColored,
+      buildCozyStripedAwningGeometry({
+        width: 1.08,
+        projection: 0.5,
+        drop: 0.26,
+        stripeCount: 5,
+      }),
+      sx * (w * 0.34),
+      1.6,
+      d * 0.5 + 0.03
+    );
+  }
+  push(
+    buckets.cozyColored,
+    buildCozySwallowtailBannerGeometry({
+      scale: 0.82,
+      clothHex: '#4e7e54',
+      trimHex: '#e6be56',
+    }),
+    w * 0.46,
+    h1 + h2 * 0.72,
+    balcFrontZ + 0.06
+  );
 }
 
 /**
@@ -1491,6 +1598,34 @@ function appendQuintaColonialEnL(
     0.84,
     patioFrontZ + 0.42
   );
+
+  // Cozy Block 2 exterior details: front wing gable half-timbering, striped awning & flower trough planter
+  push(
+    buckets.cozyColored,
+    buildCozyGableHalfTimberGeometry(wingW * 0.94, wingPeakH * 0.95),
+    wingX,
+    roofBaseY - 0.06,
+    wingZ + wingD * 0.5 + 0.025
+  );
+  push(
+    buckets.cozyColored,
+    buildCozyStripedAwningGeometry({
+      width: 1.22,
+      projection: 0.54,
+      drop: 0.28,
+      stripeCount: 5,
+    }),
+    wingX,
+    1.7,
+    wingZ + wingD * 0.5 + 0.03
+  );
+  push(
+    buckets.cozyColored,
+    buildCozyFlowerPlanterGeometry(529),
+    -w * 0.14,
+    0.14,
+    patioFrontZ + 0.34
+  );
 }
 
 function appendProceduralWorkshopToBuckets(
@@ -1586,6 +1721,49 @@ function appendProceduralWorkshopToBuckets(
   push(buckets.gold, createBeveledBoxGeometry(0.44, 0.34, 0.4, 0.03), -1.55, 1.02, 2.15);
   push(buckets.gold, createBeveledBoxGeometry(0.48, 0.44, 0.48, 0.03), 1.56, 0.42, 2.12);
 
+  // Cozy Block 2 workshop gable half-timbering, striped awnings & Δ banner
+  push(buckets.cozyColored, buildCozyGableHalfTimberGeometry(4.22, 1.12), 0, 2.68, 1.81);
+  push(
+    buckets.cozyColored,
+    buildCozyGableHalfTimberGeometry(4.22, 1.12),
+    0,
+    2.68,
+    -1.81,
+    0,
+    Math.PI,
+    0
+  );
+  for (const sx of [-1, 1] as const) {
+    push(
+      buckets.cozyColored,
+      buildCozyStripedAwningGeometry({
+        width: 1.44,
+        projection: 0.58,
+        drop: 0.3,
+        stripeCount: 5,
+        stripeColorA: '#c9533b',
+        stripeColorB: '#f7efe0',
+      }),
+      sx * 2.22,
+      2.06,
+      0,
+      0,
+      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
+      0
+    );
+  }
+  push(
+    buckets.cozyColored,
+    buildCozySwallowtailBannerGeometry({
+      scale: 0.86,
+      clothHex: '#bc4c3a',
+      trimHex: '#f0c85b',
+    }),
+    1.1,
+    2.04,
+    2.68
+  );
+
   // Animated octagonal brass gear emblem mounted on front gable (1 mesh)
   const gearParts: THREE.BufferGeometry[] = [];
   const hubGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.12, 8);
@@ -1613,12 +1791,28 @@ function appendProceduralWorkshopToBuckets(
 export interface GeneratedArchitectureHandle {
   readonly group: THREE.Group;
   update(elapsed: number, reducedMotion: boolean): void;
+  updateSolarLighting(
+    sunDirection: THREE.Vector3,
+    sunColor: THREE.Color,
+    skyBottomColor: THREE.Color,
+    goldenFactor: number
+  ): void;
+  applyPalette(theme: CozyFacadePaletteThemeLike): void;
+}
+
+export interface GeneratedRuralKitContext {
+  readonly biome: WorldBiomeKind;
+  readonly groundHeightAt: (x: number, z: number) => number;
+  readonly animals?: readonly AnimalPlacement[];
+  readonly isValidRuralSpot?: (x: number, z: number, clearance: number) => boolean;
+  readonly seed?: number;
 }
 
 export function buildGeneratedArchitectureGroup(
   houses: readonly HousePlacement[],
   workshop: WorkshopPlacement | null,
-  colors: BiomeAssetColors
+  colors: BiomeAssetColors,
+  ruralContext?: GeneratedRuralKitContext
 ): GeneratedArchitectureHandle {
   const group = new THREE.Group();
   group.name = 'GeneratedVillageAndWorkshop';
@@ -1635,6 +1829,7 @@ export function buildGeneratedArchitectureGroup(
     pink: [],
     yellow: [],
     foliage: [],
+    cozyColored: [],
   };
 
   for (const house of houses) {
@@ -1664,29 +1859,160 @@ export function buildGeneratedArchitectureGroup(
     group.add(workshopGearMesh);
   }
 
-  const bucketSpecs: readonly [THREE.BufferGeometry[], string, number, number][] = [
-    [buckets.wall, colors.wallHex, 0.88, 0.03],
-    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04],
-    [buckets.roof, colors.roofHex, 0.84, 0.05],
-    [buckets.timber, colors.timberHex, 0.88, 0.04],
-    [buckets.stone, colors.stoneHex, 0.9, 0.04],
-    [buckets.iron, colors.ironHex, 0.78, 0.1],
-    [buckets.window, colors.windowHex, 0.78, 0.08],
-    [buckets.gold, '#d4af5a', 0.78, 0.1],
-    [buckets.pink, '#d94e74', 0.84, 0.03],
-    [buckets.yellow, '#e8b642', 0.84, 0.03],
-    [buckets.foliage, colors.foliagePrimaryHex, 0.88, 0.03],
+  // Cozy Block 2 rural farming beds & pasture kit grounded via groundHeightAt (+0 extra DC)
+  let cropBedCount = 0;
+  let hasPastureKit = false;
+  if (
+    ruralContext &&
+    ruralContext.biome !== 'thermo_forge' &&
+    ruralContext.biome !== 'silence_citadel'
+  ) {
+    const canPlace = ruralContext.isValidRuralSpot ?? (() => true);
+    const cropCycle: readonly CozyCropBedKind[] = [
+      'cabbage',
+      'berry_trellis',
+      'root_veg',
+    ];
+    const seedBase = ruralContext.seed ?? 911;
+
+    for (let hIdx = 0; hIdx < houses.length && cropBedCount < 3; hIdx += 1) {
+      const h = houses[hIdx];
+      const cosH = Math.cos(h.rotY);
+      const sinH = Math.sin(h.rotY);
+      const sideOffset = h.width * 0.5 + 1.85;
+      for (const side of [1, -1] as const) {
+        const bx = h.x + side * sideOffset * cosH;
+        const bz = h.z - side * sideOffset * sinH;
+        if (canPlace(bx, bz, 0.95)) {
+          const by = ruralContext.groundHeightAt(bx, bz);
+          const cropKind = cropCycle[cropBedCount % cropCycle.length];
+          appendTransformedColoredGeo(
+            buckets.cozyColored,
+            buildCozyRaisedCropBedGeometry(cropKind, seedBase + hIdx * 43),
+            bx,
+            by,
+            bz,
+            h.rotY + Math.PI * 0.5,
+            0.94
+          );
+          cropBedCount += 1;
+          break;
+        }
+      }
+    }
+
+    const animals = ruralContext.animals ?? [];
+    if (animals.length > 0 || houses.length >= 2) {
+      const anchorX = animals.length > 0 ? animals[0].x : houses[houses.length - 1].x;
+      const anchorZ = animals.length > 0 ? animals[0].z : houses[houses.length - 1].z;
+      const searchRadius = animals.length > 0 ? 2.8 : 4.4;
+      for (let aStep = 0; aStep < 8; aStep += 1) {
+        const ang = (aStep / 8) * Math.PI * 2 + 0.35;
+        const px = anchorX + Math.cos(ang) * searchRadius;
+        const pz = anchorZ + Math.sin(ang) * searchRadius;
+        if (canPlace(px, pz, 1.35)) {
+          const py = ruralContext.groundHeightAt(px, pz);
+          const shelterYaw = ang + Math.PI * 0.5;
+          appendTransformedColoredGeo(
+            buckets.cozyColored,
+            buildCozyPastureShelterGeometry(seedBase + 271),
+            px,
+            py,
+            pz,
+            shelterYaw,
+            0.94
+          );
+          const tx = px + Math.cos(shelterYaw) * 1.95;
+          const tz = pz - Math.sin(shelterYaw) * 1.95;
+          appendTransformedColoredGeo(
+            buckets.cozyColored,
+            buildCozyWaterTroughGeometry(),
+            tx,
+            ruralContext.groundHeightAt(tx, tz),
+            tz,
+            shelterYaw + 0.18,
+            0.95
+          );
+          const mx = px - Math.cos(shelterYaw) * 1.35;
+          const mz = pz + Math.sin(shelterYaw) * 1.35;
+          appendTransformedColoredGeo(
+            buckets.cozyColored,
+            buildCozyMilkCanPairGeometry(),
+            mx,
+            ruralContext.groundHeightAt(mx, mz),
+            mz,
+            shelterYaw,
+            0.96
+          );
+          hasPastureKit = true;
+          break;
+        }
+      }
+    }
+  }
+  group.userData.cozyBlock2Arch = { cropBedCount, hasPastureKit };
+
+  const avgGroundY =
+    houses.length > 0
+      ? houses.reduce((sum, h) => sum + h.y, 0) / houses.length
+      : (workshop?.y ?? 0.38);
+
+  const bucketSpecs: readonly [
+    THREE.BufferGeometry[],
+    string,
+    number,
+    number,
+    boolean,
+  ][] = [
+    [buckets.wall, colors.wallHex, 0.88, 0.03, true],
+    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04, true],
+    [buckets.roof, colors.roofHex, 0.84, 0.05, true],
+    [buckets.timber, colors.timberHex, 0.88, 0.04, true],
+    [buckets.stone, colors.stoneHex, 0.9, 0.04, true],
+    [buckets.iron, colors.ironHex, 0.78, 0.1, false],
+    [buckets.window, colors.windowHex, 0.78, 0.08, false],
+    [buckets.gold, '#d4af5a', 0.78, 0.1, false],
+    [buckets.pink, '#d94e74', 0.84, 0.03, false],
+    [buckets.yellow, '#e8b642', 0.84, 0.03, false],
+    [buckets.foliage, colors.foliagePrimaryHex, 0.88, 0.03, false],
   ];
 
-  for (const [geos, hex, rough, metal] of bucketSpecs) {
+  const facadeMaterials: THREE.MeshStandardMaterial[] = [];
+
+  for (const [geos, hex, rough, metal, useCozyFacade] of bucketSpecs) {
     if (geos.length === 0) continue;
-    const mesh = new THREE.Mesh(
-      mergeStaticGeometries(geos),
-      makeMatteMaterial(hex, rough, metal)
-    );
+    const mat = makeMatteMaterial(hex, rough, metal);
+    if (useCozyFacade) {
+      applyCozyPainterlySurface(mat, 'cozy_facade', {
+        detailStrength: 0.82,
+        groundRefY: avgGroundY,
+        eaveRefHeight: 2.35,
+        rockColor: colors.stoneHex,
+        earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
+      });
+      facadeMaterials.push(mat);
+    }
+    const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+  }
+
+  if (buckets.cozyColored.length > 0) {
+    const cozyMat = makeMatteMaterial('#ffffff', 0.86, 0.04, { vertexColors: true });
+    applyCozyPainterlySurface(cozyMat, 'cozy_facade', {
+      detailStrength: 0.72,
+      groundRefY: avgGroundY,
+      eaveRefHeight: 2.35,
+      rockColor: colors.stoneHex,
+      earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
+    });
+    facadeMaterials.push(cozyMat);
+    const cozyMesh = new THREE.Mesh(mergeCozyColoredParts(buckets.cozyColored), cozyMat);
+    cozyMesh.name = 'GeneratedCozyArchitecturalDetails';
+    cozyMesh.castShadow = true;
+    cozyMesh.receiveShadow = true;
+    group.add(cozyMesh);
   }
 
   return {
@@ -1695,6 +2021,23 @@ export function buildGeneratedArchitectureGroup(
       if (workshopGearMesh && !reducedMotion) {
         workshopGearMesh.rotation.z = elapsed * 0.65;
       }
+    },
+    updateSolarLighting(
+      sunDirection: THREE.Vector3,
+      sunColor: THREE.Color,
+      skyBottomColor: THREE.Color,
+      goldenFactor: number
+    ): void {
+      syncCozyFacadeMaterialsWithSun(
+        facadeMaterials,
+        sunDirection,
+        sunColor,
+        skyBottomColor,
+        goldenFactor
+      );
+    },
+    applyPalette(theme: CozyFacadePaletteThemeLike): void {
+      syncCozyFacadeMaterialsWithPalette(facadeMaterials, theme);
     },
   };
 }
@@ -2261,6 +2604,7 @@ export function buildGeneratedRiversGroup(
   const wIdx: number[] = [];
 
   const splashSpecs: CozyWaterfallSplashRibbonSpec[] = [];
+  const waterfallMouthGeos: THREE.BufferGeometry[] = [];
   const pebbleSpots: CozyAquaticPlacementPoint[] = [];
   const riverStoneSpots: CozyAquaticPlacementPoint[] = [];
   const cattailSpots: CozyAquaticPlacementPoint[] = [];
@@ -2439,31 +2783,42 @@ export function buildGeneratedRiversGroup(
       }
 
       const fallYaw = Math.atan2(end.tangentX, end.tangentZ);
+      const spanW = Math.max(2.2, end.width * 1.08);
+      waterfallMouthGeos.push(
+        buildCozyWaterfallMouthGeometry({
+          style: biome === 'breeze_plaza' ? 'stone_sluice_arch' : 'mossy_rock_lip',
+          x: end.x - end.tangentX * 0.08,
+          waterY: end.waterY,
+          z: end.z - end.tangentZ * 0.08,
+          flowAngleY: fallYaw,
+          spanWidth: spanW,
+          seed: 601 + bIdx * 37,
+        })
+      );
       splashSpecs.push(
-        {
-          x: end.x + end.tangentX * 0.42,
-          y: end.waterY - 0.14,
-          z: end.z + end.tangentZ * 0.42,
-          width: end.width * 1.04,
-          height: 1.05,
-          rotY: fallYaw,
-          pitchX: 0.44,
-          seed: 1.4 + bIdx * 1.9,
-        },
-        {
-          x: end.x + end.tangentX * 0.85,
-          y: end.waterY - 2.4,
-          z: end.z + end.tangentZ * 0.85,
-          width: end.width * 1.15,
-          height: 4.8,
-          rotY: fallYaw + 0.05,
-          pitchX: 0.04,
-          seed: 3.1 + bIdx * 2.3,
-        }
+        ...buildCozyWaterfallSpraySpecs({
+          x: end.x,
+          waterY: end.waterY,
+          z: end.z,
+          flowAngleY: fallYaw,
+          spanWidth: spanW,
+          plungeDepth: 6.4,
+          seed: 1.4 + bIdx * 2.3,
+        })
       );
     }
 
     appendSubdividedRibbon(rows);
+  }
+
+  if (waterfallMouthGeos.length > 0) {
+    const mouthMat = makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true });
+    applyCozyPainterlySurface(mouthMat, 'cozy_stone', { detailStrength: 0.72 });
+    const mouthMesh = new THREE.Mesh(mergeCozyColoredParts(waterfallMouthGeos), mouthMat);
+    mouthMesh.name = 'GeneratedWaterfallMouths';
+    mouthMesh.castShadow = true;
+    mouthMesh.receiveShadow = true;
+    waterGroup.add(mouthMesh);
   }
 
   let waterHandle: CozyWaterMaterialHandle | null = null;
@@ -2664,9 +3019,167 @@ export function buildGeneratedRiversGroup(
 }
 
 /**
- * Builds rich multi-tone vertex-colored colonial cobblestone streets (adoquines),
- * raised dressed-stone curbs (bordillos), corner bollards, and a central paved plaza
- * apron aligned to local terrain slope normals in a SINGLE merged draw call (+1 DC).
+ * Sculpts a rounded 6/7-sided double-bevel Cozy Low Poly polygonal flagstone with
+ * sunlit pillowed crown, chamfered upper rim, and dark earthen skirt (baked vertex colors).
+ */
+function createCozyPolygonalFlagstone(
+  rx: number,
+  rz: number,
+  height: number,
+  sides: number,
+  shapeSeed: number,
+  baseColor: THREE.Color
+): THREE.BufferGeometry {
+  let s = (Math.floor(shapeSeed * 997) + 17) >>> 0;
+  const rand = () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 0xffffffff;
+  };
+  const n = Math.max(5, sides);
+  const rawAngles: number[] = [];
+  const rawRadii: number[] = [];
+  for (let i = 0; i < n; i += 1) {
+    rawAngles.push((i / n) * Math.PI * 2 + (rand() - 0.5) * (Math.PI / n) * 0.34);
+    rawRadii.push(0.88 + rand() * 0.24);
+  }
+  const radii = rawRadii.map((r, idx) => {
+    const prev = rawRadii[(idx - 1 + n) % n];
+    const next = rawRadii[(idx + 1) % n];
+    return r * 0.62 + (prev + next) * 0.19;
+  });
+
+  const bottomY = -0.035;
+  const shoulderY = height * 0.54;
+  const rimY = height * 0.92;
+  const crownY = height + 0.014;
+
+  const crownCol = baseColor.clone().multiplyScalar(1.04);
+  const rimCol = baseColor.clone().multiplyScalar(0.95);
+  const bevelCol = baseColor.clone().multiplyScalar(0.84);
+  const skirtCol = baseColor.clone().multiplyScalar(0.7);
+
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const pushTri = (
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+    ca: THREE.Color,
+    cb: THREE.Color = ca,
+    cc: THREE.Color = ca
+  ) => {
+    positions.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    colors.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
+  };
+  const ringPt = (idx: number, sc: number): [number, number] => [
+    Math.cos(rawAngles[idx]) * rx * radii[idx] * sc,
+    Math.sin(rawAngles[idx]) * rz * radii[idx] * sc,
+  ];
+
+  for (let i = 0; i < n; i += 1) {
+    const next = (i + 1) % n;
+    const [cx0, cz0] = ringPt(i, 0.62);
+    const [cx1, cz1] = ringPt(next, 0.62);
+    const [tx0, tz0] = ringPt(i, 0.84);
+    const [tx1, tz1] = ringPt(next, 0.84);
+    const [mx0, mz0] = ringPt(i, 1.0);
+    const [mx1, mz1] = ringPt(next, 1.0);
+    const [bx0, bz0] = ringPt(i, 1.04);
+    const [bx1, bz1] = ringPt(next, 1.04);
+
+    pushTri(0, crownY, 0, cx1, height, cz1, cx0, height, cz0, crownCol);
+    pushTri(
+      cx0,
+      height,
+      cz0,
+      cx1,
+      height,
+      cz1,
+      tx1,
+      rimY,
+      tz1,
+      crownCol,
+      crownCol,
+      rimCol
+    );
+    pushTri(cx0, height, cz0, tx1, rimY, tz1, tx0, rimY, tz0, crownCol, rimCol, rimCol);
+    pushTri(
+      tx0,
+      rimY,
+      tz0,
+      tx1,
+      rimY,
+      tz1,
+      mx1,
+      shoulderY,
+      mz1,
+      rimCol,
+      rimCol,
+      bevelCol
+    );
+    pushTri(
+      tx0,
+      rimY,
+      tz0,
+      mx1,
+      shoulderY,
+      mz1,
+      mx0,
+      shoulderY,
+      mz0,
+      rimCol,
+      bevelCol,
+      bevelCol
+    );
+    pushTri(
+      mx0,
+      shoulderY,
+      mz0,
+      mx1,
+      shoulderY,
+      mz1,
+      bx1,
+      bottomY,
+      bz1,
+      bevelCol,
+      bevelCol,
+      skirtCol
+    );
+    pushTri(
+      mx0,
+      shoulderY,
+      mz0,
+      bx1,
+      bottomY,
+      bz1,
+      bx0,
+      bottomY,
+      bz0,
+      bevelCol,
+      skirtCol,
+      skirtCol
+    );
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Builds Cozy Low Poly 4-tier village & trail paths in a SINGLE merged vertex-colored draw call (+1 DC):
+ * - `'curbed'`: Empedrado principal (rounded polygonal flagstones + rounded stone curbstones & corner bollards)
+ * - `'cobble'`: Tierra + piedra mixto (organic polygonal flagstones nestled in warm ochre earth)
+ * - `'dirt'`: Sendero secundario (loose polygonal stepping stones + rounded river-pebble borders)
+ * - `'mossy_cobble'`: Empedrado con musgo (weathered flagstones + 3D velvety green moss cushions in joints)
  */
 export function buildGeneratedPathFlagstones(
   paths: readonly PathPolyline[],
@@ -2677,15 +3190,27 @@ export function buildGeneratedPathFlagstones(
 ): THREE.Mesh | null {
   const stones: THREE.BufferGeometry[] = [];
   const baseStone = new THREE.Color(colors.stoneHex);
-  const warmSand = new THREE.Color('#c5b79c');
-  const darkSlate = new THREE.Color('#5f656e');
-  const tonePalette = [
-    baseStone.clone().lerp(warmSand, 0.32),
-    baseStone.clone().lerp(warmSand, 0.14),
-    baseStone.clone(),
-    baseStone.clone().lerp(darkSlate, 0.22),
-  ];
-  const curbTone = baseStone.clone().lerp(warmSand, 0.18);
+  const warmSand = new THREE.Color('#dfd3be');
+  const warmTaupe = new THREE.Color('#c8b69c');
+  const coolGrey = new THREE.Color('#8e9196');
+  const mossTint = new THREE.Color('#7ca34b');
+  const mossDeep = new THREE.Color('#5a8034');
+
+  const tonePalette =
+    pathStyle === 'mossy_cobble'
+      ? [
+          baseStone.clone().lerp(warmSand, 0.42).lerp(mossTint, 0.14),
+          baseStone.clone().lerp(warmTaupe, 0.34).lerp(mossTint, 0.22),
+          baseStone.clone().lerp(coolGrey, 0.25).lerp(mossTint, 0.18),
+          baseStone.clone().lerp(warmSand, 0.26),
+        ]
+      : [
+          baseStone.clone().lerp(warmSand, 0.52),
+          baseStone.clone().lerp(warmTaupe, 0.44),
+          baseStone.clone().lerp(warmSand, 0.24),
+          baseStone.clone().lerp(coolGrey, 0.22),
+        ];
+  const curbTone = baseStone.clone().lerp(warmSand, 0.36);
 
   const upAxis = new THREE.Vector3(0, 1, 0);
   const slopeNormal = new THREE.Vector3();
@@ -2696,16 +3221,15 @@ export function buildGeneratedPathFlagstones(
   const posVec = new THREE.Vector3();
   const scaleVec = new THREE.Vector3(1, 1, 1);
 
-  const placeOnSlope = (
+  const placePrecoloredOnSlope = (
     geo: THREE.BufferGeometry,
     px: number,
     pz: number,
     yOffset: number,
-    yaw: number,
-    color: THREE.Color
+    yaw: number
   ) => {
     const py = groundHeightAt(px, pz);
-    const eps = 0.45;
+    const eps = 0.42;
     const dhx = (groundHeightAt(px + eps, pz) - groundHeightAt(px - eps, pz)) / (2 * eps);
     const dhz = (groundHeightAt(px, pz + eps) - groundHeightAt(px, pz - eps)) / (2 * eps);
     slopeNormal.set(-dhx, 1, -dhz).normalize();
@@ -2715,19 +3239,52 @@ export function buildGeneratedPathFlagstones(
     posVec.set(px, py + yOffset, pz);
     placeMat.compose(posVec, combinedQuat, scaleVec);
     geo.applyMatrix4(placeMat);
-    stones.push(paintGeometrySolidColor(geo, color));
+    stones.push(geo);
   };
 
-  // Central colonial plaza cobblestone ring apron (unless dirt-only)
+  const placeSolidOnSlope = (
+    geo: THREE.BufferGeometry,
+    px: number,
+    pz: number,
+    yOffset: number,
+    yaw: number,
+    color: THREE.Color
+  ) => {
+    placePrecoloredOnSlope(paintGeometrySolidColor(geo, color), px, pz, yOffset, yaw);
+  };
+
+  // Central Cozy plaza polygonal cobblestone ring apron (unless dirt-only)
   if (pathStyle !== 'dirt') {
-    const ringCount = 16;
-    const ringRadius = 3.15;
+    const ringCount = 20;
+    const ringRadius = 3.18;
     for (let r = 0; r < ringCount; r += 1) {
       const a = (r / ringCount) * Math.PI * 2;
-      const px = Math.cos(a) * ringRadius;
-      const pz = Math.sin(a) * ringRadius;
-      const slab = createBeveledBoxGeometry(0.92, 0.1, 0.62, 0.025);
-      placeOnSlope(slab, px, pz, 0.025, -a + Math.PI * 0.5, tonePalette[r % 4]);
+      const radJit = ringRadius + ((r % 3) - 1) * 0.14;
+      const px = Math.cos(a) * radJit;
+      const pz = Math.sin(a) * radJit;
+      const slab = createCozyPolygonalFlagstone(
+        0.44,
+        0.34,
+        0.056,
+        r % 2 === 0 ? 7 : 6,
+        100 + r,
+        tonePalette[r % 4]
+      );
+      placePrecoloredOnSlope(slab, px, pz, 0.012, -a + Math.PI * 0.5 + (r % 3) * 0.18);
+
+      if (pathStyle === 'mossy_cobble' && r % 2 === 0) {
+        const ma = a + Math.PI / ringCount;
+        const mossPuff = new THREE.IcosahedronGeometry(0.16, 0);
+        mossPuff.scale(1.15, 0.34, 0.92);
+        placeSolidOnSlope(
+          mossPuff,
+          Math.cos(ma) * ringRadius,
+          Math.sin(ma) * ringRadius,
+          0.01,
+          -ma,
+          r % 4 === 0 ? mossTint : mossDeep
+        );
+      }
     }
   }
 
@@ -2737,7 +3294,14 @@ export function buildGeneratedPathFlagstones(
       const a = path.points[i];
       const b = path.points[i + 1];
       const len = Math.hypot(b.x - a.x, b.z - a.z);
-      const spacing = pathStyle === 'curbed' ? 1.05 : pathStyle === 'cobble' ? 1.3 : 2.35;
+      const spacing =
+        pathStyle === 'curbed'
+          ? 0.88
+          : pathStyle === 'mossy_cobble'
+            ? 0.96
+            : pathStyle === 'cobble'
+              ? 1.08
+              : 1.95;
       const steps = Math.max(2, Math.floor(len / spacing));
       const yaw = Math.atan2(b.x - a.x, b.z - a.z);
       const nx = Math.cos(yaw);
@@ -2753,77 +3317,167 @@ export function buildGeneratedPathFlagstones(
         if (nearBridge) continue;
 
         if (pathStyle === 'curbed') {
-          // Staggered colonial adoquín street courses (2 or 3 stones across)
-          const offsets = s % 2 === 0 ? [-0.52, 0, 0.52] : [-0.32, 0.32];
+          // 1. Empedrado principal: dense interlocking 6/7-sided rounded flagstones + rounded stone curbs
+          const offsets = s % 2 === 0 ? [-0.54, 0.0, 0.54] : [-0.32, 0.32];
           for (const frac of offsets) {
-            const lat = frac * path.halfWidth * 0.85;
-            const px = bx + nx * lat;
-            const pz = bz + nz * lat;
-            const slabW = Math.min(0.68, path.halfWidth * 0.44);
-            const slab = createBeveledBoxGeometry(slabW, 0.09, 0.58, 0.02);
-            placeOnSlope(
+            const lat = frac * path.halfWidth * 0.82;
+            const alongJit = (((stoneIdx * 7) % 5) - 2) * 0.045;
+            const px = bx + nx * lat + Math.sin(yaw) * alongJit;
+            const pz = bz + nz * lat + Math.cos(yaw) * alongJit;
+            const rx =
+              Math.min(0.36, path.halfWidth * 0.25) * (0.92 + (stoneIdx % 3) * 0.08);
+            const rz = rx * (0.86 + ((stoneIdx + 1) % 3) * 0.09);
+            const slab = createCozyPolygonalFlagstone(
+              rx,
+              rz,
+              0.055,
+              stoneIdx % 2 === 0 ? 7 : 6,
+              300 + stoneIdx,
+              tonePalette[stoneIdx % 4]
+            );
+            placePrecoloredOnSlope(
               slab,
               px,
               pz,
-              0.025,
-              yaw + ((stoneIdx % 3) - 1) * 0.06,
-              tonePalette[stoneIdx % 4]
+              0.012,
+              yaw + ((stoneIdx * 1.37) % (Math.PI * 2))
             );
             stoneIdx += 1;
           }
-          // Raised continuous stone curbs (bordillos) + corner milestone bollards
+          // Rounded double-bevel stone curbstones (bordillos) framing the avenue
           for (const side of [-1, 1]) {
             const cx = bx + nx * (path.halfWidth * 0.98) * side;
             const cz = bz + nz * (path.halfWidth * 0.98) * side;
-            const curb = createBeveledBoxGeometry(0.24, 0.16, 0.82, 0.03);
-            placeOnSlope(curb, cx, cz, 0.04, yaw, curbTone);
-            if (s % 5 === 2) {
-              const bollard = new THREE.CylinderGeometry(0.11, 0.14, 0.44, 6);
-              placeOnSlope(
+            const curb = createCozyPolygonalFlagstone(
+              0.15,
+              0.41,
+              0.095,
+              6,
+              700 + s * 3 + (side > 0 ? 1 : 0),
+              curbTone
+            );
+            placePrecoloredOnSlope(curb, cx, cz, 0.016, yaw);
+            if (s % 6 === 3) {
+              const bollard = new THREE.CylinderGeometry(0.1, 0.13, 0.38, 7);
+              placeSolidOnSlope(
                 bollard,
-                cx + nx * side * 0.14,
-                cz + nz * side * 0.14,
-                0.18,
+                cx + nx * side * 0.13,
+                cz + nz * side * 0.13,
+                0.16,
                 yaw,
                 tonePalette[3]
               );
             }
           }
         } else if (pathStyle === 'cobble') {
-          // Artisanal staggered flagstones across the village lane
-          const offsets = s % 2 === 0 ? [-0.36, 0.34] : [-0.08, 0.48];
+          // 2. Tierra + piedra (mixto): rounded polygonal flagstones balanced ~55/45 with warm ochre earth
+          const offsets = s % 2 === 0 ? [-0.42, 0.32] : [-0.08, 0.48];
           for (const frac of offsets) {
             const lat = frac * path.halfWidth * 0.78;
-            const px = bx + nx * lat;
-            const pz = bz + nz * lat;
-            const slab = createBeveledBoxGeometry(
-              0.58 + (stoneIdx % 2) * 0.12,
-              0.085,
-              0.48 + ((stoneIdx + 1) % 2) * 0.1,
-              0.025
+            const alongJit = (((stoneIdx * 5) % 5) - 2) * 0.06;
+            const px = bx + nx * lat + Math.sin(yaw) * alongJit;
+            const pz = bz + nz * lat + Math.cos(yaw) * alongJit;
+            const rx = 0.28 + (stoneIdx % 3) * 0.055;
+            const rz = 0.25 + ((stoneIdx + 1) % 3) * 0.05;
+            const slab = createCozyPolygonalFlagstone(
+              rx,
+              rz,
+              0.052,
+              stoneIdx % 2 === 0 ? 7 : 6,
+              500 + stoneIdx,
+              tonePalette[stoneIdx % 4]
             );
-            placeOnSlope(
+            placePrecoloredOnSlope(
               slab,
               px,
               pz,
-              0.02,
-              yaw + ((stoneIdx % 5) - 2) * 0.12,
-              tonePalette[stoneIdx % 4]
+              0.011,
+              yaw + ((stoneIdx * 1.61) % (Math.PI * 2))
             );
             stoneIdx += 1;
           }
+          // Small chinking cobble on alternating steps
+          if (s % 2 === 1) {
+            const cobbleLat = (s % 4 === 1 ? -0.56 : 0.14) * path.halfWidth * 0.76;
+            const cobble = createCozyPolygonalFlagstone(
+              0.14,
+              0.13,
+              0.042,
+              6,
+              900 + stoneIdx,
+              tonePalette[(stoneIdx + 2) % 4]
+            );
+            placePrecoloredOnSlope(
+              cobble,
+              bx + nx * cobbleLat,
+              bz + nz * cobbleLat,
+              0.01,
+              yaw + stoneIdx * 0.9
+            );
+            stoneIdx += 1;
+          }
+        } else if (pathStyle === 'mossy_cobble') {
+          // 4. Empedrado con musgo: weathered polygonal flagstones + 3D low-poly velvety moss cushions
+          const offsets = s % 2 === 0 ? [-0.44, 0.28] : [-0.14, 0.46];
+          for (const frac of offsets) {
+            const lat = frac * path.halfWidth * 0.8;
+            const px = bx + nx * lat;
+            const pz = bz + nz * lat;
+            const rx = 0.29 + (stoneIdx % 3) * 0.05;
+            const rz = 0.26 + ((stoneIdx + 2) % 3) * 0.045;
+            const slab = createCozyPolygonalFlagstone(
+              rx,
+              rz,
+              0.052,
+              stoneIdx % 2 === 0 ? 7 : 6,
+              1100 + stoneIdx,
+              tonePalette[stoneIdx % 4]
+            );
+            placePrecoloredOnSlope(
+              slab,
+              px,
+              pz,
+              0.011,
+              yaw + ((stoneIdx * 1.49) % (Math.PI * 2))
+            );
+            stoneIdx += 1;
+          }
+          // Velvety 3D moss tufts nestled in mortar joints and along damp path shoulders
+          const mossOffsets = s % 2 === 0 ? [-0.08, 0.68] : [-0.66, 0.16];
+          for (let m = 0; m < mossOffsets.length; m += 1) {
+            const mLat = mossOffsets[m] * path.halfWidth * 0.84;
+            const mossGeo = new THREE.IcosahedronGeometry(0.15 + (m % 2) * 0.04, 0);
+            mossGeo.scale(1.22, 0.32, 0.96);
+            placeSolidOnSlope(
+              mossGeo,
+              bx + nx * mLat,
+              bz + nz * mLat,
+              0.008,
+              yaw + (s + m) * 0.75,
+              (s + m) % 2 === 0 ? mossTint : mossDeep
+            );
+          }
         } else {
-          // Warm dirt trail with scattered stepping slabs & border pebbles
-          const px = bx + nx * (s % 2 === 0 ? 0.2 : -0.2);
-          const pz = bz + nz * (s % 2 === 0 ? 0.2 : -0.2);
-          const stepStone = createBeveledBoxGeometry(0.52, 0.07, 0.42, 0.025);
-          placeOnSlope(stepStone, px, pz, 0.015, yaw + (s % 3) * 0.22, tonePalette[0]);
+          // 3. Sendero secundario ('dirt'): warm ochre dirt trail with scattered polygonal stepping stones & pebbles
+          const lat = (s % 2 === 0 ? 0.22 : -0.22) * path.halfWidth;
+          const px = bx + nx * lat;
+          const pz = bz + nz * lat;
+          const stepStone = createCozyPolygonalFlagstone(
+            0.25,
+            0.21,
+            0.045,
+            6,
+            1400 + s,
+            tonePalette[s % 4]
+          );
+          placePrecoloredOnSlope(stepStone, px, pz, 0.01, yaw + s * 0.85);
           for (const side of [-1, 1]) {
-            const cx = bx + nx * (path.halfWidth * 0.9) * side;
-            const cz = bz + nz * (path.halfWidth * 0.9) * side;
-            const pebble = new THREE.DodecahedronGeometry(0.14, 0);
-            pebble.scale(1.2, 0.55, 1.0);
-            placeOnSlope(pebble, cx, cz, 0.02, yaw + side * 0.3, tonePalette[2]);
+            if ((s + (side > 0 ? 1 : 0)) % 2 !== 0) continue;
+            const cx = bx + nx * (path.halfWidth * 0.84) * side;
+            const cz = bz + nz * (path.halfWidth * 0.84) * side;
+            const pebble = new THREE.DodecahedronGeometry(0.11, 0);
+            pebble.scale(1.2, 0.52, 0.96);
+            placeSolidOnSlope(pebble, cx, cz, 0.012, yaw + side * 0.35, tonePalette[2]);
           }
         }
       }
@@ -2835,6 +3489,7 @@ export function buildGeneratedPathFlagstones(
     mergeColoredGeometries(stones),
     makeMatteMaterial('#ffffff', 0.9, 0.03, { vertexColors: true })
   );
+  mesh.name = `GeneratedCozyPathFlagstones_${pathStyle}`;
   mesh.receiveShadow = true;
   mesh.castShadow = true;
   return mesh;
@@ -2876,10 +3531,10 @@ export function buildGeneratedVegetationGroup(
   const whiteCol = new THREE.Color('#ffffff');
   const baseFoliage = new THREE.Color(colors.foliagePrimaryHex);
   const altFoliage = new THREE.Color(colors.foliageSecondaryHex);
-  const isWarmPalmBiome =
-    biome === 'breeze_plaza' || biome === 'fractal_garden' || biome === 'synaptic_isle';
+  // Village (`breeze_plaza`) and garden (`fractal_garden`) islands use pure Cozy alpine pines (0 coconut palms)
+  const isWarmPalmBiome = biome === 'synaptic_isle';
 
-  // 1. Sculpted 4 Broadleaf Species from the Cozy Nature Catalog (Frondoso, Otoñal, Florido, Frutal)
+  // 1. Sculpted 5 Broadleaf Species from the Cozy Nature Catalog (Frondoso, Otoñal, Florido, Florido Crema, Frutal)
   // All share one flared-root grooved trunk InstancedMesh; canopies carry pure sunlit-to-shadow vertex colors.
   const trunkGeo = buildCozyBroadleafTrunkGeometry(1101);
   const frondosoGeo = buildCozyBroadleafCanopyGeometry('frondoso', 1111);
@@ -2888,11 +3543,14 @@ export function buildGeneratedVegetationGroup(
   const frondosoList: TreePlacement[] = [];
   const otonalList: TreePlacement[] = [];
   const floridoList: TreePlacement[] = [];
+  const floridoCremaList: TreePlacement[] = [];
   const frutalList: TreePlacement[] = [];
   broadleafList.forEach((t, idx) => {
-    if (idx % 6 === 1) otonalList.push(t);
-    else if (idx % 6 === 3) floridoList.push(t);
-    else if (idx % 6 === 5) frutalList.push(t);
+    const slot = idx % 7;
+    if (slot === 1) otonalList.push(t);
+    else if (slot === 2) floridoList.push(t);
+    else if (slot === 4) floridoCremaList.push(t);
+    else if (slot === 6) frutalList.push(t);
     else frondosoList.push(t);
   });
 
@@ -2930,6 +3588,17 @@ export function buildGeneratedVegetationGroup(
       floridoList.length
     );
     floridoCrowns.name = 'GeneratedCozyFloridoCrowns';
+  }
+  let floridoCremaCrowns: THREE.InstancedMesh | null = null;
+  if (floridoCremaList.length > 0) {
+    const floridoCremaGeo = buildCozyBroadleafCanopyGeometry('florido_crema', 1126);
+    floridoCremaGeo.translate(0, 2.48, 0);
+    floridoCremaCrowns = new THREE.InstancedMesh(
+      floridoCremaGeo,
+      sharedCanopyMat,
+      floridoCremaList.length
+    );
+    floridoCremaCrowns.name = 'GeneratedCozyFloridoCremaCrowns';
   }
   let frutalCrowns: THREE.InstancedMesh | null = null;
   if (frutalList.length > 0) {
@@ -2977,6 +3646,7 @@ export function buildGeneratedVegetationGroup(
   populateCanopySpecies(frondosoList, broadleafCrowns, true);
   populateCanopySpecies(otonalList, otonalCrowns, false);
   populateCanopySpecies(floridoList, floridoCrowns, false);
+  populateCanopySpecies(floridoCremaList, floridoCremaCrowns, false);
   populateCanopySpecies(frutalList, frutalCrowns, false);
 
   broadleafTrunks.count = trunkCursor;
@@ -2987,10 +3657,11 @@ export function buildGeneratedVegetationGroup(
     group.add(broadleafTrunks, broadleafCrowns);
     if (otonalCrowns) group.add(otonalCrowns);
     if (floridoCrowns) group.add(floridoCrowns);
+    if (floridoCremaCrowns) group.add(floridoCremaCrowns);
     if (frutalCrowns) group.add(frutalCrowns);
   }
 
-  // 2. Sculpted 5-tier drooping Pino conifers (+ arched Royal Palms in warm biomes)
+  // 2. Sculpted 5-tier drooping Pino conifers (+ arched Royal Palms only in synaptic_isle)
   let secondaryCount = secondaryList.length;
   let pineTrunks: THREE.InstancedMesh | null = null;
   let pineCones: THREE.InstancedMesh | null = null;
@@ -3032,6 +3703,7 @@ export function buildGeneratedVegetationGroup(
           mergeStaticGeometries([...palmTrunks, ...coconutGeos]),
           makeMatteMaterial(colors.trunkHex, 0.9, 0.03)
         );
+        m.name = 'GeneratedPalmTrunks';
         m.castShadow = true;
         group.add(m);
       }
@@ -3040,6 +3712,7 @@ export function buildGeneratedVegetationGroup(
           mergeStaticGeometries(palmFronds),
           makeMatteMaterial(colors.foliageSecondaryHex, 0.86, 0.03)
         );
+        m.name = 'GeneratedPalmFronds';
         m.castShadow = true;
         group.add(m);
       }
@@ -3281,6 +3954,8 @@ export function buildGeneratedVegetationGroup(
     broadleafCrowns.count = Math.ceil(frondosoList.length * ratio);
     if (otonalCrowns) otonalCrowns.count = Math.ceil(otonalList.length * ratio);
     if (floridoCrowns) floridoCrowns.count = Math.ceil(floridoList.length * ratio);
+    if (floridoCremaCrowns)
+      floridoCremaCrowns.count = Math.ceil(floridoCremaList.length * ratio);
     if (frutalCrowns) frutalCrowns.count = Math.ceil(frutalList.length * ratio);
     broadleafTrunks.count = Math.ceil(broadleafList.length * ratio);
     if (pineTrunks && pineCones) {
@@ -3301,6 +3976,7 @@ export function buildGeneratedVegetationGroup(
         broadleafCrowns.count +
         (otonalCrowns ? otonalCrowns.count : 0) +
         (floridoCrowns ? floridoCrowns.count : 0) +
+        (floridoCremaCrowns ? floridoCremaCrowns.count : 0) +
         (frutalCrowns ? frutalCrowns.count : 0) +
         secondaryCount +
         landmarkList.length +

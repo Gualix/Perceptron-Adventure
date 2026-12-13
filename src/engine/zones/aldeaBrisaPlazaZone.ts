@@ -16,7 +16,11 @@ import {
   generateCozyPathCurbstones,
   generateCozyRuralFloraAndDetails,
 } from '../cozyEnvironmentBuilder';
-import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
+import {
+  applyCozyPainterlySurface,
+  syncCozyFacadeMaterialsWithPalette,
+  syncCozyFacadeMaterialsWithSun,
+} from '../cozySurfaceMaterials';
 import { buildThemedPortal } from '../themedPortalBuilder';
 import {
   ALDEA_HOUSE_PALETTES,
@@ -29,10 +33,19 @@ import {
   appendUpgradedRioBrisaBridge,
 } from '../aldeaPerimeterWall';
 import { buildAldeaTreeVariety } from '../aldeaTreeVariety';
+import {
+  appendTransformedColoredGeo,
+  buildCozyBuntingGarlandGeometry,
+  buildCozyFlowerPlanterGeometry,
+  buildCozyMilkCanPairGeometry,
+  buildCozyPastureShelterGeometry,
+  buildCozyRaisedCropBedGeometry,
+  buildCozyWaterTroughGeometry,
+  type CozyCropBedKind,
+} from '../cozyBlock2Kit';
 import { buildCozyRockArchetype } from '../cozyNatureCatalog';
 import {
   appendAldeaBrisaChapel,
-  appendLowPolyPalmTree,
   batchGroupMeshesByMaterial,
   buildAldeaBrisaTerrain,
   buildChapelStainedGlassRosette,
@@ -133,36 +146,43 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   const villageGroup = new THREE.Group();
   villageGroup.name = 'AldeaBrisaE18VillageProps';
 
-  const wallMat = new THREE.MeshStandardMaterial({
-    color: '#f5eddc',
-    roughness: 0.9,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: '#d95343',
-    roughness: 0.85,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const timberMat = new THREE.MeshStandardMaterial({
-    color: '#7a4f30',
-    roughness: 0.87,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const stoneMat = new THREE.MeshStandardMaterial({
-    color: '#8e969e',
-    roughness: 0.9,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const coloredArchMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.86,
-    metalness: 0.04,
-    flatShading: true,
-  });
+  const staticArchMat = applyCozyPainterlySurface(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.88,
+      metalness: 0.03,
+      flatShading: true,
+    }),
+    'cozy_facade',
+    {
+      detailStrength: 0.82,
+      groundRefY: 0.36,
+      eaveRefHeight: 2.32,
+      earthColor: theme.sandPath,
+      honeySunColor: theme.sunColor,
+    }
+  );
+  const coloredArchMat = applyCozyPainterlySurface(
+    new THREE.MeshStandardMaterial({
+      vertexColors: true,
+      roughness: 0.86,
+      metalness: 0.04,
+      flatShading: true,
+    }),
+    'cozy_facade',
+    {
+      detailStrength: 0.84,
+      groundRefY: 0.36,
+      eaveRefHeight: 2.32,
+      earthColor: theme.sandPath,
+      honeySunColor: theme.sunColor,
+    }
+  );
+  const cozyFacadeMats: readonly THREE.MeshStandardMaterial[] = [
+    staticArchMat,
+    coloredArchMat,
+  ];
+  syncCozyFacadeMaterialsWithPalette(cozyFacadeMats, theme);
   const accentsMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.84,
@@ -259,54 +279,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   const chapelRosette = buildChapelStainedGlassRosette(4.6, chapelY, -10.4);
   villageGroup.add(chapelRosette);
 
-  // --- 5c. Five Ringed Tropical Coconut Palms (Casa de Mito, Chapel, East Pasture & Riverbanks) ---
-  appendLowPolyPalmTree(
-    buckets.timber,
-    buckets.foliage,
-    -15.6,
-    computeGroundHeight(-15.6, -1.4) - 0.05,
-    -1.4,
-    1.05,
-    -0.4
-  );
-  appendLowPolyPalmTree(
-    buckets.timber,
-    buckets.foliage,
-    9.2,
-    computeGroundHeight(9.2, -9.2) - 0.05,
-    -9.2,
-    0.88,
-    0.7
-  );
-  appendLowPolyPalmTree(
-    buckets.timber,
-    buckets.foliage,
-    17.8,
-    computeGroundHeight(17.8, -1.6) - 0.05,
-    -1.6,
-    1.1,
-    -2.2
-  );
-  appendLowPolyPalmTree(
-    buckets.timber,
-    buckets.foliage,
-    9.8,
-    computeGroundHeight(9.8, 11.4) - 0.05,
-    11.4,
-    0.96,
-    -1.15
-  );
-  appendLowPolyPalmTree(
-    buckets.timber,
-    buckets.foliage,
-    -15.2,
-    computeGroundHeight(-15.2, 6.2) - 0.05,
-    6.2,
-    0.92,
-    0.85
-  );
-
-  // --- 5d. Spacious Walkable Hexagonal Kiosk (2 Grand N/S Staircases) + Colonial Lamps + Benches ---
+  // --- 5d. Spacious Walkable Hexagonal Kiosk (2 Grand N/S Staircases) + Cupola & Festive Bunting ---
   const plazaY = sampleAldeaBrisaBedHeight(0, 0);
   const deckTopH = ALDEA_KIOSK_LAYOUT.deckHeightOffset;
   const hexAlignRot = Math.PI / 6; // aligns flat hexagonal faces cleanly along North (-Z) & South (+Z)
@@ -474,6 +447,22 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       mz * 0.94
     );
 
+    // Cozy festive triangular bunting garland (guirnalda de banderines) strung high between eave columns
+    if (buckets.coloredArch) {
+      const inset = 0.96;
+      buckets.coloredArch.push(
+        buildCozyBuntingGarlandGeometry(
+          px * inset,
+          beamY - 0.14,
+          pz * inset,
+          nx * inset,
+          beamY - 0.14,
+          nz * inset,
+          { sag: 0.22, pennantCount: 7 }
+        )
+      );
+    }
+
     // Calado openwork balustrade railings on the 4 diagonal sides (North & South grand stairs stay wide open!)
     if (!openEdgeSet.has(i)) {
       pushGeo(
@@ -547,17 +536,34 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     const ca = (c * Math.PI * 2) / 6;
     pushGeo(
       buckets.timber,
-      new THREE.BoxGeometry(0.09, 0.48, 0.09),
-      Math.cos(ca) * 0.84,
-      beamY + 1.32,
-      Math.sin(ca) * 0.84
+      new THREE.BoxGeometry(0.09, 0.52, 0.09),
+      Math.cos(ca) * 0.85,
+      beamY + 1.33,
+      Math.sin(ca) * 0.85
     );
   }
+  // Upper & lower molded wooden cupola cornices (cupulín ventilado)
+  pushGeo(
+    buckets.timber,
+    new THREE.CylinderGeometry(0.98, 1.04, 0.1, 6),
+    0,
+    beamY + 1.1,
+    0,
+    hexAlignRot
+  );
+  pushGeo(
+    buckets.timber,
+    new THREE.CylinderGeometry(1.04, 0.96, 0.1, 6),
+    0,
+    beamY + 1.56,
+    0,
+    hexAlignRot
+  );
   pushGeo(
     buckets.roof,
-    new THREE.ConeGeometry(1.32, 0.86, 6),
+    new THREE.ConeGeometry(1.38, 0.9, 6),
     0,
-    beamY + 1.92,
+    beamY + 1.98,
     0,
     hexAlignRot
   );
@@ -662,80 +668,86 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   addFenceSegment(-15.5, 12.2, -6.8, 12.2);
   addFenceSegment(-6.8, 7.6, -6.8, 12.2);
 
-  // Hay shelter + 2 golden hay bales
-  const hayY = computeGroundHeight(-14.2, 7.6);
-  for (const [hx, hz] of [
-    [-15.0, 6.8],
-    [-13.4, 6.8],
-    [-15.0, 8.4],
-    [-13.4, 8.4],
-  ]) {
-    pushGeo(buckets.timber, new THREE.BoxGeometry(0.14, 1.5, 0.14), hx, hayY + 0.75, hz);
-  }
-  pushGeo(
-    buckets.roof,
-    new THREE.BoxGeometry(2.2, 0.16, 2.1),
-    -14.2,
-    hayY + 1.56,
-    7.6,
-    0,
-    0.12
+  // Cozy Block 2 Pasture Kit: Pitched terracotta-tile hay shelter + 3 golden hay bales,
+  // timber livestock water trough with crystal turquoise water, and paired matte pewter milk cans (+0 DC!)
+  const coloredRuralBucket = buckets.coloredArch ?? buckets.wall;
+  appendTransformedColoredGeo(
+    coloredRuralBucket,
+    buildCozyPastureShelterGeometry(617),
+    -14.15,
+    computeGroundHeight(-14.15, 7.65),
+    7.65,
+    0.04
   );
-  pushGeo(
-    buckets.yellow,
-    new THREE.BoxGeometry(0.7, 0.54, 0.64),
-    -14.55,
-    hayY + 0.27,
-    7.55
+  appendTransformedColoredGeo(
+    coloredRuralBucket,
+    buildCozyWaterTroughGeometry(),
+    -11.35,
+    computeGroundHeight(-11.35, 6.55),
+    6.55,
+    0.06
   );
-  pushGeo(
-    buckets.yellow,
-    new THREE.BoxGeometry(0.7, 0.54, 0.64),
-    -13.78,
-    hayY + 0.27,
-    7.65
+  appendTransformedColoredGeo(
+    coloredRuralBucket,
+    buildCozyMilkCanPairGeometry(),
+    -12.75,
+    computeGroundHeight(-12.75, 6.62),
+    6.62,
+    0.28
   );
 
   // Eólicas & East pasture fences
   addFenceSegment(9.6, -11.4, 18.8, -10.8);
   addFenceSegment(12.2, -3.4, 18.8, -1.8);
 
-  // Campos de cultivo (+8.2..+14.2, +5.2..+10.4) with raised soil furrows & rosette crops
+  // Campos de cultivo (+8.2..+14.2, +5.2..+10.4) with 4 grounded Cozy timber-framed raised crop beds
+  // (`cabbage`, `berry_trellis`, `root_veg`) + 2 rustic wooden flower trough planters (+0 DC!)
   addFenceSegment(8.2, 5.2, 14.2, 5.2);
   addFenceSegment(14.2, 5.2, 14.2, 10.4);
   addFenceSegment(8.2, 10.4, 14.2, 10.4);
   addFenceSegment(8.2, 7.4, 8.2, 10.4);
 
-  const cropBaseY = computeGroundHeight(11.2, 7.8);
-  for (let row = 0; row < 4; row += 1) {
-    const cz = 6.2 + row * 1.05;
-    pushGeo(
-      buckets.timber,
-      new THREE.BoxGeometry(4.8, 0.16, 0.62),
-      11.2,
-      cropBaseY + 0.08,
-      cz
+  const raisedBedPlacements: readonly [number, number, CozyCropBedKind, number][] = [
+    [9.85, 6.55, 'cabbage', 411],
+    [12.55, 6.55, 'berry_trellis', 423],
+    [9.85, 8.85, 'root_veg', 437],
+    [12.55, 8.85, 'cabbage', 449],
+  ];
+  for (const [bx, bz, cropKind, bedSeed] of raisedBedPlacements) {
+    appendTransformedColoredGeo(
+      coloredRuralBucket,
+      buildCozyRaisedCropBedGeometry(cropKind, bedSeed),
+      bx,
+      computeGroundHeight(bx, bz),
+      bz,
+      0
     );
-    for (let col = 0; col < 5; col += 1) {
-      const cx = 9.2 + col * 1.0;
-      pushGeo(
-        buckets.foliage,
-        new THREE.DodecahedronGeometry(0.28, 0),
-        cx,
-        cropBaseY + 0.28,
-        cz
-      );
-      if ((row + col) % 2 === 0) {
-        pushGeo(
-          buckets.yellow,
-          new THREE.OctahedronGeometry(0.14, 0),
-          cx,
-          cropBaseY + 0.48,
-          cz
-        );
-      }
-    }
   }
+  for (const [px, pz, pYaw, pSeed] of [
+    [8.55, 5.68, 0.0, 557],
+    [13.65, 9.88, Math.PI * 0.5, 563],
+  ] as const) {
+    appendTransformedColoredGeo(
+      coloredRuralBucket,
+      buildCozyFlowerPlanterGeometry(pSeed),
+      px,
+      computeGroundHeight(px, pz),
+      pz,
+      pYaw
+    );
+  }
+
+  villageGroup.userData.cozyBlock2Summary = {
+    waterfallMouthStyle: 'stone_sluice_arch',
+    coconutPalmCount: 0,
+    raisedCropBeds: raisedBedPlacements.map((b) => b[2]),
+    flowerPlanterCount: 5,
+    hasPastureShelter: true,
+    hasWaterTrough: true,
+    hasMilkCans: true,
+    kioskBuntingGarlands: 6,
+    swallowtailBanners: 8,
+  };
 
   // --- 5f. Upgraded Arched Timber Bridge over Río Brisa (Dressed-Stone Piers, Zero Z-Fighting & Lanterns) ---
   appendUpgradedRioBrisaBridge(buckets, computeGroundHeight, sampleAldeaBrisaBedHeight);
@@ -887,29 +899,11 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     );
   }
 
-  const addBatchedMesh = (
+  const paintMergedBucket = (
     geos: THREE.BufferGeometry[],
-    mat: THREE.Material,
-    name: string,
-    castShadow = true
-  ) => {
-    if (geos.length === 0) return;
-    const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
-    mesh.name = name;
-    mesh.castShadow = castShadow;
-    mesh.receiveShadow = true;
-    villageGroup.add(mesh);
-  };
-
-  addBatchedMesh(buckets.wall, wallMat, 'AldeaBrisaWallProps');
-  addBatchedMesh(buckets.roof, roofMat, 'AldeaBrisaRoofProps');
-  addBatchedMesh(buckets.timber, timberMat, 'AldeaBrisaTimberProps');
-  addBatchedMesh(buckets.stone, stoneMat, 'AldeaBrisaStoneProps');
-
-  // Batch all 5 static non-shadow-casting accent buckets into 1 vertex-colored draw call (saves 4 DC!)
-  const paintedAccents: THREE.BufferGeometry[] = [];
-  const pushPaintedAccentBucket = (geos: THREE.BufferGeometry[], hex: string) => {
-    if (geos.length === 0) return;
+    hex: string
+  ): THREE.BufferGeometry | null => {
+    if (geos.length === 0) return null;
     const merged = mergeStaticGeometries(geos);
     const col = new THREE.Color(hex);
     const count = merged.getAttribute('position').count;
@@ -920,7 +914,35 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       arr[i * 3 + 2] = col.b;
     }
     merged.setAttribute('color', new THREE.BufferAttribute(arr, 3));
-    paintedAccents.push(merged);
+    return merged;
+  };
+
+  // Batch all 4 static shadow-casting architectural buckets into 1 vertex-colored draw call (saves 3 DC!)
+  const paintedStaticArch: THREE.BufferGeometry[] = [];
+  const pushPaintedArchBucket = (geos: THREE.BufferGeometry[], hex: string) => {
+    const painted = paintMergedBucket(geos, hex);
+    if (painted) paintedStaticArch.push(painted);
+  };
+  pushPaintedArchBucket(buckets.wall, '#f5eddc');
+  pushPaintedArchBucket(buckets.roof, '#d95343');
+  pushPaintedArchBucket(buckets.timber, '#7a4f30');
+  pushPaintedArchBucket(buckets.stone, '#8e969e');
+  if (paintedStaticArch.length > 0) {
+    const staticArchMesh = new THREE.Mesh(
+      mergeVertexColoredGeometries(paintedStaticArch),
+      staticArchMat
+    );
+    staticArchMesh.name = 'AldeaBrisaStaticArchProps';
+    staticArchMesh.castShadow = true;
+    staticArchMesh.receiveShadow = true;
+    villageGroup.add(staticArchMesh);
+  }
+
+  // Batch all 5 static non-shadow-casting accent buckets into 1 vertex-colored draw call (saves 4 DC!)
+  const paintedAccents: THREE.BufferGeometry[] = [];
+  const pushPaintedAccentBucket = (geos: THREE.BufferGeometry[], hex: string) => {
+    const painted = paintMergedBucket(geos, hex);
+    if (painted) paintedAccents.push(painted);
   };
   pushPaintedAccentBucket(buckets.window, '#f2c65e');
   pushPaintedAccentBucket(buckets.gold, '#e4bc4e');
@@ -1743,6 +1765,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     rusticLanterns.applyQuality(q);
     facetedGrassPatches.applyQuality(q);
     cozyRuralDetails.applyQuality(q);
+    arenalHorizon.applyQuality?.(q);
     rocks.computeBoundingSphere();
     grassTufts.computeBoundingSphere();
   };
@@ -1819,8 +1842,16 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
         goldenFactor
       );
       rusticLanterns.updateSolarLighting(goldenFactor, sunColor);
+      syncCozyFacadeMaterialsWithSun(
+        cozyFacadeMats,
+        sunDirection,
+        sunColor,
+        skyBottomColor,
+        goldenFactor
+      );
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
+      syncCozyFacadeMaterialsWithPalette(cozyFacadeMats, nextTheme);
       terrain.grassSecondaryMat.color.set(nextTheme.grassSecondary);
       terrain.sandPathMat.color.set(nextTheme.sandPath);
       terrain.applyTerrainPalette(nextTheme);

@@ -13,9 +13,16 @@
 import * as THREE from 'three';
 import {
   getAldeaPerimeterWallRadius,
+  getRioBrisaCenterZ,
   isAldeaPerimeterWallOpening,
   RIO_BRISA_BRIDGE,
+  RIO_BRISA_WATER_Y,
 } from '../core/aldeaTerrainMath';
+import { buildCozySwallowtailBannerGeometry } from './cozyBlock2Kit';
+import {
+  buildCozyWaterfallMouthGeometry,
+  resolveWaterfallFlowAngleY,
+} from './cozyWaterSystem';
 import type { VillageArchitectureBuckets } from './dioramaProps';
 
 const IRON_DARK_HEX = '#2a333c';
@@ -992,6 +999,44 @@ export function appendIslandPerimeterStoneWall(
       );
     }
   });
+
+  // 7. Cozy Block 2 Stone Sluice Culvert Archway spanning cleanly over the SW Río Brisa waterfall exit (+0 DC!)
+  const wfMouthX = -17.0;
+  const wfMouthZ = getRioBrisaCenterZ(wfMouthX);
+  const wfFlowYaw = resolveWaterfallFlowAngleY(wfMouthX, wfMouthZ);
+  colored.push(
+    buildCozyWaterfallMouthGeometry({
+      style: 'stone_sluice_arch',
+      x: wfMouthX,
+      waterY: RIO_BRISA_WATER_Y,
+      z: wfMouthZ,
+      flowAngleY: wfFlowYaw,
+      spanWidth: 3.16,
+      seed: 409,
+    })
+  );
+
+  // 8. Cozy Swallowtail Δ Village Banners mounted on 4 landmark perimeter stone pillars (+0 DC!)
+  const bannerAngles: readonly [number, string][] = [
+    [-2.42, '#4e7e54'],
+    [-2.18, '#4e7e54'],
+    [0.54, '#c9523e'],
+    [1.82, '#4e7e54'],
+  ];
+  for (const [ang, clothHex] of bannerAngles) {
+    const r = getAldeaPerimeterWallRadius(ang);
+    const px = Math.cos(ang) * r;
+    const pz = Math.sin(ang) * r;
+    const gy = sampleBedHeight(px, pz);
+    const inwardYaw = Math.atan2(-px, -pz);
+    const bannerGeo = buildCozySwallowtailBannerGeometry({
+      scale: 0.78,
+      clothHex,
+      trimHex: '#e6be56',
+      mountProjection: 0.36,
+    });
+    pushWorld(colored, bannerGeo, px, gy + 1.24, pz, 0, inwardYaw);
+  }
 
   return {
     wallSegmentCount,

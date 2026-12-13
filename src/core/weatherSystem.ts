@@ -100,9 +100,11 @@ export interface DiurnalLightingSample {
   readonly lightDirection: readonly [number, number, number];
   readonly lightPosition: readonly [number, number, number];
   readonly rimPosition: readonly [number, number, number];
+  readonly bouncePosition: readonly [number, number, number];
   readonly sunIntensityFactor: number;
   readonly hemiIntensityFactor: number;
   readonly rimIntensity: number;
+  readonly bounceIntensity: number;
   readonly skyTop: RGBTuple;
   readonly skyMid: RGBTuple;
   readonly skyBottom: RGBTuple;
@@ -111,6 +113,7 @@ export interface DiurnalLightingSample {
   readonly hemiSky: RGBTuple;
   readonly hemiGround: RGBTuple;
   readonly rimColor: RGBTuple;
+  readonly bounceColor: RGBTuple;
   readonly sunGlow: RGBTuple;
 }
 
@@ -143,10 +146,12 @@ export interface AtmosphereEvaluation {
   readonly hemiSky: RGBTuple;
   readonly hemiGround: RGBTuple;
   readonly rimColor: RGBTuple;
+  readonly bounceColor: RGBTuple;
   readonly sunGlow: RGBTuple;
   readonly sunIntensityFactor: number;
   readonly hemiIntensityFactor: number;
   readonly rimIntensity: number;
+  readonly bounceIntensity: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -409,28 +414,32 @@ interface DiurnalKeyframe {
   readonly hemiSky: RGBTuple;
   readonly hemiGround: RGBTuple;
   readonly rimColor: RGBTuple;
+  readonly bounceColor: RGBTuple;
   readonly sunGlow: RGBTuple;
   readonly sunIntensityFactor: number;
   readonly hemiIntensityFactor: number;
   readonly rimIntensity: number;
+  readonly bounceIntensity: number;
   readonly starFactor: number;
 }
 
 const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
   {
-    hour: 0.0, // Midnight — serene moonlit indigo
+    hour: 0.0, // Midnight — serene moonlit indigo with soft lavender ground fill
     skyTop: hexToRgb('#10192b'),
     skyMid: hexToRgb('#1d2d47'),
     skyBottom: hexToRgb('#2d4160'),
     fogColor: hexToRgb('#22334d'),
     sunColor: hexToRgb('#b6cdf0'),
     hemiSky: hexToRgb('#5e7aa8'),
-    hemiGround: hexToRgb('#1e2433'),
+    hemiGround: hexToRgb('#24263b'),
     rimColor: hexToRgb('#6c8ec4'),
+    bounceColor: hexToRgb('#5e739e'),
     sunGlow: hexToRgb('#cadcf5'),
     sunIntensityFactor: 0.44,
     hemiIntensityFactor: 0.62,
     rimIntensity: 0.34,
+    bounceIntensity: 0.16,
     starFactor: 1.0,
   },
   {
@@ -441,92 +450,104 @@ const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
     fogColor: hexToRgb('#3a445d'),
     sunColor: hexToRgb('#c8d4eb'),
     hemiSky: hexToRgb('#6f84ab'),
-    hemiGround: hexToRgb('#282b3a'),
+    hemiGround: hexToRgb('#2e2f45'),
     rimColor: hexToRgb('#8096bd'),
+    bounceColor: hexToRgb('#6e7fa6'),
     sunGlow: hexToRgb('#d6c6d4'),
     sunIntensityFactor: 0.42,
     hemiIntensityFactor: 0.64,
     rimIntensity: 0.3,
+    bounceIntensity: 0.18,
     starFactor: 0.72,
   },
   {
-    hour: 6.5, // Dawn — rose apricot low sun
+    hour: 6.5, // Dawn — rose apricot low sun with plum-lavender shadows & warm amber cloud bounce
     skyTop: hexToRgb('#3e5a85'),
     skyMid: hexToRgb('#ba847b'),
-    skyBottom: hexToRgb('#f0ba8d'),
-    fogColor: hexToRgb('#d7b19b'),
-    sunColor: hexToRgb('#ffd09e'),
-    hemiSky: hexToRgb('#e8c6b2'),
-    hemiGround: hexToRgb('#56423c'),
-    rimColor: hexToRgb('#9eb8d6'),
-    sunGlow: hexToRgb('#ffd8a3'),
-    sunIntensityFactor: 0.88,
-    hemiIntensityFactor: 0.86,
-    rimIntensity: 0.32,
+    skyBottom: hexToRgb('#f2b988'),
+    fogColor: hexToRgb('#d9b198'),
+    sunColor: hexToRgb('#ffc98e'),
+    hemiSky: hexToRgb('#ebd5c0'),
+    hemiGround: hexToRgb('#6d515e'),
+    rimColor: hexToRgb('#eda97e'),
+    bounceColor: hexToRgb('#f79e62'),
+    sunGlow: hexToRgb('#ffd396'),
+    sunIntensityFactor: 0.92,
+    hemiIntensityFactor: 0.88,
+    rimIntensity: 0.34,
+    bounceIntensity: 0.42,
     starFactor: 0.1,
   },
   {
-    hour: 9.0, // Crisp golden Cozy morning
-    skyTop: hexToRgb('#548ec9'),
-    skyMid: hexToRgb('#9ec6eb'),
-    skyBottom: hexToRgb('#e2eef8'),
-    fogColor: hexToRgb('#d4e3ef'),
-    sunColor: hexToRgb('#ffefc8'),
-    hemiSky: hexToRgb('#dcecf8'),
-    hemiGround: hexToRgb('#859454'),
-    rimColor: hexToRgb('#b6d0e6'),
-    sunGlow: hexToRgb('#ffefc0'),
-    sunIntensityFactor: 1.12,
-    hemiIntensityFactor: 1.06,
-    rimIntensity: 0.26,
-    starFactor: 0.0,
-  },
-  {
-    hour: 13.0, // Warm sunlit Cozy midday
-    skyTop: hexToRgb('#508bc8'),
-    skyMid: hexToRgb('#9bc5eb'),
-    skyBottom: hexToRgb('#e5f0f9'),
-    fogColor: hexToRgb('#d6e4f0'),
-    sunColor: hexToRgb('#fff0cc'),
-    hemiSky: hexToRgb('#e2effa'),
-    hemiGround: hexToRgb('#8a9957'),
-    rimColor: hexToRgb('#bad4e8'),
-    sunGlow: hexToRgb('#fff2c8'),
+    hour: 9.0, // Crisp golden Cozy morning — honey-cream sun, ochre-amber bounce & lavender shadows
+    skyTop: hexToRgb('#4d8ed0'),
+    skyMid: hexToRgb('#9cc9ee'),
+    skyBottom: hexToRgb('#f7e6c9'),
+    fogColor: hexToRgb('#e8e4da'),
+    sunColor: hexToRgb('#ffe6a6'),
+    hemiSky: hexToRgb('#dcecff'),
+    hemiGround: hexToRgb('#988189'),
+    rimColor: hexToRgb('#f5b87a'),
+    bounceColor: hexToRgb('#f6a85c'),
+    sunGlow: hexToRgb('#ffe59e'),
     sunIntensityFactor: 1.16,
     hemiIntensityFactor: 1.08,
-    rimIntensity: 0.25,
+    rimIntensity: 0.33,
+    bounceIntensity: 0.46,
     starFactor: 0.0,
   },
   {
-    hour: 16.5, // Warm golden afternoon
-    skyTop: hexToRgb('#527db0'),
-    skyMid: hexToRgb('#aeb3c4'),
-    skyBottom: hexToRgb('#edd8bd'),
-    fogColor: hexToRgb('#dfd0be'),
-    sunColor: hexToRgb('#ffdfa6'),
-    hemiSky: hexToRgb('#e8dfd1'),
-    hemiGround: hexToRgb('#8c834f'),
-    rimColor: hexToRgb('#acc4db'),
-    sunGlow: hexToRgb('#ffdfa4'),
-    sunIntensityFactor: 1.1,
-    hemiIntensityFactor: 1.02,
-    rimIntensity: 0.29,
+    hour: 13.0, // Warm Cozy midday — rich honey-gold sun, grazing amber facade bounce & soft lavender shadows
+    skyTop: hexToRgb('#4b8ad0'),
+    skyMid: hexToRgb('#9ac7ee'),
+    skyBottom: hexToRgb('#f7e5c6'),
+    fogColor: hexToRgb('#eae6dc'),
+    sunColor: hexToRgb('#ffe29e'),
+    hemiSky: hexToRgb('#dfeeff'),
+    hemiGround: hexToRgb('#9a828a'),
+    rimColor: hexToRgb('#f7b97c'),
+    bounceColor: hexToRgb('#f5a658'),
+    sunGlow: hexToRgb('#ffe49a'),
+    sunIntensityFactor: 1.2,
+    hemiIntensityFactor: 1.1,
+    rimIntensity: 0.32,
+    bounceIntensity: 0.48,
     starFactor: 0.0,
   },
   {
-    hour: 18.5, // Golden sunset
-    skyTop: hexToRgb('#354a73'),
-    skyMid: hexToRgb('#b6786a'),
-    skyBottom: hexToRgb('#f0a86b'),
-    fogColor: hexToRgb('#d29976'),
-    sunColor: hexToRgb('#ffaf60'),
-    hemiSky: hexToRgb('#e8b287'),
-    hemiGround: hexToRgb('#4d3834'),
-    rimColor: hexToRgb('#869ec9'),
-    sunGlow: hexToRgb('#ffc678'),
-    sunIntensityFactor: 0.9,
-    hemiIntensityFactor: 0.85,
+    hour: 16.5, // Cozy honey-gold afternoon — deep golden beams & warm ochre-amber facade glow
+    skyTop: hexToRgb('#4f80b8'),
+    skyMid: hexToRgb('#b6bed4'),
+    skyBottom: hexToRgb('#f7d8b0'),
+    fogColor: hexToRgb('#ecd6be'),
+    sunColor: hexToRgb('#ffd17d'),
+    hemiSky: hexToRgb('#ece0d6'),
+    hemiGround: hexToRgb('#9c7f85'),
+    rimColor: hexToRgb('#f7ad68'),
+    bounceColor: hexToRgb('#f79c4c'),
+    sunGlow: hexToRgb('#ffd788'),
+    sunIntensityFactor: 1.16,
+    hemiIntensityFactor: 1.05,
     rimIntensity: 0.36,
+    bounceIntensity: 0.52,
+    starFactor: 0.0,
+  },
+  {
+    hour: 18.5, // Golden sunset — deep amber reflection & mauve-plum shadow fill
+    skyTop: hexToRgb('#39507d'),
+    skyMid: hexToRgb('#c4806e'),
+    skyBottom: hexToRgb('#f6ab6c'),
+    fogColor: hexToRgb('#dfa37c'),
+    sunColor: hexToRgb('#ffa958'),
+    hemiSky: hexToRgb('#eeb68a'),
+    hemiGround: hexToRgb('#734f5c'),
+    rimColor: hexToRgb('#f59c64'),
+    bounceColor: hexToRgb('#ff8f48'),
+    sunGlow: hexToRgb('#ffc372'),
+    sunIntensityFactor: 0.95,
+    hemiIntensityFactor: 0.88,
+    rimIntensity: 0.38,
+    bounceIntensity: 0.5,
     starFactor: 0.14,
   },
   {
@@ -537,12 +558,14 @@ const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
     fogColor: hexToRgb('#444b66'),
     sunColor: hexToRgb('#c2b8d9'),
     hemiSky: hexToRgb('#7887ad'),
-    hemiGround: hexToRgb('#2a2b3d'),
-    rimColor: hexToRgb('#7a95c4'),
+    hemiGround: hexToRgb('#333048'),
+    rimColor: hexToRgb('#8a98c7'),
+    bounceColor: hexToRgb('#7c76a3'),
     sunGlow: hexToRgb('#cfbdd6'),
     sunIntensityFactor: 0.48,
     hemiIntensityFactor: 0.68,
     rimIntensity: 0.36,
+    bounceIntensity: 0.21,
     starFactor: 0.78,
   },
   {
@@ -553,12 +576,14 @@ const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
     fogColor: hexToRgb('#243550'),
     sunColor: hexToRgb('#b8cff2'),
     hemiSky: hexToRgb('#607da8'),
-    hemiGround: hexToRgb('#1f2535'),
+    hemiGround: hexToRgb('#25273d'),
     rimColor: hexToRgb('#6e90c7'),
+    bounceColor: hexToRgb('#6075a1'),
     sunGlow: hexToRgb('#cddff7'),
     sunIntensityFactor: 0.45,
     hemiIntensityFactor: 0.63,
     rimIntensity: 0.35,
+    bounceIntensity: 0.17,
     starFactor: 0.98,
   },
   {
@@ -569,32 +594,34 @@ const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
     fogColor: hexToRgb('#22334d'),
     sunColor: hexToRgb('#b6cdf0'),
     hemiSky: hexToRgb('#5e7aa8'),
-    hemiGround: hexToRgb('#1e2433'),
+    hemiGround: hexToRgb('#24263b'),
     rimColor: hexToRgb('#6c8ec4'),
+    bounceColor: hexToRgb('#5e739e'),
     sunGlow: hexToRgb('#cadcf5'),
     sunIntensityFactor: 0.44,
     hemiIntensityFactor: 0.62,
     rimIntensity: 0.34,
+    bounceIntensity: 0.16,
     starFactor: 1.0,
   },
 ];
 
-// Atmospheric weather tint targets
-const MIST_SKY_TOP = hexToRgb('#7f94a8');
-const MIST_SKY_MID = hexToRgb('#a8bac8');
-const MIST_SKY_BOTTOM = hexToRgb('#cfdbe3');
-const MIST_FOG = hexToRgb('#c4d2dc');
+// Atmospheric weather tint targets (pastel Cozy haze — never cold slate grey)
+const MIST_SKY_TOP = hexToRgb('#7c99ba');
+const MIST_SKY_MID = hexToRgb('#b3c7db');
+const MIST_SKY_BOTTOM = hexToRgb('#eae5dc');
+const MIST_FOG = hexToRgb('#dfdcd5');
 
 const MIST_NIGHT_SKY_TOP = hexToRgb('#1c2a3d');
 const MIST_NIGHT_SKY_MID = hexToRgb('#2d3f54');
 const MIST_NIGHT_SKY_BOTTOM = hexToRgb('#3d5166');
 const MIST_NIGHT_FOG = hexToRgb('#314459');
 
-const RAIN_SKY_TOP = hexToRgb('#4f6478');
-const RAIN_SKY_MID = hexToRgb('#74899c');
-const RAIN_SKY_BOTTOM = hexToRgb('#9db0bf');
-const RAIN_FOG = hexToRgb('#8ea3b4');
-const RAIN_SUN = hexToRgb('#cad8e6');
+const RAIN_SKY_TOP = hexToRgb('#5a728c');
+const RAIN_SKY_MID = hexToRgb('#869bb0');
+const RAIN_SKY_BOTTOM = hexToRgb('#bcc6cf');
+const RAIN_FOG = hexToRgb('#aebbc6');
+const RAIN_SUN = hexToRgb('#d8e2ec');
 
 const RAIN_NIGHT_SKY_TOP = hexToRgb('#131d2b');
 const RAIN_NIGHT_SKY_MID = hexToRgb('#1f2d3e');
@@ -631,10 +658,10 @@ export function evaluateDiurnalLighting(hours: number): DiurnalLightingSample {
   let elevationDeg: number;
   let azimuthDeg: number;
   if (!isNight) {
-    // Cozy diagonal European-village sun arc (~16° -> ~48° -> ~16°) for rich readable shadows
+    // Cozy afternoon-kissed European-village sun arc (~15° -> ~42.5° -> ~15°) so honey-gold beams rake across vertical facades & eaves
     const dayArc = clamp01((h - 5.5) / (19.75 - 5.5));
-    elevationDeg = 16 + Math.sin(dayArc * Math.PI) * 32;
-    azimuthDeg = lerp(72, -66, dayArc);
+    elevationDeg = 15 + Math.sin(dayArc * Math.PI) * 27.5;
+    azimuthDeg = lerp(74, -68, dayArc);
   } else {
     // Moon rises calmly at 19:45, arches overhead around 00:40, sets gently at 05:30
     const nightHour = h >= 19.75 ? h - 19.75 : h + (24 - 19.75);
@@ -666,10 +693,12 @@ export function evaluateDiurnalLighting(hours: number): DiurnalLightingSample {
     starFactor: lerp(prev.starFactor, next.starFactor, t),
     lightDirection: [dirX, dirY, dirZ],
     lightPosition: [dirX * radius, Math.max(8.5, dirY * radius), dirZ * radius],
-    rimPosition: [-dirX * rimRadius, lerp(13.5, 9.5, goldenFactor), -dirZ * rimRadius],
+    rimPosition: [-dirX * rimRadius, lerp(12.0, 8.2, goldenFactor), -dirZ * rimRadius],
+    bouncePosition: [-dirX * 23, -8.6, -dirZ * 23],
     sunIntensityFactor: lerp(prev.sunIntensityFactor, next.sunIntensityFactor, t),
     hemiIntensityFactor: lerp(prev.hemiIntensityFactor, next.hemiIntensityFactor, t),
     rimIntensity: lerp(prev.rimIntensity, next.rimIntensity, t),
+    bounceIntensity: lerp(prev.bounceIntensity, next.bounceIntensity, t),
     skyTop: lerpRgb(prev.skyTop, next.skyTop, t),
     skyMid: lerpRgb(prev.skyMid, next.skyMid, t),
     skyBottom: lerpRgb(prev.skyBottom, next.skyBottom, t),
@@ -678,6 +707,7 @@ export function evaluateDiurnalLighting(hours: number): DiurnalLightingSample {
     hemiSky: lerpRgb(prev.hemiSky, next.hemiSky, t),
     hemiGround: lerpRgb(prev.hemiGround, next.hemiGround, t),
     rimColor: lerpRgb(prev.rimColor, next.rimColor, t),
+    bounceColor: lerpRgb(prev.bounceColor, next.bounceColor, t),
     sunGlow: lerpRgb(prev.sunGlow, next.sunGlow, t),
   };
 }
@@ -790,6 +820,11 @@ export function evaluateWorldAtmosphere(
   const hemiSky = lerpRgb(diurnal.hemiSky, mistMid, fogFactor * 0.35 + rainFactor * 0.38);
   const hemiGround = lerpRgb(diurnal.hemiGround, rainFog, rainFactor * 0.22);
   const rimColor = lerpRgb(diurnal.rimColor, mistBot, fogFactor * 0.28);
+  const bounceColor = lerpRgb(
+    diurnal.bounceColor,
+    mistBot,
+    clamp01(fogFactor * 0.32 + rainFactor * 0.42)
+  );
   const sunGlow = lerpRgb(
     diurnal.sunGlow,
     mistBot,
@@ -802,11 +837,13 @@ export function evaluateWorldAtmosphere(
   const hemiIntensityFactor =
     diurnal.hemiIntensityFactor * (1 + fogFactor * 0.08 - rainFactor * 0.06);
   const rimIntensity = diurnal.rimIntensity * (1 - rainFactor * 0.25);
+  const bounceIntensity = diurnal.bounceIntensity * (1 - rainFactor * 0.32);
 
-  // Exponential fog density: subtle clear horizon -> lush atmospheric mist -> soft rain veil
-  const baseFog = options.baseFogDensity ?? 0.0044;
-  const mistBoost = fogFactor * 0.0118;
-  const rainFogBoost = rainFactor * 0.0052;
+  // Exponential fog density: luminous clear horizon -> pastel valley mist -> soft rain veil
+  // Kept gentle enough so distant 95-125 m 3D alpine peaks never flatten into solid grey triangles
+  const baseFog = options.baseFogDensity ?? 0.0024;
+  const mistBoost = fogFactor * 0.0046;
+  const rainFogBoost = rainFactor * 0.0034;
   const fogDensity = zoneWeights.isIndoor ? baseFog : baseFog + mistBoost + rainFogBoost;
 
   // Forest fireflies bloom gently at dusk & night, dampened during heavy rain
@@ -856,9 +893,11 @@ export function evaluateWorldAtmosphere(
     hemiSky,
     hemiGround,
     rimColor,
+    bounceColor,
     sunGlow,
     sunIntensityFactor,
     hemiIntensityFactor,
     rimIntensity,
+    bounceIntensity,
   };
 }

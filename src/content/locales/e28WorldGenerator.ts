@@ -190,9 +190,10 @@ export const E28_WORLD_GENERATOR_LOCALE_ADDITIONS: Readonly<
           high: 'Alta',
         },
         pathStyles: {
-          dirt: 'Tierra',
-          cobble: 'Adoquín',
-          curbed: 'Bordillo',
+          dirt: 'Sendero de tierra',
+          cobble: 'Tierra y piedra',
+          curbed: 'Empedrado con bordillo',
+          mossy_cobble: 'Empedrado con musgo',
         },
         rockDensities: {
           sparse: 'Escasa',
@@ -451,9 +452,10 @@ export const E28_WORLD_GENERATOR_LOCALE_ADDITIONS: Readonly<
           high: 'High',
         },
         pathStyles: {
-          dirt: 'Dirt',
-          cobble: 'Cobble',
-          curbed: 'Curbed',
+          dirt: 'Dirt trail',
+          cobble: 'Earth & stone',
+          curbed: 'Curbed cobble',
+          mossy_cobble: 'Mossy cobble',
         },
         rockDensities: {
           sparse: 'Sparse',
@@ -712,9 +714,10 @@ export const E28_WORLD_GENERATOR_LOCALE_ADDITIONS: Readonly<
           high: 'Alta',
         },
         pathStyles: {
-          dirt: 'Terra',
-          cobble: 'Pedra',
-          curbed: 'Meio-fio',
+          dirt: 'Trilha de terra',
+          cobble: 'Terra e pedra',
+          curbed: 'Calçamento com meio-fio',
+          mossy_cobble: 'Pedra com musgo',
         },
         rockDensities: {
           sparse: 'Esparsa',
@@ -972,9 +975,10 @@ export const E28_WORLD_GENERATOR_LOCALE_ADDITIONS: Readonly<
           high: '高',
         },
         pathStyles: {
-          dirt: '土道',
-          cobble: '石畳',
-          curbed: '縁石付き',
+          dirt: '土の小道',
+          cobble: '土と飛び石',
+          curbed: '縁石付き石畳',
+          mossy_cobble: '苔むした石畳',
         },
         rockDensities: {
           sparse: '少なめ',
@@ -1233,9 +1237,10 @@ export const E28_WORLD_GENERATOR_LOCALE_ADDITIONS: Readonly<
           high: 'उच्च',
         },
         pathStyles: {
-          dirt: 'मिट्टी',
-          cobble: 'पत्थर',
-          curbed: 'किनारी',
+          dirt: 'मिट्टी की पगडंडी',
+          cobble: 'मिट्टी और पत्थर',
+          curbed: 'किनारीदार पत्थर',
+          mossy_cobble: 'काईदार पत्थर',
         },
         rockDensities: {
           sparse: 'कम',

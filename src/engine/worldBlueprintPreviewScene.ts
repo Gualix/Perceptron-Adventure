@@ -157,6 +157,7 @@ const _atmoSunCol = new THREE.Color();
 const _atmoHemiSky = new THREE.Color();
 const _atmoHemiGround = new THREE.Color();
 const _atmoRimCol = new THREE.Color();
+const _atmoBounceCol = new THREE.Color();
 const _atmoGlowCol = new THREE.Color();
 const _atmoPalScratch = new THREE.Color();
 
@@ -424,7 +425,7 @@ export function createBlueprintPreviewScene(
   let lastAtmosphereEval: AtmosphereEvaluation = evaluateWorldAtmosphere(weatherState, {
     biome: initialBlueprint.biome,
     ambientParticlesEnabled,
-    baseFogDensity: 0.004,
+    baseFogDensity: 0.0024,
   });
 
   const renderer = new THREE.WebGLRenderer({
@@ -441,7 +442,7 @@ export function createBlueprintPreviewScene(
 
   const scene = new THREE.Scene();
   let theme = DIORAMA_PALETTE_THEMES[currentPalette];
-  scene.fog = new THREE.FogExp2(theme.fogColor, 0.004);
+  scene.fog = new THREE.FogExp2(theme.fogColor, 0.0024);
 
   const skyDome = createSkyDome(theme);
   scene.add(skyDome.mesh);
@@ -464,9 +465,14 @@ export function createBlueprintPreviewScene(
   sunLight.shadow.normalBias = 0.048;
   scene.add(sunLight);
 
-  const rimLight = new THREE.DirectionalLight(theme.rimColor, 0.28);
-  rimLight.position.set(-24, 14, -22);
+  const rimLight = new THREE.DirectionalLight(theme.rimColor, 0.32);
+  rimLight.position.set(-24, 12, -22);
   scene.add(rimLight);
+
+  const underBounceLight = new THREE.DirectionalLight('#f5a658', 0.48);
+  underBounceLight.castShadow = false;
+  underBounceLight.position.set(-19, -8.6, -17);
+  scene.add(underBounceLight);
 
   const weatherParticles = createWeatherParticleSystem(
     currentQuality,
@@ -484,7 +490,7 @@ export function createBlueprintPreviewScene(
     const evaluation = evaluateWorldAtmosphere(weatherState, {
       biome: currentBlueprint.biome,
       ambientParticlesEnabled: ambientParticlesEnabled && currentLayers.atmosphere,
-      baseFogDensity: 0.004,
+      baseFogDensity: 0.0024,
     });
     lastAtmosphereEval = evaluation;
 
@@ -516,6 +522,10 @@ export function createBlueprintPreviewScene(
       rimLight.position.set(-13.5, 7.5, 4.5);
       rimLight.color.set('#ffc27a');
       rimLight.intensity = 0.34 + night * 0.14 + golden * 0.08;
+
+      underBounceLight.position.set(2.5, -9.5, 3.5);
+      underBounceLight.color.set(interiorBias?.bounceGround ?? '#c88d5c');
+      underBounceLight.intensity = 0.16;
 
       if (scene.fog instanceof THREE.FogExp2) {
         _atmoFogCol.set('#efe3ce');
@@ -558,11 +568,25 @@ export function createBlueprintPreviewScene(
       hemiLight.groundColor.set(theme.hemiGround);
       hemiLight.intensity = 0.9;
       rimLight.color.set(theme.rimColor);
-      rimLight.intensity = 0.28;
+      rimLight.intensity = 0.32;
+      underBounceLight.position.set(-19, -8.6, -17);
+      underBounceLight.color.set('#f5a658');
+      underBounceLight.intensity = 0.46;
       if (scene.fog instanceof THREE.FogExp2) {
         scene.fog.color.set(theme.fogColor);
-        scene.fog.density = 0.004;
+        scene.fog.density = 0.0024;
       }
+      _atmoSunDir.set(28, 38, 22).normalize();
+      _atmoSunCol.set(theme.sunColor);
+      _atmoSkyBot.set(theme.skyBottom);
+      _atmoFogCol.set(theme.fogColor);
+      activeZone?.updateSolarLighting?.(
+        _atmoSunDir,
+        _atmoSunCol,
+        _atmoSkyBot,
+        _atmoFogCol,
+        0.25
+      );
       return;
     }
 
@@ -596,6 +620,11 @@ export function createBlueprintPreviewScene(
       evaluation.rimColor.r,
       evaluation.rimColor.g,
       evaluation.rimColor.b
+    );
+    _atmoBounceCol.setRGB(
+      evaluation.bounceColor.r,
+      evaluation.bounceColor.g,
+      evaluation.bounceColor.b
     );
 
     _atmoSkyTop.setRGB(evaluation.skyTop.r, evaluation.skyTop.g, evaluation.skyTop.b);
@@ -652,6 +681,14 @@ export function createBlueprintPreviewScene(
     );
     rimLight.color.copy(_atmoRimCol);
     rimLight.intensity = evaluation.rimIntensity;
+
+    underBounceLight.position.set(
+      evaluation.diurnal.bouncePosition[0],
+      evaluation.diurnal.bouncePosition[1],
+      evaluation.diurnal.bouncePosition[2]
+    );
+    underBounceLight.color.copy(_atmoBounceCol);
+    underBounceLight.intensity = evaluation.bounceIntensity;
 
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(_atmoFogCol);

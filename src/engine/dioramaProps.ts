@@ -19,16 +19,29 @@ import {
   smoothstepRange,
 } from '../core/aldeaTerrainMath';
 import {
-  COZY_CLASICA_PALETTE,
+  COZY_BALANCED_SPRING_PALETTE,
   computeCozyPathEdgeBlend,
   sampleCozyRegionalField,
 } from '../core/cozyTerrainPalette';
+import type { RenderQualityPreset } from '../core/engineBenchmark';
 import type { DioramaPalette } from '../core/settings';
+import {
+  buildCozyFloatingPedestal,
+  createDefaultCozyPedestalPalette,
+} from './cozyFloatingPedestal';
 import {
   applyCozyPainterlySurface,
   updateCozySurfacePalette,
 } from './cozySurfaceMaterials';
 import {
+  buildCozyFlowerPlanterGeometry,
+  buildCozyGableHalfTimberGeometry,
+  buildCozyStripedAwningGeometry,
+  buildCozySwallowtailBannerGeometry,
+  buildCozyWallTimberFrameGeometry,
+} from './cozyBlock2Kit';
+import {
+  buildCozyWaterfallSpraySpecs,
   createCozyWaterfallSplashMesh,
   createCozyWaterMaterial,
   type CozyWaterfallSplashRibbonSpec,
@@ -204,25 +217,25 @@ export const DIORAMA_PALETTE_THEMES: Readonly<
   Record<DioramaPalette, DioramaPaletteTheme>
 > = {
   adventure: {
-    skyTop: '#528bc6',
-    skyMid: '#9dc4e8',
-    skyBottom: '#e2eef8',
-    fogColor: '#d7e4ef',
-    sunColor: '#ffefc8',
-    sunIntensity: 1.56,
-    hemiSky: '#e0eef9',
-    hemiGround: '#889656',
-    hemiIntensity: 0.84,
-    rimColor: '#c4dcef',
-    grassPrimary: COZY_CLASICA_PALETTE.meadowGreen,
-    grassSecondary: COZY_CLASICA_PALETTE.oliveGreen,
-    sandPath: COZY_CLASICA_PALETTE.ochreEarth,
-    strataColors: ['#9e6f52', '#825943', '#664638', '#4c3630'],
-    waterColor: '#367d82',
-    waterGlow: '#5c9fa3',
-    roofPrimary: '#b55642',
-    roofSecondary: '#346966',
-    foliageTints: ['#68993f', '#83ae48', '#567c38', '#9ab44c'],
+    skyTop: '#4c8cd0',
+    skyMid: '#9cc8ee',
+    skyBottom: '#f7e5c6',
+    fogColor: '#e9e5dc',
+    sunColor: '#ffe29e',
+    sunIntensity: 1.64,
+    hemiSky: '#dcecff',
+    hemiGround: '#9a828a',
+    hemiIntensity: 0.88,
+    rimColor: '#f6b678',
+    grassPrimary: COZY_BALANCED_SPRING_PALETTE.meadowGreen,
+    grassSecondary: COZY_BALANCED_SPRING_PALETTE.oliveGreen,
+    sandPath: COZY_BALANCED_SPRING_PALETTE.ochreEarth,
+    strataColors: ['#b57952', '#996244', '#7c4e3b', '#5d3b31'],
+    waterColor: '#35858c',
+    waterGlow: '#62b3b8',
+    roofPrimary: '#cf5745',
+    roofSecondary: '#38706c',
+    foliageTints: ['#69a03f', '#88b848', '#568038', '#9ec04d'],
   },
   dusk: {
     skyTop: '#222b3d',
@@ -346,7 +359,7 @@ export function createSkyDome(theme: DioramaPaletteTheme): SkyDomeHandle {
     `,
   });
 
-  const geometry = new THREE.SphereGeometry(140, 24, 16);
+  const geometry = new THREE.SphereGeometry(268, 24, 16);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'SkyGradientDome';
   mesh.frustumCulled = false;
@@ -518,7 +531,7 @@ export function buildHighAltitudeClouds(
   };
 
   const cloudMat = new THREE.MeshStandardMaterial({
-    color: theme.skyBottom,
+    color: '#ffffff',
     roughness: 0.94,
     metalness: 0.0,
     flatShading: true,
@@ -531,6 +544,7 @@ export function buildHighAltitudeClouds(
     readonly scaleX: number;
     readonly scaleY: number;
     readonly scaleZ: number;
+    readonly isCrown: boolean;
   }
 
   interface CloudClusterSpec {
@@ -546,39 +560,68 @@ export function buildHighAltitudeClouds(
   const cloudRadii: number[] = [];
   let totalLobes = 0;
 
-  const cloudCount = 7;
+  const cloudCount = 8;
   for (let i = 0; i < cloudCount; i += 1) {
-    const lobeCount = 3 + (i % 2);
+    const baseLobes = 4 + (i % 2);
     const lobes: CloudLobeSpec[] = [];
-    for (let j = 0; j < lobeCount; j += 1) {
-      const t = j / Math.max(1, lobeCount - 1) - 0.5;
-      const r = 2.6 - Math.abs(t) * 1.1;
+    for (let j = 0; j < baseLobes; j += 1) {
+      const t = j / Math.max(1, baseLobes - 1) - 0.5;
+      const r = 2.75 - Math.abs(t) * 1.05;
       lobes.push({
-        localX: t * 5.2,
-        localY: (1 - Math.abs(t) * 1.4) * 0.6,
-        localZ: j % 2 === 0 ? 0.5 : -0.5,
-        scaleX: r * 1.45,
-        scaleY: r * 0.58,
-        scaleZ: r * 1.05,
+        localX: t * 5.4,
+        localY: (1 - Math.abs(t) * 1.2) * 0.45,
+        localZ: j % 2 === 0 ? 0.55 : -0.55,
+        scaleX: r * 1.38,
+        scaleY: r * 0.78,
+        scaleZ: r * 1.12,
+        isCrown: false,
       });
       totalLobes += 1;
     }
+    // Upper plump cumulus crown puff giving authentic Cozy 3D cloud volume
+    lobes.push({
+      localX: i % 2 === 0 ? 0.4 : -0.4,
+      localY: 1.55,
+      localZ: 0.1,
+      scaleX: 2.35,
+      scaleY: 1.52,
+      scaleZ: 1.95,
+      isCrown: true,
+    });
+    totalLobes += 1;
+
     const radius = 50 + rand() * 20;
-    const baseY = 21.5 + rand() * 7.5;
+    const baseY = 21.5 + rand() * 7.2;
     const angle = (i / cloudCount) * Math.PI * 2 + rand() * 0.4;
-    const speed = 0.008 + rand() * 0.007;
+    const speed = 0.008 + rand() * 0.006;
     cloudAltitudes.push(baseY);
     cloudRadii.push(radius);
     clusters.push({ radius, baseY, speed, angle, lobes });
   }
 
   const cloudMesh = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.IcosahedronGeometry(1, 1),
     cloudMat,
     totalLobes
   );
   cloudMesh.name = 'HighAltitudeCloudInstances';
   cloudMesh.frustumCulled = false;
+
+  const tintClouds = (activeTheme: DioramaPaletteTheme) => {
+    const skyBot = new THREE.Color(activeTheme.skyBottom);
+    const crownCol = new THREE.Color('#fdf9f2').lerp(skyBot, 0.26);
+    const bellyCol = new THREE.Color('#eae4ec').lerp(skyBot, 0.44);
+    let idx = 0;
+    for (let c = 0; c < clusters.length; c += 1) {
+      for (const lobe of clusters[c].lobes) {
+        cloudMesh.setColorAt(idx, lobe.isCrown ? crownCol : bellyCol);
+        idx += 1;
+      }
+    }
+    if (cloudMesh.instanceColor) {
+      cloudMesh.instanceColor.needsUpdate = true;
+    }
+  };
 
   const syncMatrices = (elapsed: number) => {
     let idx = 0;
@@ -606,6 +649,7 @@ export function buildHighAltitudeClouds(
     cloudMesh.instanceMatrix.needsUpdate = true;
   };
   syncMatrices(0);
+  tintClouds(theme);
   group.add(cloudMesh);
 
   return {
@@ -621,7 +665,7 @@ export function buildHighAltitudeClouds(
       syncMatrices(elapsed);
     },
     applyPalette(nextTheme: DioramaPaletteTheme) {
-      cloudMat.color.set(nextTheme.skyBottom);
+      tintClouds(nextTheme);
     },
   };
 }
@@ -984,15 +1028,6 @@ export function buildAldeaBrisaTerrain(
   group.name = 'AldeaBrisaExpandedTerrain';
 
   const mainTopY = ALDEA_MAIN_TOP_Y;
-  // Single watertight stitched multi-strata cliff material (saves 3 DC & guarantees 0 rim gaps!)
-  const cliffMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const strataMaterials: readonly THREE.MeshStandardMaterial[] = [cliffMat];
 
   // 1. Cozy Low Poly smooth-shaded alpine painterly meadow terrain (multi-layer splat + organic gradients, 1 DC)
   const grassPrimaryMat = applyCozyPainterlySurface(
@@ -1130,113 +1165,60 @@ export function buildAldeaBrisaTerrain(
     indices.push(a, d, c);
   }
 
-  // Watertight 76-segment cliff underside stitched 1:1 directly to skirtBottomRing (ZERO gaps, ZERO waterfall shards, 1 DC!)
-  const cliffIndexedPos: number[] = [];
-  const cliffIndices: number[] = [];
-  // 5 concentric rings from exact grass skirt seam down to deep volcanic spire
-  // [radialScale, targetY, cragAmp, yJitterAmp]
-  const cliffRingSpecs: readonly [number, number, number, number][] = [
-    [1.0, 0, 0, 0], // Ring 0: exact 1:1 stitched seam collar tucked +0.06 m inside grass skirt
-    [0.945, -1.65, 0.022, 0.16], // Ring 1: upper terracotta soil & root shoulder
-    [0.815, -4.65, 0.036, 0.34], // Ring 2: mid-cliff warm clay & basalt shelf
-    [0.575, -8.85, 0.052, 0.48], // Ring 3: lower craggy volcanic slate strata
-    [0.275, -13.6, 0.068, 0.52], // Ring 4: deep floating island tapered spire
-  ];
-
-  for (let rIdx = 0; rIdx < cliffRingSpecs.length; rIdx += 1) {
-    const [radScale, targetY, cragAmp, yJit] = cliffRingSpecs[rIdx];
-    for (let s = 0; s < segs; s += 1) {
-      const [bx, by, bz] = skirtBottomRing[s];
-      if (rIdx === 0) {
-        // Tuck 0.06 m strictly behind grass skirt lip so zero hairline gap can ever appear
-        cliffIndexedPos.push(bx * 0.999, by + 0.06, bz * 0.999);
-      } else {
-        const angle = (s / segs) * Math.PI * 2;
-        const crag =
-          1 +
-          Math.sin(angle * 11 + rIdx * 1.9) * cragAmp +
-          Math.cos(angle * 7 - rIdx * 1.3) * (cragAmp * 0.72);
-        const yOff =
-          Math.sin(angle * 9 + rIdx * 2.4) * yJit +
-          Math.cos(angle * 5 - rIdx * 1.7) * (yJit * 0.55);
-        // Ring 1 still follows carved riverbed dip slightly so cliff rock stays smoothly tucked below waterfall
-        const yVal = rIdx === 1 ? Math.min(by - 1.15, targetY + yOff) : targetY + yOff;
-        cliffIndexedPos.push(bx * radScale * crag, yVal, bz * radScale * crag);
-      }
-    }
-  }
-  const cliffApexIdx = cliffIndexedPos.length / 3;
-  cliffIndexedPos.push(0, -17.4, 0);
-
-  for (let rIdx = 0; rIdx < cliffRingSpecs.length - 1; rIdx += 1) {
-    const r0 = rIdx * segs;
-    const r1 = (rIdx + 1) * segs;
-    for (let s = 0; s < segs; s += 1) {
-      const next = (s + 1) % segs;
-      const a = r0 + s;
-      const b = r0 + next;
-      const c = r1 + s;
-      const d = r1 + next;
-      if ((rIdx + s) % 2 === 0) {
-        cliffIndices.push(a, b, d);
-        cliffIndices.push(a, d, c);
-      } else {
-        cliffIndices.push(a, b, c);
-        cliffIndices.push(b, d, c);
-      }
-    }
-  }
-  const lastCliffRingStart = (cliffRingSpecs.length - 1) * segs;
+  // Unified Cozy Low Poly stepped rock cone with horizontal strata terraces, vertical stone buttresses,
+  // exposed woody roots, overhanging scalloped 3D grass turf lip, floral vines & floating shards (3 DC total)
+  const aldeaRimPoints: THREE.Vector3[] = [];
+  const aldeaSeamPoints: THREE.Vector3[] = [];
   for (let s = 0; s < segs; s += 1) {
-    const next = (s + 1) % segs;
-    cliffIndices.push(lastCliffRingStart + s, lastCliffRingStart + next, cliffApexIdx);
-  }
-
-  const cliffIndexedGeo = new THREE.BufferGeometry();
-  cliffIndexedGeo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(cliffIndexedPos, 3)
-  );
-  cliffIndexedGeo.setIndex(cliffIndices);
-  const cliffGeo = cliffIndexedGeo.toNonIndexed();
-  cliffIndexedGeo.dispose();
-  cliffGeo.computeVertexNormals();
-
-  const cliffPosAttr = cliffGeo.attributes.position as THREE.BufferAttribute;
-  const cliffNormAttr = cliffGeo.attributes.normal as THREE.BufferAttribute;
-  const cliffTriCount = cliffPosAttr.count / 3;
-  const cliffFaceColors = new Float32Array(cliffPosAttr.count * 3);
-  const cliffColorAttr = new THREE.BufferAttribute(cliffFaceColors, 3);
-  cliffGeo.setAttribute('color', cliffColorAttr);
-
-  const cliffTriCy = new Float32Array(cliffTriCount);
-  const cliffTriSun = new Float32Array(cliffTriCount);
-  const cliffTriHash = new Float32Array(cliffTriCount);
-  for (let t = 0; t < cliffTriCount; t += 1) {
-    const v0 = t * 3;
-    const cx =
-      (cliffPosAttr.getX(v0) + cliffPosAttr.getX(v0 + 1) + cliffPosAttr.getX(v0 + 2)) / 3;
-    const cy =
-      (cliffPosAttr.getY(v0) + cliffPosAttr.getY(v0 + 1) + cliffPosAttr.getY(v0 + 2)) / 3;
-    const cz =
-      (cliffPosAttr.getZ(v0) + cliffPosAttr.getZ(v0 + 1) + cliffPosAttr.getZ(v0 + 2)) / 3;
-    cliffTriCy[t] = cy;
-    cliffTriSun[t] = THREE.MathUtils.clamp(
-      cliffNormAttr.getX(v0) * 0.55 +
-        cliffNormAttr.getY(v0) * 0.35 +
-        cliffNormAttr.getZ(v0) * 0.35,
-      -0.6,
-      0.6
+    const oIdx = (outerRingStart + s) * 3;
+    aldeaRimPoints.push(
+      new THREE.Vector3(
+        indexedPositions[oIdx],
+        indexedPositions[oIdx + 1],
+        indexedPositions[oIdx + 2]
+      )
     );
-    cliffTriHash[t] = hash2D(cx * 2.13 + t * 0.17, cz * 2.41 - cy * 0.73);
+    const [bx, by, bz] = skirtBottomRing[s];
+    aldeaSeamPoints.push(new THREE.Vector3(bx, by, bz));
   }
-
-  const cliffMesh = new THREE.Mesh(cliffGeo, cliffMat);
-  cliffMesh.name = 'AldeaBrisaWatertightCliff';
-  cliffMesh.receiveShadow = true;
-  cliffMesh.userData.stitchedSegments = segs;
-  cliffMesh.userData.watertightRim = true;
-  group.add(cliffMesh);
+  const resolveAldeaPedestalPalette = (activeTheme: DioramaPaletteTheme) => {
+    const top = new THREE.Color(activeTheme.grassPrimary)
+      .offsetHSL(-0.03, 0.04, 0.08)
+      .getHexString();
+    return createDefaultCozyPedestalPalette({
+      turfTopHex: `#${top}`,
+      turfMidHex: activeTheme.grassPrimary,
+      turfShadeHex: activeTheme.grassSecondary,
+      strataHexes: activeTheme.strataColors,
+      buttressStoneHex: '#a89a8c',
+      rootWoodHex: '#6e472b',
+    });
+  };
+  const aldeaPedestal = buildCozyFloatingPedestal({
+    rimPoints: aldeaRimPoints,
+    seamPoints: aldeaSeamPoints,
+    seed: 40419,
+    palette: resolveAldeaPedestalPalette(theme),
+    includeCliffSpire: true,
+    floralVines: true,
+    underShardCount: 12,
+    shouldSkipRimPoint: (rx, rz) =>
+      rx < -4.0 && getRioBrisaChannelDistance(rx, rz).absDistFromSpine < 3.6,
+    overhangMeshName: 'AldeaBrisaCozyRimOverhang',
+    cliffMeshName: 'AldeaBrisaWatertightCliff',
+    shardsMeshName: 'AldeaBrisaFloatingUnderShards',
+  });
+  const cliffMat =
+    (aldeaPedestal.cliffMesh?.material as THREE.MeshStandardMaterial | undefined) ??
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.03,
+      flatShading: true,
+    });
+  const strataMaterials: readonly THREE.MeshStandardMaterial[] = [cliffMat];
+  group.add(aldeaPedestal.group);
 
   // Keep indexed smooth-shaded Cozy Low Poly geometry so triangle edges soften into continuous organic gradients
   const terrainGeo = new THREE.BufferGeometry();
@@ -1511,41 +1493,10 @@ export function buildAldeaBrisaTerrain(
 
     colorAttr.needsUpdate = true;
 
-    // Recolor the watertight 76-segment cliff strata dynamically with organic rock facets & mossy upper shoulders
-    const cStrata = activeTheme.strataColors.map((hex) => new THREE.Color(hex));
-    const cCliffMoss = cGrassShade.clone().lerp(cStrata[0], 0.55);
-    for (let t = 0; t < cliffTriCount; t += 1) {
-      const cy = cliffTriCy[t];
-      const fHash = cliffTriHash[t];
-      const depthBand = cy > -2.0 ? 0 : cy > -5.5 ? 1 : cy > -10.2 ? 2 : 3;
-      tmpCol.copy(cStrata[depthBand % cStrata.length]);
-      if (depthBand < 3) {
-        const nextCol = cStrata[(depthBand + 1) % cStrata.length];
-        tmpCol.lerp(nextCol, fHash * 0.28);
-      }
-      if (depthBand === 0 && fHash > 0.62) {
-        tmpCol.lerp(cCliffMoss, 0.34);
-      }
-      const shade = 0.9 + fHash * 0.18 + cliffTriSun[t] * 0.14;
-      tmpCol.multiplyScalar(shade);
-      const baseIdx = t * 9;
-      cliffFaceColors[baseIdx] = tmpCol.r;
-      cliffFaceColors[baseIdx + 1] = tmpCol.g;
-      cliffFaceColors[baseIdx + 2] = tmpCol.b;
-      cliffFaceColors[baseIdx + 3] = tmpCol.r;
-      cliffFaceColors[baseIdx + 4] = tmpCol.g;
-      cliffFaceColors[baseIdx + 5] = tmpCol.b;
-      cliffFaceColors[baseIdx + 6] = tmpCol.r;
-      cliffFaceColors[baseIdx + 7] = tmpCol.g;
-      cliffFaceColors[baseIdx + 8] = tmpCol.b;
-    }
-    cliffColorAttr.needsUpdate = true;
-
     // Sync theme-calibrated alpine limestone, compacted earth & moss colors into live shader uniforms
+    const cStrata0 = new THREE.Color(activeTheme.strataColors[0]);
     const fogCol = new THREE.Color(activeTheme.fogColor);
-    const rockColor = new THREE.Color('#9e988c')
-      .lerp(cStrata[0], 0.24)
-      .lerp(fogCol, 0.16);
+    const rockColor = new THREE.Color('#9e988c').lerp(cStrata0, 0.24).lerp(fogCol, 0.16);
     const earthColor = sandCol;
     const mossColor = secondary.clone().lerp(primary, 0.32).multiplyScalar(0.84);
 
@@ -1557,6 +1508,7 @@ export function buildAldeaBrisaTerrain(
     updateCozySurfacePalette(sandPathMat, {
       earthColor,
     });
+    aldeaPedestal.applyPalette(resolveAldeaPedestalPalette(activeTheme));
   };
 
   applyTerrainPalette(theme);
@@ -1600,7 +1552,17 @@ export function buildAldeaBrisaTerrain(
   const wfTanZ = wfDirX;
   const wfYaw = Math.atan2(wfDirX, wfDirZ);
 
-  const splashRibbons: CozyWaterfallSplashRibbonSpec[] = [];
+  const splashRibbons: CozyWaterfallSplashRibbonSpec[] = [
+    ...buildCozyWaterfallSpraySpecs({
+      x: lipEndX,
+      waterY: RIO_BRISA_WATER_Y,
+      z: lipEndZ,
+      flowAngleY: wfYaw,
+      spanWidth: 3.16,
+      plungeDepth: 6.2,
+      seed: 2.3,
+    }),
+  ];
   const pushSprayRibbon = (
     outDist: number,
     across: number,
@@ -1682,6 +1644,7 @@ export function buildAldeaBrisaTerrain(
 
   const updateWater = (elapsed: number) => {
     cozyWater.update(elapsed, false);
+    aldeaPedestal.update(elapsed, false);
   };
 
   const updateSunLighting = (
@@ -1742,36 +1705,48 @@ export function buildWindTurbine(scale = 1.0): WindTurbineBuild {
     metalness: 0.08,
     flatShading: true,
   });
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: '#d95343',
-    roughness: 0.84,
-    metalness: 0.04,
+  const towerMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.8,
+    metalness: 0.07,
     flatShading: true,
   });
 
-  // Base concrete footing + red warning band + tapered tower
+  const paintPart = (geo: THREE.BufferGeometry, hex: string): THREE.BufferGeometry => {
+    const col = new THREE.Color(hex);
+    const count = geo.getAttribute('position').count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      colors[i * 3] = col.r;
+      colors[i * 3 + 1] = col.g;
+      colors[i * 3 + 2] = col.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    return geo;
+  };
+
+  // Base concrete footing + red warning band + tapered tower merged into 1 draw call
   const towerGeos: THREE.BufferGeometry[] = [];
   const footing = new THREE.CylinderGeometry(0.52, 0.68, 0.45, 8);
   footing.translate(0, 0.22, 0);
-  towerGeos.push(footing);
+  towerGeos.push(paintPart(footing, '#eef2f5'));
 
   const mast = new THREE.CylinderGeometry(0.18, 0.44, 6.8, 8);
   mast.translate(0, 3.65, 0);
-  towerGeos.push(mast);
+  towerGeos.push(paintPart(mast, '#eef2f5'));
 
   const nacelle = new THREE.BoxGeometry(0.56, 0.52, 1.15);
   nacelle.translate(0, 7.12, -0.08);
-  towerGeos.push(nacelle);
-
-  const towerMesh = new THREE.Mesh(mergeStaticGeometries(towerGeos), whiteMat);
-  towerMesh.castShadow = true;
-  towerMesh.receiveShadow = true;
-  group.add(towerMesh);
+  towerGeos.push(paintPart(nacelle, '#eef2f5'));
 
   const stripeGeo = new THREE.CylinderGeometry(0.4, 0.43, 0.42, 8);
   stripeGeo.translate(0, 1.15, 0);
-  const stripeMesh = new THREE.Mesh(stripeGeo, stripeMat);
-  group.add(stripeMesh);
+  towerGeos.push(paintPart(stripeGeo, '#d95343'));
+
+  const towerMesh = new THREE.Mesh(mergeVertexColoredGeometries(towerGeos), towerMat);
+  towerMesh.castShadow = true;
+  towerMesh.receiveShadow = true;
+  group.add(towerMesh);
 
   // Rotating 3-blade rotor hub (noseCone merged with blades -> 1 draw call per rotor)
   const rotorHub = new THREE.Group();
@@ -1803,6 +1778,7 @@ export function buildWindTurbine(scale = 1.0): WindTurbineBuild {
 export interface ScenicArenalHorizonHandle {
   readonly group: THREE.Group;
   readonly applyPalette: (theme: DioramaPaletteTheme) => void;
+  readonly applyQuality?: (quality: RenderQualityPreset) => void;
   readonly update: (dt: number, elapsed: number, reducedMotion: boolean) => void;
   readonly updateSolarLighting: (
     sunDirection: THREE.Vector3,
@@ -2069,7 +2045,7 @@ export function buildScenicArenalHorizon(
   lakeMesh.name = 'ScenicArenalLake';
   group.add(lakeMesh);
 
-  // 2. Subdivided sculpted green rolling foothills with deep extended bases into the cloud sea (1 DC)
+  // 2. Subdivided sculpted green rolling foothills around the valley horizon with deep bases into the cloud sea (1 DC)
   const foothillSpecs: readonly [number, number, number, number, number][] = [
     [-46, -58, 26, 22.0, 1.3],
     [-22, -62, 22.5, 20.0, 2.7],
@@ -2077,9 +2053,13 @@ export function buildScenicArenalHorizon(
     [42, -56, 28.5, 22.7, 5.5],
     [62, -46, 24.5, 20.7, 6.9],
     [-62, -42, 24.5, 20.9, 8.2],
+    [72, 16, 25.0, 19.8, 9.4],
+    [-74, 20, 24.0, 19.4, 10.6],
+    [38, 66, 23.5, 18.8, 11.8],
+    [-42, 64, 24.5, 19.2, 13.0],
   ];
   const foothillGeos = foothillSpecs.map(([x, z, r, h, seed]) =>
-    buildSculptedHorizonPeakGeometry(r * 0.12, r, h, 10, 5, x, -15.0, z, 0.15, seed)
+    buildSculptedHorizonPeakGeometry(r * 0.12, r, h, 10, 5, x, -15.5, z, 0.15, seed)
   );
   const foothills = createFacetedHorizonMesh(
     'ScenicArenalFoothills',
@@ -2088,17 +2068,23 @@ export function buildScenicArenalHorizon(
   );
   group.add(foothills.mesh);
 
-  // 3. Distant faceted alpine mountain range with deep skirts submerged in lower cloud sea (1 DC)
+  // 3. Distant 360° faceted Cozy Low Poly alpine mountain range emerging from the cloud sea (1 DC)
   const mountainSpecs: readonly [number, number, number, number, number][] = [
-    [-58, -96, 36, 34.5, 11.1],
-    [-34, -104, 34, 37.5, 12.7],
-    [28, -106, 36, 36.5, 14.3],
-    [56, -98, 34, 32.5, 15.9],
-    [-82, -82, 32, 29.5, 17.5],
-    [80, -80, 32, 30.5, 19.1],
+    [-58, -96, 36, 35.5, 11.1],
+    [-34, -104, 34, 38.5, 12.7],
+    [28, -106, 36, 37.5, 14.3],
+    [56, -98, 34, 33.5, 15.9],
+    [-82, -82, 32, 30.5, 17.5],
+    [80, -80, 32, 31.5, 19.1],
+    [102, -16, 35, 31.0, 20.7],
+    [-104, -12, 35, 30.2, 22.3],
+    [92, 58, 33, 28.8, 23.9],
+    [-90, 62, 34, 29.4, 25.5],
+    [22, 106, 35, 28.5, 27.1],
+    [-28, 104, 34, 29.0, 28.7],
   ];
   const mountainGeos = mountainSpecs.map(([x, z, r, h, seed]) =>
-    buildSculptedHorizonPeakGeometry(r * 0.07, r, h, 8, 5, x, -15.5, z, 0.17, seed)
+    buildSculptedHorizonPeakGeometry(r * 0.07, r, h, 9, 5, x, -15.5, z, 0.17, seed)
   );
   const mountains = createFacetedHorizonMesh(
     'ScenicArenalMountains',
@@ -2235,17 +2221,37 @@ export function buildScenicArenalHorizon(
   mistSeaMesh.renderOrder = 1;
   group.add(mistSeaMesh);
 
-  // 7. Stylized Low Poly Drifting Lower Cloud-Sea Banks cushioning all distant mountain valleys (1 DC)
+  // 7. Double-Layer Volumetric Cozy Low Poly Cumulus Cloud Sea (7-lobe pillows, 1 single GPU InstancedMesh DC):
+  //    - Layer 1 (cradle): plump cumulus pillows hugging the lower cliff spire & catching waterfall plunge mist
+  //    - Layer 2 (valley): broad multi-altitude fluffy cloud carpet filling the surrounding alpine valley
   const lowerCloudMat = new THREE.MeshStandardMaterial({
-    color: '#f2f6fa',
+    color: '#ffffff',
     roughness: 0.94,
     metalness: 0.01,
     flatShading: true,
-    transparent: true,
-    opacity: 0.88,
   });
-  const lowerCloudGeo = new THREE.DodecahedronGeometry(1.0, 0);
+  const lowerCloudGeo = new THREE.IcosahedronGeometry(1.0, 1);
+  type LowerCloudLobeTier = 'crown' | 'mid' | 'belly';
+  interface LowerCloudLobeOffset {
+    readonly lx: number;
+    readonly ly: number;
+    readonly lz: number;
+    readonly sx: number;
+    readonly sy: number;
+    readonly sz: number;
+    readonly tier: LowerCloudLobeTier;
+  }
+  const CLOUD_BANK_LOBES: readonly LowerCloudLobeOffset[] = [
+    { lx: 0.0, ly: 0.24, lz: 0.0, sx: 0.84, sy: 1.14, sz: 0.86, tier: 'crown' },
+    { lx: 0.22, ly: 0.48, lz: 0.08, sx: 0.56, sy: 1.04, sz: 0.58, tier: 'crown' },
+    { lx: -0.24, ly: 0.36, lz: -0.09, sx: 0.52, sy: 0.94, sz: 0.54, tier: 'crown' },
+    { lx: -0.48, ly: 0.04, lz: 0.14, sx: 0.68, sy: 0.86, sz: 0.7, tier: 'mid' },
+    { lx: 0.48, ly: 0.02, lz: -0.12, sx: 0.66, sy: 0.84, sz: 0.68, tier: 'mid' },
+    { lx: -0.22, ly: -0.2, lz: -0.18, sx: 0.78, sy: 0.64, sz: 0.78, tier: 'belly' },
+    { lx: 0.24, ly: -0.22, lz: 0.18, sx: 0.76, sy: 0.62, sz: 0.76, tier: 'belly' },
+  ];
   interface LowerCloudBank {
+    readonly layer: 'cradle' | 'valley';
     readonly baseAngle: number;
     readonly radius: number;
     readonly y: number;
@@ -2254,55 +2260,170 @@ export function buildScenicArenalHorizon(
     readonly sz: number;
     readonly rotY: number;
     readonly speed: number;
+    readonly phase: number;
+    readonly tintJitter: number;
   }
   const lowerCloudBanks: LowerCloudBank[] = [];
-  const lowerCloudCount = 44;
-  for (let i = 0; i < lowerCloudCount; i += 1) {
-    // Concentrate ~55% of banks in the scenic northern valley arc framing the foothills & volcano,
-    // and distribute the remaining ~45% around W/S/E so looking off ANY edge sees a rich cloud sea!
-    const isValleyArc = i < 24;
-    const angle = isValleyArc
-      ? -Math.PI * 0.92 + (i / 23) * (Math.PI * 0.84) + Math.sin(i * 2.7) * 0.05
-      : Math.PI * 0.05 + ((i - 24) / 20) * (Math.PI * 0.98) + Math.cos(i * 1.9) * 0.06;
-    const radius = isValleyArc ? 48 + ((i * 19) % 72) : 54 + ((i * 23) % 76);
-    const y = -6.2 + ((i * 13) % 10) * 0.34;
-    const sx = 12.5 + ((i * 7) % 14);
-    const sy = 2.0 + ((i * 5) % 6) * 0.38;
-    const sz = 9.0 + ((i * 11) % 11);
-    lowerCloudBanks.push({
-      baseAngle: angle,
-      radius,
-      y,
-      sx,
-      sy,
-      sz,
-      rotY: i * 0.92,
-      speed: 0.0022 + (i % 5) * 0.0005,
-    });
+  const lowerCloudBankCount = 60;
+  let cradleCounter = 0;
+  let valleyCounter = 0;
+  for (let i = 0; i < lowerCloudBankCount; i += 1) {
+    // Interleave 1 cradle bank + 2 valley banks per triad so quality slicing preserves full 360° coverage on both layers
+    const isInnerCradle = i % 3 === 0;
+    if (isInnerCradle) {
+      const cIdx = cradleCounter;
+      cradleCounter += 1;
+      const ringSub = cIdx % 10;
+      const ringPass = Math.floor(cIdx / 10);
+      const angle =
+        (ringSub / 10) * Math.PI * 2 +
+        ringPass * (Math.PI / 10) +
+        Math.sin(cIdx * 2.3) * 0.075;
+      const radius = 27.5 + ((cIdx * 7) % 16) + ringPass * 1.6;
+      const y = -9.1 + ((cIdx * 5) % 7) * 0.46;
+      const sx = 7.4 + ((cIdx * 5) % 5) * 0.95;
+      const sy = 2.55 + ((cIdx * 3) % 4) * 0.38;
+      const sz = 6.2 + ((cIdx * 7) % 5) * 0.78;
+      lowerCloudBanks.push({
+        layer: 'cradle',
+        baseAngle: angle,
+        radius,
+        y,
+        sx,
+        sy,
+        sz,
+        rotY: cIdx * 0.87 + 0.35,
+        speed: 0.0024 + (cIdx % 4) * 0.00042,
+        phase: cIdx * 1.13,
+        tintJitter: ((cIdx * 13) % 10) / 10,
+      });
+    } else {
+      const vIdx = valleyCounter;
+      valleyCounter += 1;
+      const ringSub = vIdx % 20;
+      const ringPass = Math.floor(vIdx / 20);
+      const angle =
+        (ringSub / 20) * Math.PI * 2 +
+        ringPass * (Math.PI / 20) +
+        Math.cos(vIdx * 1.9) * 0.065;
+      const radius = 48.0 + ((vIdx * 19) % 82);
+      const y = -8.35 + ((vIdx * 11) % 9) * 0.43;
+      const sx = 13.0 + ((vIdx * 7) % 12) * 0.96;
+      const sy = 3.15 + ((vIdx * 5) % 6) * 0.42;
+      const sz = 9.8 + ((vIdx * 11) % 10) * 0.88;
+      lowerCloudBanks.push({
+        layer: 'valley',
+        baseAngle: angle,
+        radius,
+        y,
+        sx,
+        sy,
+        sz,
+        rotY: vIdx * 0.94,
+        speed: 0.0014 + (vIdx % 5) * 0.00034,
+        phase: vIdx * 0.79 + 0.6,
+        tintJitter: ((vIdx * 17) % 10) / 10,
+      });
+    }
   }
+  const totalLowerCloudInstances = lowerCloudBanks.length * CLOUD_BANK_LOBES.length;
   const lowerCloudMesh = new THREE.InstancedMesh(
     lowerCloudGeo,
     lowerCloudMat,
-    lowerCloudCount
+    totalLowerCloudInstances
   );
   lowerCloudMesh.name = 'ScenicLowerCloudSea';
   lowerCloudMesh.frustumCulled = false;
+  lowerCloudMesh.userData.cloudLayers = 2;
+  lowerCloudMesh.userData.cradleBankCount = cradleCounter;
+  lowerCloudMesh.userData.valleyBankCount = valleyCounter;
+  lowerCloudMesh.userData.lobesPerBank = CLOUD_BANK_LOBES.length;
+
+  let activeCloudBankCount = lowerCloudBanks.length;
+  const cCloudCrown = new THREE.Color();
+  const cCloudMid = new THREE.Color();
+  const cCloudBelly = new THREE.Color();
+  const cCloudWarmLift = new THREE.Color();
+  const cCloudInstance = new THREE.Color();
+  const cGoldCrown = new THREE.Color('#ffd0a0');
+  const cGoldMid = new THREE.Color('#f0b89c');
+  const cGoldBelly = new THREE.Color('#ce9ea6');
+
+  const tintLowerClouds = (skyBotCol: THREE.Color, golden = 0) => {
+    cCloudCrown
+      .set('#fef9ef')
+      .lerp(cGoldCrown, golden * 0.68)
+      .lerp(skyBotCol, 0.2);
+    cCloudMid
+      .set('#f3eee9')
+      .lerp(cGoldMid, golden * 0.6)
+      .lerp(skyBotCol, 0.28);
+    cCloudBelly
+      .set('#dad6ea')
+      .lerp(cGoldBelly, golden * 0.56)
+      .lerp(skyBotCol, 0.34);
+    cCloudWarmLift.set('#f7cca0').lerp(skyBotCol, 0.35);
+
+    let idx = 0;
+    for (let i = 0; i < lowerCloudBanks.length; i += 1) {
+      const bank = lowerCloudBanks[i];
+      for (let l = 0; l < CLOUD_BANK_LOBES.length; l += 1) {
+        const lobe = CLOUD_BANK_LOBES[l];
+        if (lobe.tier === 'crown') {
+          cCloudInstance.copy(cCloudCrown);
+        } else if (lobe.tier === 'mid') {
+          cCloudInstance.copy(cCloudMid);
+        } else {
+          cCloudInstance.copy(cCloudBelly);
+          if (bank.layer === 'cradle') {
+            cCloudInstance.lerp(cCloudWarmLift, 0.16);
+          }
+        }
+        cCloudInstance.multiplyScalar(0.97 + bank.tintJitter * 0.05);
+        lowerCloudMesh.setColorAt(idx, cCloudInstance);
+        idx += 1;
+      }
+    }
+    if (lowerCloudMesh.instanceColor) {
+      lowerCloudMesh.instanceColor.needsUpdate = true;
+    }
+  };
 
   const updateLowerClouds = (elapsed: number) => {
-    for (let i = 0; i < lowerCloudBanks.length; i += 1) {
+    let idx = 0;
+    for (let i = 0; i < activeCloudBankCount; i += 1) {
       const b = lowerCloudBanks[i];
       const a = b.baseAngle + elapsed * b.speed;
-      _instDummy.position.set(
-        Math.cos(a) * b.radius,
-        b.y + Math.sin(elapsed * 0.25 + i) * 0.22,
-        Math.sin(a) * b.radius
-      );
-      _instDummy.scale.set(b.sx, b.sy, b.sz);
-      _instDummy.rotation.set(0, b.rotY + elapsed * 0.015, 0);
-      _instDummy.updateMatrix();
-      lowerCloudMesh.setMatrixAt(i, _instDummy.matrix);
+      const cx = Math.cos(a) * b.radius;
+      const cz = Math.sin(a) * b.radius;
+      const bobAmp = b.layer === 'cradle' ? 0.26 : 0.2;
+      const cy = b.y + Math.sin(elapsed * 0.28 + b.phase) * bobAmp;
+      const yaw = b.rotY + elapsed * (b.layer === 'cradle' ? 0.015 : 0.01);
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+      for (let l = 0; l < CLOUD_BANK_LOBES.length; l += 1) {
+        const lobe = CLOUD_BANK_LOBES[l];
+        const ox = lobe.lx * b.sx;
+        const oz = lobe.lz * b.sz;
+        _instDummy.position.set(
+          cx + ox * cosY + oz * sinY,
+          cy + lobe.ly * b.sy,
+          cz - ox * sinY + oz * cosY
+        );
+        _instDummy.scale.set(b.sx * lobe.sx, b.sy * lobe.sy, b.sz * lobe.sz);
+        _instDummy.rotation.set(0, yaw, 0);
+        _instDummy.updateMatrix();
+        lowerCloudMesh.setMatrixAt(idx, _instDummy.matrix);
+        idx += 1;
+      }
     }
     lowerCloudMesh.instanceMatrix.needsUpdate = true;
+  };
+  const applyCloudQuality = (quality: RenderQualityPreset) => {
+    activeCloudBankCount =
+      quality === 'high' ? lowerCloudBanks.length : quality === 'medium' ? 45 : 30;
+    lowerCloudMesh.count = activeCloudBankCount * CLOUD_BANK_LOBES.length;
+    updateLowerClouds(mistSeaUniforms.uTime.value);
   };
   updateLowerClouds(0);
   group.add(lowerCloudMesh);
@@ -2319,37 +2440,37 @@ export function buildScenicArenalHorizon(
   const cVolcBase = new THREE.Color();
   const cVolcMoss = new THREE.Color();
   const cVolcRidge = new THREE.Color();
-  const cCloudNoon = new THREE.Color('#f4f8fb');
-  const cCloudSunset = new THREE.Color('#f6cbb0');
 
   const applyHorizonPalette = (activeTheme: DioramaPaletteTheme) => {
     const primary = new THREE.Color(activeTheme.grassPrimary);
     const secondary = new THREE.Color(activeTheme.grassSecondary);
     const sunCol = new THREE.Color(activeTheme.sunColor);
     const fogCol = new THREE.Color(activeTheme.fogColor);
+    const skyTopCol = new THREE.Color(activeTheme.skyTop);
     const isFrost = primary.b > primary.r * 1.05 && fogCol.b >= fogCol.r;
-    const isDusk = !isFrost && sunCol.r - sunCol.b > 0.16;
+    const isDusk =
+      !isFrost && skyTopCol.b - skyTopCol.r < 0.25 && sunCol.r - sunCol.b > 0.16;
 
     lakeMat.color.set(activeTheme.waterColor);
     steamMat.color.set(activeTheme.skyBottom);
 
-    // Green horizon foothills: medium-contrast sunlit alpine slopes, olive moss & shadowed valleys
-    cHillBase.copy(primary).lerp(secondary, 0.42);
-    cHillSun.copy(primary).lerp(new THREE.Color('#a4d856'), 0.45).lerp(sunCol, 0.18);
-    cHillMoss.copy(primary).lerp(new THREE.Color('#84a342'), 0.56);
-    cHillShade.copy(secondary).lerp(new THREE.Color('#2f603a'), 0.42);
+    // Green horizon foothills: sunlit spring slopes, warm olive moss & soft lavender-sage valleys
+    cHillBase.copy(primary).lerp(secondary, 0.36);
+    cHillSun.copy(primary).lerp(new THREE.Color('#b6de62'), 0.48).lerp(sunCol, 0.22);
+    cHillMoss.copy(primary).lerp(new THREE.Color('#88ab47'), 0.56);
+    cHillShade.copy(secondary).lerp(new THREE.Color('#44675c'), 0.44);
     cHillRock
-      .set(isFrost ? '#9eb2c2' : isDusk ? '#8d7f76' : '#808f89')
-      .lerp(fogCol, 0.16);
+      .set(isFrost ? '#a8bdd0' : isDusk ? '#a88c82' : '#baa894')
+      .lerp(fogCol, 0.14);
 
     foothills.recolor((tNormY, sunBias, steepness, fHash, cx, cz, out) => {
       const zoneWave =
         Math.sin(cx * 0.09 + cz * 0.07) * 0.5 + Math.cos(cx * 0.06 - cz * 0.11) * 0.5;
       const driver = sunBias * 0.58 + zoneWave * 0.34 + (fHash - 0.5) * 0.44;
-      if (driver > 0.28) {
+      if (driver > 0.26) {
         out
           .copy(cHillBase)
-          .lerp(cHillSun, THREE.MathUtils.clamp((driver - 0.15) * 1.15, 0.25, 0.92));
+          .lerp(cHillSun, THREE.MathUtils.clamp((driver - 0.14) * 1.18, 0.26, 0.94));
       } else if (driver > 0.0) {
         out
           .copy(cHillBase)
@@ -2357,74 +2478,80 @@ export function buildScenicArenalHorizon(
       } else {
         out
           .copy(cHillBase)
-          .lerp(cHillShade, THREE.MathUtils.clamp(-driver * 1.35 + 0.18, 0.25, 0.9));
+          .lerp(cHillShade, THREE.MathUtils.clamp(-driver * 1.3 + 0.18, 0.24, 0.88));
       }
-      // Subtle rocky crag facets on high steep crests
       const rockMix =
         smoothstepRange(0.58, 0.95, tNormY) * smoothstepRange(0.32, 0.72, steepness);
       if (rockMix > 0.02) {
-        out.lerp(cHillRock, rockMix * (0.45 + fHash * 0.3));
+        out.lerp(cHillRock, rockMix * (0.48 + fHash * 0.3));
       }
-      out.multiplyScalar(0.92 + fHash * 0.16);
+      out.multiplyScalar(0.93 + fHash * 0.15);
     });
 
-    // Distant blue-green alpine mountains with sunlit rocky crests and mossy lower aprons
-    cMtnBase.set(isFrost ? '#6e8da8' : isDusk ? '#65697e' : '#4f8394').lerp(fogCol, 0.14);
-    cMtnLit.set(isFrost ? '#c4d8ea' : isDusk ? '#b89488' : '#8db0b6').lerp(sunCol, 0.16);
-    cMtnShade.set(isFrost ? '#4a6278' : isDusk ? '#41445c' : '#355c6e');
+    // Distant Cozy Low Poly alpine mountains: warm sunlit apricot-limestone crests & soft lavender-periwinkle shadows
+    cMtnBase.set(isFrost ? '#7898b5' : isDusk ? '#7c7494' : '#7a88ad').lerp(fogCol, 0.12);
+    cMtnLit.set(isFrost ? '#d4e5f4' : isDusk ? '#e6a685' : '#eac69b').lerp(sunCol, 0.22);
+    cMtnShade.set(isFrost ? '#526c86' : isDusk ? '#514e6e' : '#5b6891');
 
     mountains.recolor((tNormY, sunBias, _steep, fHash, _cx, _cz, out) => {
-      const driver = sunBias * 0.6 + (fHash - 0.5) * 0.4;
-      if (driver > 0.18) {
-        out.copy(cMtnBase).lerp(cMtnLit, THREE.MathUtils.clamp(driver * 0.95, 0.2, 0.85));
+      const driver = sunBias * 0.64 + (fHash - 0.5) * 0.38;
+      if (driver > 0.14) {
+        out
+          .copy(cMtnBase)
+          .lerp(cMtnLit, THREE.MathUtils.clamp(driver * 1.05 + 0.12, 0.24, 0.9));
       } else {
         out
           .copy(cMtnBase)
-          .lerp(cMtnShade, THREE.MathUtils.clamp(-driver * 1.2 + 0.15, 0.2, 0.85));
+          .lerp(cMtnShade, THREE.MathUtils.clamp(-driver * 1.15 + 0.15, 0.2, 0.85));
       }
-      // Hints of green vegetation along lower mountain flanks
-      const lowerGreen = 1 - smoothstepRange(0.08, 0.42, tNormY);
+      // Lush meadow-green vegetation aprons climbing lower mountain flanks
+      const lowerGreen = 1 - smoothstepRange(0.1, 0.48, tNormY);
       if (lowerGreen > 0.02) {
-        out.lerp(cHillShade, lowerGreen * 0.42);
+        out.lerp(cHillMoss, lowerGreen * 0.48);
       }
-      // Bright alpine mist/snow highlight near high peaks
-      const summit = smoothstepRange(0.68, 0.98, tNormY);
+      // Sunlit golden-cream / alpine snow highlights on upper ridges
+      const summit = smoothstepRange(0.62, 0.96, tNormY);
       if (summit > 0.02) {
-        out.lerp(cMtnLit, summit * (isFrost ? 0.72 : 0.36));
+        out.lerp(cMtnLit, summit * (isFrost ? 0.76 : 0.48));
       }
-      out.multiplyScalar(0.93 + fHash * 0.14);
+      out.multiplyScalar(0.94 + fHash * 0.13);
     });
 
-    // Volcán Arenal: lush dark-green base transitioning to faceted volcanic slate & sunlit ridges
-    cVolcBase.set(isFrost ? '#5c758a' : isDusk ? '#5a5263' : '#476b7a');
-    cVolcMoss.copy(cHillShade).lerp(cVolcBase, 0.35);
+    // Volcán Arenal: lush mossy apron transitioning to warm sunlit volcanic ridges & lavender shadow facets
+    cVolcBase.set(isFrost ? '#658098' : isDusk ? '#6b5e78' : '#667598');
+    cVolcMoss.copy(cHillMoss).lerp(cVolcBase, 0.3);
     cVolcRidge
-      .set(isFrost ? '#b6cadc' : isDusk ? '#a7837c' : '#7b99a4')
-      .lerp(sunCol, 0.14);
+      .set(isFrost ? '#c6daec' : isDusk ? '#d9967f' : '#dfb992')
+      .lerp(sunCol, 0.2);
 
     volcano.recolor((tNormY, sunBias, _steep, fHash, _cx, _cz, out) => {
       out.copy(cVolcBase);
-      const mossFoot = 1 - smoothstepRange(0.12, 0.52, tNormY);
+      const mossFoot = 1 - smoothstepRange(0.12, 0.54, tNormY);
       if (mossFoot > 0.02) {
-        out.lerp(cVolcMoss, mossFoot * (0.55 + fHash * 0.25));
+        out.lerp(cVolcMoss, mossFoot * (0.58 + fHash * 0.24));
       }
-      if (sunBias > 0.12) {
-        out.lerp(cVolcRidge, THREE.MathUtils.clamp(sunBias * 0.85, 0.15, 0.75));
+      if (sunBias > 0.1) {
+        out.lerp(cVolcRidge, THREE.MathUtils.clamp(sunBias * 0.9 + 0.1, 0.18, 0.82));
       } else {
         out.lerp(cMtnShade, THREE.MathUtils.clamp(-sunBias * 0.9 + 0.12, 0.15, 0.65));
       }
-      out.multiplyScalar(0.93 + fHash * 0.14);
+      out.multiplyScalar(0.94 + fHash * 0.13);
     });
+    const skyBotCol = new THREE.Color(activeTheme.skyBottom);
     valleyMistUniforms.uValleyMistColor.value
       .set(activeTheme.fogColor)
-      .lerp(new THREE.Color(activeTheme.skyBottom), 0.56);
-    mistSeaUniforms.uSkyBottom.value.set(activeTheme.skyBottom);
+      .lerp(skyBotCol, 0.62);
+    mistSeaUniforms.uSkyBottom.value.copy(skyBotCol);
     mistSeaUniforms.uFogColor.value.set(activeTheme.fogColor);
     mistSeaUniforms.uSunColor.value.set(activeTheme.sunColor);
-    lowerCloudMat.color.set(activeTheme.skyBottom).lerp(cCloudNoon, 0.48);
+    lowerCloudMat.color.set('#ffffff');
+    tintLowerClouds(skyBotCol, isDusk ? 0.65 : 0.0);
   };
 
   applyHorizonPalette(theme);
+
+  let lastCloudGolden = -1;
+  let lastCloudSkyHex = -1;
 
   const updateSolarLighting = (
     sunDirection: THREE.Vector3,
@@ -2440,10 +2567,13 @@ export function buildScenicArenalHorizon(
     mistSeaUniforms.uSkyBottom.value.copy(skyBottomColor);
     mistSeaUniforms.uFogColor.value.copy(fogColor);
     mistSeaUniforms.uGoldenFactor.value = g;
-    lowerCloudMat.color
-      .copy(cCloudNoon)
-      .lerp(cCloudSunset, g * 0.78)
-      .lerp(skyBottomColor, 0.34);
+    lowerCloudMat.color.set('#ffffff');
+    const skyHex = skyBottomColor.getHex();
+    if (Math.abs(g - lastCloudGolden) > 0.01 || skyHex !== lastCloudSkyHex) {
+      lastCloudGolden = g;
+      lastCloudSkyHex = skyHex;
+      tintLowerClouds(skyBottomColor, g);
+    }
   };
 
   const update = (_dt: number, elapsed: number, reducedMotion: boolean) => {
@@ -2455,6 +2585,7 @@ export function buildScenicArenalHorizon(
   return {
     group,
     applyPalette: applyHorizonPalette,
+    applyQuality: applyCloudQuality,
     update,
     updateSolarLighting,
   };
@@ -3274,6 +3405,54 @@ export function appendCostaRicanHouse(
       postZ + 0.34
     );
   }
+
+  // Cozy Block 2 Cottage Details (Casa de Mito & cottages when `buckets.coloredArch` is present):
+  // Half-timber gable & rear wall framing, striped red-and-cream side window awning, and flower trough planter
+  if (buckets.coloredArch) {
+    for (const side of [-1, 1] as const) {
+      push(
+        buckets.coloredArch,
+        buildCozyGableHalfTimberGeometry(d, roofH - 0.14),
+        side * (w * 0.5 + 0.03),
+        0.34 + h,
+        0,
+        0,
+        side * Math.PI * 0.5
+      );
+    }
+    push(
+      buckets.coloredArch,
+      buildCozyWallTimberFrameGeometry(w - 0.24, h - 0.24),
+      0,
+      0.46,
+      -d * 0.5 - 0.03,
+      0,
+      Math.PI
+    );
+    push(
+      buckets.coloredArch,
+      buildCozyStripedAwningGeometry({
+        width: 1.24,
+        projection: 0.54,
+        drop: 0.28,
+        stripeCount: 5,
+      }),
+      -w * 0.5 - 0.04,
+      0.34 + 1.66,
+      0,
+      0,
+      -Math.PI * 0.5
+    );
+    push(
+      buckets.coloredArch,
+      buildCozyFlowerPlanterGeometry(509),
+      -1.26,
+      0.22,
+      postZ + 0.34,
+      0,
+      0
+    );
+  }
 }
 
 /**
@@ -3507,6 +3686,24 @@ export function appendAldeaBrisaChapel(
       0,
       (s * Math.PI) / 4
     );
+  }
+
+  // Cozy Block 2 Chapel Facade Accents: Pair of hanging sage-and-gold swallowtail Δ village banners
+  if (buckets.coloredArch) {
+    for (const bx of [-1.56, 1.56] as const) {
+      push(
+        buckets.coloredArch,
+        buildCozySwallowtailBannerGeometry({
+          scale: 0.96,
+          clothHex: '#4e7e54',
+          trimHex: '#e6be56',
+          mountProjection: 0.38,
+        }),
+        bx,
+        0.38 + 2.42,
+        frontZ + 0.04
+      );
+    }
   }
 
   // 5. Enriched 4-pillar open bell tower belfry with timber arches, hanging bell & top cross

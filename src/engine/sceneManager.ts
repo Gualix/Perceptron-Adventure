@@ -245,6 +245,7 @@ const _solarSunCol = new THREE.Color();
 const _solarHemiSky = new THREE.Color();
 const _solarHemiGround = new THREE.Color();
 const _solarRimCol = new THREE.Color();
+const _solarBounceCol = new THREE.Color();
 const _solarSkyTop = new THREE.Color();
 const _solarSkyMid = new THREE.Color();
 const _solarSkyBottom = new THREE.Color();
@@ -364,18 +365,18 @@ export function createWorldSceneManager(
 
   const scene = new THREE.Scene();
   scene.environment = managed.environmentTexture;
-  // Soft matte IBL bounce for luminous Cozy Low Poly shadows (zero specular glare)
-  scene.environmentIntensity = 0.22;
+  // Soft matte IBL bounce for luminous Cozy Low Poly lavender-amber shadows (zero specular glare)
+  scene.environmentIntensity = 0.24;
 
   let activeTheme = DIORAMA_PALETTE_THEMES[currentPalette];
-  scene.fog = new THREE.FogExp2(activeTheme.fogColor, 0.0046);
+  scene.fog = new THREE.FogExp2(activeTheme.fogColor, 0.0024);
 
   const width = Math.max(canvas.clientWidth || window.innerWidth, 320);
   const height = Math.max(canvas.clientHeight || window.innerHeight, 240);
   renderer.setSize(width, height, false);
 
   const initialPreset = getZoneManifest(activeZoneId).cameraPreset;
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.25, 280);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.25, 360);
   camera.position.set(...initialPreset.position);
 
   const controls = new OrbitControls(camera, canvas);
@@ -429,18 +430,24 @@ export function createWorldSceneManager(
   );
   scene.add(hemiLight);
 
-  const rimLight = new THREE.DirectionalLight(activeTheme.rimColor, 0.26);
-  rimLight.position.set(-18, 12, -16);
+  const rimLight = new THREE.DirectionalLight(activeTheme.rimColor, 0.32);
+  rimLight.position.set(-18, 11.5, -16);
   scene.add(rimLight);
+
+  // Shadowless grazing upward warm amber bounce light bathing lower facades, eaves, cliff terraces & roots
+  const underBounceLight = new THREE.DirectionalLight('#f5a658', 0.48);
+  underBounceLight.castShadow = false;
+  underBounceLight.position.set(-16, -8.6, -15);
+  scene.add(underBounceLight);
 
   // Persistent playable Mito rig (never re-created on zone transitions -> zero ΔGeo leaks)
   const mitoRig = createMitoRig(options.initialAppearance ?? CANONICAL_MITO_APPEARANCE);
   const contactShadow = new THREE.Mesh(
     new THREE.CircleGeometry(0.42, 16),
     new THREE.MeshBasicMaterial({
-      color: '#101b26',
+      color: '#2e2232',
       transparent: true,
-      opacity: 0.28,
+      opacity: 0.27,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -1,
@@ -694,10 +701,14 @@ export function createWorldSceneManager(
         activeTheme.hemiIntensity * (1.05 - night * 0.12)
       );
 
-      // Gentle warm hearth/lantern rim bounce from SW fireplace side
+      // Gentle warm hearth/lantern rim bounce from SW fireplace side + wood-floor upward bounce
       rimLight.position.set(-13.5, 7.5, 4.5);
       rimLight.color.set('#ffc27a');
       rimLight.intensity = 0.34 + night * 0.14 + golden * 0.08;
+
+      underBounceLight.position.set(2.5, -9.5, 3.5);
+      underBounceLight.color.set(interiorBias?.bounceGround ?? '#c88d5c');
+      underBounceLight.intensity = 0.16;
 
       if (scene.fog instanceof THREE.FogExp2) {
         _solarFogCol.set('#efe3ce');
@@ -771,6 +782,13 @@ export function createWorldSceneManager(
     _paletteScratch.set(activeTheme.rimColor);
     _solarRimCol.lerp(_paletteScratch, paletteInfluence * 0.65);
 
+    _solarBounceCol.setRGB(
+      evaluation.bounceColor.r,
+      evaluation.bounceColor.g,
+      evaluation.bounceColor.b
+    );
+    _solarBounceCol.lerp(_paletteScratch, paletteInfluence * 0.45);
+
     _solarSkyTop.setRGB(evaluation.skyTop.r, evaluation.skyTop.g, evaluation.skyTop.b);
     _solarSkyMid.setRGB(evaluation.skyMid.r, evaluation.skyMid.g, evaluation.skyMid.b);
     _solarSkyBottom.setRGB(
@@ -826,6 +844,14 @@ export function createWorldSceneManager(
     );
     rimLight.color.copy(_solarRimCol);
     rimLight.intensity = evaluation.rimIntensity;
+
+    underBounceLight.position.set(
+      evaluation.diurnal.bouncePosition[0],
+      evaluation.diurnal.bouncePosition[1],
+      evaluation.diurnal.bouncePosition[2]
+    );
+    underBounceLight.color.copy(_solarBounceCol);
+    underBounceLight.intensity = evaluation.bounceIntensity;
 
     if (scene.fog instanceof THREE.FogExp2) {
       scene.fog.color.copy(_solarFogCol);

@@ -670,7 +670,7 @@ export type WorldFenceStyle = z.infer<typeof WorldFenceStyleSchema>;
 export const WorldTreeDensitySchema = z.enum(['sparse', 'balanced', 'lush']);
 export type WorldTreeDensity = z.infer<typeof WorldTreeDensitySchema>;
 
-export const WorldPathStyleSchema = z.enum(['dirt', 'cobble', 'curbed']);
+export const WorldPathStyleSchema = z.enum(['dirt', 'cobble', 'curbed', 'mossy_cobble']);
 export type WorldPathStyle = z.infer<typeof WorldPathStyleSchema>;
 
 export const WorldHouseVarietySchema = z.enum(['classic', 'mixed', 'highland']);

@@ -9,7 +9,7 @@ import { applyCozyPainterlySurface } from './cozySurfaceMaterials';
 import { type DioramaPaletteTheme } from './dioramaProps';
 
 export type AldeaTreeSpecies =
-  'oak' | 'cypress' | 'blossom_gold' | 'blossom_pink' | 'fruit';
+  'oak' | 'cypress' | 'blossom_gold' | 'blossom_pink' | 'blossom_cream' | 'fruit';
 
 export interface AldeaTreePlacement {
   readonly x: number;
@@ -28,6 +28,7 @@ export interface AldeaTreeVarietyHandle {
   readonly blossomTrunks: THREE.InstancedMesh;
   readonly blossomCanopies: THREE.InstancedMesh;
   readonly goldBlossomCanopies: THREE.InstancedMesh;
+  readonly creamBlossomCanopies: THREE.InstancedMesh;
   readonly fruitTrunks: THREE.InstancedMesh;
   readonly fruitCanopies: THREE.InstancedMesh;
   applyPalette(theme: DioramaPaletteTheme): void;
@@ -44,12 +45,12 @@ function seededRand(seed: number): () => number {
 }
 
 /**
- * Curated Aldea Brisa 5-species Cozy forest & village orchard distribution matching the reference sheet:
+ * Curated Aldea Brisa 6-species Cozy forest & village orchard distribution matching the Cozy reference sheets:
  * - Árbol frondoso (`oak`): lush layered broadleaf oaks framing Bosque NW and riverbanks
  * - Pino (`cypress`): 5-tier drooping scalloped alpine pines on Bosque NW & Capilla ridge
- * - Árbol otoñal (`blossom_gold`) & Árbol florido (`blossom_pink`): golden & sakura accents
+ * - Árbol otoñal (`blossom_gold`), Árbol florido sakura (`blossom_pink`) & Árbol florido crema (`blossom_cream`)
  * - Árbol frutal (`fruit`): orchard apple trees with sculpted red apples near gardens & village patios
- * All coordinates are verified clear of paths, riverbanks, buildings, and colliders.
+ * Zero tropical coconut palms; all coordinates are verified clear of paths, riverbanks, buildings, and colliders.
  */
 export const ALDEA_TREE_PLACEMENTS: readonly AldeaTreePlacement[] = [
   // 1. Árbol frondoso (Broadleaf Mountain Oaks)
@@ -62,6 +63,7 @@ export const ALDEA_TREE_PLACEMENTS: readonly AldeaTreePlacement[] = [
   { x: 18.8, z: 5.4, scale: 1.12, species: 'oak', tintSlot: 2 },
   { x: 16.2, z: 9.6, scale: 1.04, species: 'oak', tintSlot: 0 },
   { x: 11.8, z: 15.6, scale: 1.0, species: 'oak', tintSlot: 1 },
+  { x: -15.2, z: 6.2, scale: 1.02, species: 'oak', tintSlot: 2 },
 
   // 2. Pino (5-tier scalloped drooping Alpine Pines)
   { x: -16.4, z: -16.8, scale: 1.28, species: 'cypress', tintSlot: 0 },
@@ -80,8 +82,16 @@ export const ALDEA_TREE_PLACEMENTS: readonly AldeaTreePlacement[] = [
   { x: 9.4, z: -14.8, scale: 1.12, species: 'blossom_pink', tintSlot: 0 },
   { x: -5.8, z: 7.6, scale: 0.98, species: 'blossom_pink', tintSlot: 1 },
   { x: 11.2, z: 3.8, scale: 1.04, species: 'blossom_pink', tintSlot: 2 },
+  { x: -15.6, z: -1.4, scale: 1.06, species: 'blossom_pink', tintSlot: 0 },
 
-  // 5. Árbol frutal (Orchard Apple Trees with sculpted red apples)
+  // 5. Árbol florido crema (Creamy-white village & chapel blossom trees)
+  { x: 9.2, z: -9.2, scale: 1.04, species: 'blossom_cream', tintSlot: 0 },
+  { x: 17.8, z: -1.6, scale: 1.1, species: 'blossom_cream', tintSlot: 1 },
+  { x: 9.8, z: 11.4, scale: 1.02, species: 'blossom_cream', tintSlot: 2 },
+  { x: -3.8, z: -11.4, scale: 1.0, species: 'blossom_cream', tintSlot: 0 },
+  { x: 15.2, z: -6.2, scale: 1.04, species: 'blossom_cream', tintSlot: 1 },
+
+  // 6. Árbol frutal (Orchard Apple Trees with sculpted red apples)
   { x: 5.8, z: 6.2, scale: 1.04, species: 'fruit', tintSlot: 0 },
   { x: 11.4, z: 7.4, scale: 1.08, species: 'fruit', tintSlot: 1 },
   { x: -8.8, z: 2.4, scale: 0.98, species: 'fruit', tintSlot: 2 },
@@ -98,6 +108,7 @@ function resolveSpeciesTints(theme: DioramaPaletteTheme): {
   cypress: readonly [string, string, string];
   blossomGold: readonly [string, string, string];
   blossomPink: readonly [string, string, string];
+  blossomCream: readonly [string, string, string];
   fruitTint: readonly [string, string, string];
   trunkTint: string;
 } {
@@ -109,9 +120,10 @@ function resolveSpeciesTints(theme: DioramaPaletteTheme): {
   if (isFrost) {
     return {
       oak: ['#d2ecf5', '#c8e4f0', '#dcf2fa'],
-      cypress: ['#cbe9ff', '#d6f0ff', '#bfe2ff'],
+      cypress: ['#cdeeff', '#d8f3ff', '#c2e7ff'],
       blossomGold: ['#f2ecd4', '#eae3c6', '#f7f1dd'],
       blossomPink: ['#f2e4f0', '#e8d8e8', '#faeef8'],
+      blossomCream: ['#eef6ff', '#e4f0fb', '#f5faff'],
       fruitTint: ['#d6ecf2', '#cde4ec', '#e2f2f7'],
       trunkTint: '#d6d4d8',
     };
@@ -122,25 +134,27 @@ function resolveSpeciesTints(theme: DioramaPaletteTheme): {
       cypress: ['#f0e4ce', '#e6d8c0', '#f5ebd8'],
       blossomGold: ['#ffe8c4', '#f7dcaf', '#fff0d2'],
       blossomPink: ['#ffdce6', '#f5cedb', '#ffe6ee'],
+      blossomCream: ['#ffedd6', '#f8e2c6', '#fff4e4'],
       fruitTint: ['#ffe8ce', '#f7dec2', '#fff0db'],
       trunkTint: '#edd3be',
     };
   }
   return {
-    oak: ['#ffffff', '#f4ffe8', '#eef6e0'],
-    cypress: ['#eef7e6', '#f4fced', '#e6f2de'],
+    oak: ['#ffffff', '#f5ffe9', '#eff7e2'],
+    cypress: ['#f2f8de', '#edf5d8', '#e6f0d2'],
     blossomGold: ['#ffffff', '#fff7e4', '#fffdf0'],
     blossomPink: ['#ffffff', '#fff2f7', '#ffeaf3'],
+    blossomCream: ['#ffffff', '#fffaf0', '#fdf6e7'],
     fruitTint: ['#ffffff', '#f6faec', '#fff9ee'],
     trunkTint: '#ffffff',
   };
 }
 
 /**
- * Builds all 5 sculpted Cozy tree species for Aldea Brisa in 6 strictly matte InstancedMeshes (6 DC):
+ * Builds all 6 sculpted Cozy tree species for Aldea Brisa in 7 strictly matte InstancedMeshes (7 DC):
  * - 1 shared flared-root grooved trunk mesh (`AldeaTreeTrunks`)
- * - 5 species canopies with pure baked vertex-color palettes (`oak`, `cypress`, `blossom_gold`,
- *   `blossom_pink`, and `fruit` with sculpted red apples).
+ * - 6 species canopies with pure baked vertex-color palettes (`oak`, `cypress`, `blossom_gold`,
+ *   `blossom_pink`, `blossom_cream`, and `fruit` with sculpted red apples).
  */
 export function buildAldeaTreeVariety(
   groundHeightAt: (x: number, z: number) => number,
@@ -154,6 +168,7 @@ export function buildAldeaTreeVariety(
   const cypressSpecs = ALDEA_TREE_PLACEMENTS.filter((t) => t.species === 'cypress');
   const goldSpecs = ALDEA_TREE_PLACEMENTS.filter((t) => t.species === 'blossom_gold');
   const pinkSpecs = ALDEA_TREE_PLACEMENTS.filter((t) => t.species === 'blossom_pink');
+  const creamSpecs = ALDEA_TREE_PLACEMENTS.filter((t) => t.species === 'blossom_cream');
   const fruitSpecs = ALDEA_TREE_PLACEMENTS.filter((t) => t.species === 'fruit');
 
   const initialTints = resolveSpeciesTints(initialTheme);
@@ -214,6 +229,13 @@ export function buildAldeaTreeVariety(
   );
   blossomCanopies.name = 'AldeaBlossomCanopies';
 
+  const creamBlossomCanopies = new THREE.InstancedMesh(
+    buildCozyBroadleafCanopyGeometry('florido_crema', 849),
+    makeCanopyMat(),
+    creamSpecs.length
+  );
+  creamBlossomCanopies.name = 'AldeaCreamBlossomCanopies';
+
   const fruitCanopies = new THREE.InstancedMesh(
     buildCozyBroadleafCanopyGeometry('frutal', 867),
     makeCanopyMat(),
@@ -227,6 +249,7 @@ export function buildAldeaTreeVariety(
     cypressCanopies,
     goldBlossomCanopies,
     blossomCanopies,
+    creamBlossomCanopies,
     fruitCanopies,
   ];
   for (const mesh of allMeshes) {
@@ -242,6 +265,7 @@ export function buildAldeaTreeVariety(
   const cypressTrunkMats: THREE.Matrix4[] = [];
   const goldTrunkMats: THREE.Matrix4[] = [];
   const pinkTrunkMats: THREE.Matrix4[] = [];
+  const creamTrunkMats: THREE.Matrix4[] = [];
   const fruitTrunkMats: THREE.Matrix4[] = [];
 
   // 1. Broadleaf Oaks (Árbol frondoso)
@@ -272,7 +296,6 @@ export function buildAldeaTreeVariety(
     const hScale = t.scale * (0.96 + rand() * 0.14);
     dummy.position.set(t.x, gy, t.z);
     dummy.rotation.set(0, ry, 0);
-    // Narrower trunk profile tucks neatly inside the drooping 5-tier spruce skirt
     dummy.scale.set(t.scale * 0.78, hScale * 0.72, t.scale * 0.78);
     dummy.updateMatrix();
     cypressTrunkMats.push(dummy.matrix.clone());
@@ -320,7 +343,25 @@ export function buildAldeaTreeVariety(
     blossomCanopies.setMatrixAt(i, dummy.matrix);
   }
 
-  // 5. Orchard Apple Fruit Trees (Árbol frutal)
+  // 5. Creamy-White Blossom Trees (Árbol florido crema)
+  for (let i = 0; i < creamSpecs.length; i += 1) {
+    const t = creamSpecs[i];
+    const gy = groundHeightAt(t.x, t.z) - 0.05;
+    const ry = rand() * Math.PI * 2;
+    dummy.position.set(t.x, gy, t.z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(t.scale, t.scale, t.scale);
+    dummy.updateMatrix();
+    creamTrunkMats.push(dummy.matrix.clone());
+
+    dummy.position.set(t.x, gy + 2.44 * t.scale, t.z);
+    dummy.rotation.set(0, ry, 0);
+    dummy.scale.set(t.scale, t.scale, t.scale);
+    dummy.updateMatrix();
+    creamBlossomCanopies.setMatrixAt(i, dummy.matrix);
+  }
+
+  // 6. Orchard Apple Fruit Trees (Árbol frutal)
   for (let i = 0; i < fruitSpecs.length; i += 1) {
     const t = fruitSpecs[i];
     const gy = groundHeightAt(t.x, t.z) - 0.05;
@@ -343,6 +384,7 @@ export function buildAldeaTreeVariety(
     cypressCanopies,
     goldBlossomCanopies,
     blossomCanopies,
+    creamBlossomCanopies,
     fruitCanopies,
   ]) {
     mesh.instanceMatrix.needsUpdate = true;
@@ -369,6 +411,10 @@ export function buildAldeaTreeVariety(
       colorTmp.set(tints.blossomPink[pinkSpecs[i].tintSlot]);
       blossomCanopies.setColorAt(i, colorTmp);
     }
+    for (let i = 0; i < creamSpecs.length; i += 1) {
+      colorTmp.set(tints.blossomCream[creamSpecs[i].tintSlot]);
+      creamBlossomCanopies.setColorAt(i, colorTmp);
+    }
     for (let i = 0; i < fruitSpecs.length; i += 1) {
       colorTmp.set(tints.fruitTint[fruitSpecs[i].tintSlot]);
       fruitCanopies.setColorAt(i, colorTmp);
@@ -379,6 +425,8 @@ export function buildAldeaTreeVariety(
     if (goldBlossomCanopies.instanceColor)
       goldBlossomCanopies.instanceColor.needsUpdate = true;
     if (blossomCanopies.instanceColor) blossomCanopies.instanceColor.needsUpdate = true;
+    if (creamBlossomCanopies.instanceColor)
+      creamBlossomCanopies.instanceColor.needsUpdate = true;
     if (fruitCanopies.instanceColor) fruitCanopies.instanceColor.needsUpdate = true;
   };
 
@@ -400,6 +448,10 @@ export function buildAldeaTreeVariety(
       2,
       Math.min(pinkSpecs.length, Math.round(pinkSpecs.length * ratio))
     );
+    const creamCount = Math.max(
+      2,
+      Math.min(creamSpecs.length, Math.round(creamSpecs.length * ratio))
+    );
     const fruitCount = Math.max(
       2,
       Math.min(fruitSpecs.length, Math.round(fruitSpecs.length * ratio))
@@ -409,6 +461,7 @@ export function buildAldeaTreeVariety(
     cypressCanopies.count = cypressCount;
     goldBlossomCanopies.count = goldCount;
     blossomCanopies.count = pinkCount;
+    creamBlossomCanopies.count = creamCount;
     fruitCanopies.count = fruitCount;
 
     // Synchronize shared trunk matrix buffer 1:1 with every active canopy instance
@@ -427,6 +480,10 @@ export function buildAldeaTreeVariety(
     }
     for (let i = 0; i < pinkCount; i += 1) {
       sharedTrunks.setMatrixAt(cursor, pinkTrunkMats[i]);
+      cursor += 1;
+    }
+    for (let i = 0; i < creamCount; i += 1) {
+      sharedTrunks.setMatrixAt(cursor, creamTrunkMats[i]);
       cursor += 1;
     }
     for (let i = 0; i < fruitCount; i += 1) {
@@ -453,6 +510,7 @@ export function buildAldeaTreeVariety(
     blossomTrunks: sharedTrunks,
     blossomCanopies,
     goldBlossomCanopies,
+    creamBlossomCanopies,
     fruitTrunks: sharedTrunks,
     fruitCanopies,
     applyPalette,
@@ -463,6 +521,7 @@ export function buildAldeaTreeVariety(
       cypressCanopies.count +
       goldBlossomCanopies.count +
       blossomCanopies.count +
+      creamBlossomCanopies.count +
       fruitCanopies.count,
   };
 }

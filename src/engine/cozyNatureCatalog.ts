@@ -62,7 +62,8 @@ export type CozyRockCompositionKind =
 export type CozyWoodArchetype =
   'simple_log' | 'log_pile' | 'hollow_log' | 'mossy_log' | 'stump' | 'detailed_stump';
 
-export type CozyTreeCanopyArchetype = 'frondoso' | 'otonal' | 'florido' | 'frutal';
+export type CozyTreeCanopyArchetype =
+  'frondoso' | 'otonal' | 'florido' | 'florido_crema' | 'frutal';
 
 export const COZY_ROCK_ARCHETYPES: readonly CozyRockArchetype[] = [
   'small',
@@ -1483,17 +1484,23 @@ export function buildCozyBroadleafCanopyGeometry(
   const rand = seededRand(seed);
   const parts: THREE.BufferGeometry[] = [];
 
-  // Neutral white-to-cool-shadow shading for tintable canopies OR rich direct colors for `frutal`
-  // so apples stay vivid crimson even when canopy is rendered in a single InstancedMesh!
   const isFruit = species === 'frutal';
-  const topHex = isFruit ? '#9ed444' : '#ffffff';
-  const midHex = isFruit ? '#74ac2f' : '#d8dfcd';
-  const botHex = isFruit ? '#416f1e' : '#7b8a74';
+  const paletteBySpecies: Record<
+    CozyTreeCanopyArchetype,
+    readonly [string, string, string]
+  > = {
+    frondoso: ['#a4da44', '#71ac2b', '#41701d'],
+    otonal: ['#f8c346', '#e18b2d', '#a94f1e'],
+    florido: ['#fba6c4', '#e8749e', '#b44972'],
+    florido_crema: ['#fffaf0', '#f2e3c5', '#c8b393'],
+    frutal: ['#9ed444', '#74ac2f', '#416f1e'],
+  };
+  const [topHex, midHex, botHex] = paletteBySpecies[species];
 
   const lobeSpecs: readonly [number, number, number, number, number, number, number][] =
     species === 'florido'
       ? [
-          // Airy, clustered sakura blossom tiers
+          // 11 airy clustered sakura blossom tiers
           [0.0, 0.42, 0.0, 0.86, 1.15, 0.78, 1.12],
           [0.72, 0.08, 0.36, 0.68, 1.12, 0.74, 1.06],
           [-0.74, 0.06, -0.28, 0.7, 1.12, 0.76, 1.06],
@@ -1504,20 +1511,37 @@ export function buildCozyBroadleafCanopyGeometry(
           [0.04, 0.82, -0.06, 0.58, 1.08, 0.72, 1.06],
           [0.78, -0.14, -0.26, 0.48, 1.05, 0.68, 1.02],
           [-0.68, -0.16, 0.36, 0.48, 1.05, 0.68, 1.02],
+          [0.24, 0.64, 0.46, 0.46, 1.04, 0.7, 1.02],
         ]
-      : [
-          // Full sculpted layered crown (frondoso, otoñal, frutal)
-          [0.0, 0.34, 0.0, 1.02, 1.14, 0.8, 1.12],
-          [-0.74, -0.04, 0.34, 0.74, 1.1, 0.76, 1.04],
-          [0.76, -0.02, -0.24, 0.76, 1.1, 0.78, 1.06],
-          [0.18, -0.04, 0.74, 0.68, 1.08, 0.74, 1.02],
-          [-0.18, 0.0, -0.74, 0.68, 1.08, 0.76, 1.02],
-          [-0.46, 0.52, -0.34, 0.64, 1.06, 0.74, 1.04],
-          [0.48, 0.5, 0.32, 0.62, 1.06, 0.74, 1.02],
-          [0.0, 0.84, -0.04, 0.62, 1.08, 0.72, 1.06],
-          [0.64, -0.18, 0.48, 0.5, 1.04, 0.68, 1.0],
-          [-0.66, -0.16, -0.46, 0.5, 1.04, 0.68, 1.0],
-        ];
+      : species === 'florido_crema'
+        ? [
+            // 12 pillowy creamy-white spring blossom puffs matching the Cozy village reference
+            [0.0, 0.38, 0.0, 0.9, 1.16, 0.78, 1.14],
+            [0.74, 0.06, 0.34, 0.7, 1.12, 0.74, 1.08],
+            [-0.76, 0.04, -0.26, 0.72, 1.12, 0.76, 1.08],
+            [0.16, 0.12, -0.72, 0.66, 1.1, 0.72, 1.05],
+            [-0.22, 0.04, 0.7, 0.64, 1.1, 0.72, 1.04],
+            [0.54, 0.48, -0.4, 0.6, 1.08, 0.74, 1.05],
+            [-0.52, 0.48, 0.4, 0.58, 1.08, 0.74, 1.05],
+            [0.02, 0.84, -0.04, 0.6, 1.08, 0.74, 1.08],
+            [0.8, -0.12, -0.28, 0.5, 1.06, 0.68, 1.02],
+            [-0.72, -0.14, 0.38, 0.5, 1.06, 0.68, 1.02],
+            [0.34, 0.56, 0.46, 0.5, 1.05, 0.7, 1.02],
+            [-0.32, 0.54, -0.46, 0.5, 1.05, 0.7, 1.02],
+          ]
+        : [
+            // Full sculpted 10-lobe layered crown (frondoso, otoñal, frutal)
+            [0.0, 0.34, 0.0, 1.02, 1.14, 0.8, 1.12],
+            [-0.74, -0.04, 0.34, 0.74, 1.1, 0.76, 1.04],
+            [0.76, -0.02, -0.24, 0.76, 1.1, 0.78, 1.06],
+            [0.18, -0.04, 0.74, 0.68, 1.08, 0.74, 1.02],
+            [-0.18, 0.0, -0.74, 0.68, 1.08, 0.76, 1.02],
+            [-0.46, 0.52, -0.34, 0.64, 1.06, 0.74, 1.04],
+            [0.48, 0.5, 0.32, 0.62, 1.06, 0.74, 1.02],
+            [0.0, 0.84, -0.04, 0.62, 1.08, 0.72, 1.06],
+            [0.64, -0.18, 0.48, 0.5, 1.04, 0.68, 1.0],
+            [-0.66, -0.16, -0.46, 0.5, 1.04, 0.68, 1.0],
+          ];
 
   for (const [lx, ly, lz, r, sx, sy, sz] of lobeSpecs) {
     const lobe = new THREE.IcosahedronGeometry(r, 1);
@@ -1645,13 +1669,13 @@ export function buildCozyPineCanopyGeometry(): THREE.BufferGeometry {
     }
     cone.rotateY(rotY);
     cone.translate(0, ty + height * 0.5, 0);
-    // Neutral-to-shadowed vertex colors so per-instance pine palette tints cleanly per biome/theme!
+    // Baked alpine pine vertex palette (sunlit spruce green to deep forest bough shadow)
     parts.push(
       shadeByFaceNormalAndHeight(
         cone,
-        '#ffffff',
-        '#d2decb',
-        '#6a7f6d',
+        '#63a84b',
+        '#427e35',
+        '#265123',
         ty - 0.1,
         ty + height
       )

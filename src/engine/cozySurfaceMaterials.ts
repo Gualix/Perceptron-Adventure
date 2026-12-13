@@ -16,7 +16,7 @@
 import * as THREE from 'three';
 
 export type CozySurfaceVariant =
-  'cozy_meadow' | 'cozy_dirt_path' | 'cozy_stone' | 'cozy_foliage';
+  'cozy_meadow' | 'cozy_dirt_path' | 'cozy_stone' | 'cozy_foliage' | 'cozy_facade';
 
 export interface CozySurfaceStyleOptions {
   /** Overall micro-detail strength multiplier (default 1.0). */
@@ -34,12 +34,42 @@ export interface CozySurfaceStyleOptions {
   readonly earthColor?: string;
   /** Optional initial theme-calibrated mossy crevice color. */
   readonly mossColor?: string;
+  /** Reference world Y of village street/foundation for `cozy_facade` vertical radiosity (default 0.36). */
+  readonly groundRefY?: number;
+  /** Reference single-story eave height above `groundRefY` in meters (default 2.32). */
+  readonly eaveRefHeight?: number;
+  /** Spatial facade radiosity strength multiplier (default 1.0). */
+  readonly facadeBounceStrength?: number;
+  /** Warm ochre-amber ground & under-eave bounce tint for `cozy_facade` (default '#f5a658'). */
+  readonly amberBounceColor?: string;
+  /** Soft pastel mauve-lavender upper-wall shadow tint for `cozy_facade` (default '#a594b5'). */
+  readonly lavenderShadowColor?: string;
+  /** Warm honey-gold direct sun tint for `cozy_facade` (default '#ffe29e'). */
+  readonly honeySunColor?: string;
 }
 
 export interface CozySurfacePaletteUpdate {
   readonly rockColor?: string | THREE.Color;
   readonly earthColor?: string | THREE.Color;
   readonly mossColor?: string | THREE.Color;
+}
+
+export interface CozyFacadeLightingUpdate {
+  readonly sunDirection?: THREE.Vector3;
+  readonly amberBounceColor?: string | THREE.Color;
+  readonly lavenderShadowColor?: string | THREE.Color;
+  readonly honeySunColor?: string | THREE.Color;
+  readonly groundRefY?: number;
+  readonly eaveRefHeight?: number;
+  readonly facadeBounceStrength?: number;
+}
+
+export interface CozyFacadePaletteThemeLike {
+  readonly sunColor: string;
+  readonly sandPath: string;
+  readonly hemiGround: string;
+  readonly rimColor: string;
+  readonly skyTop?: string;
 }
 
 interface CozySurfaceUniformBag {
@@ -49,9 +79,18 @@ interface CozySurfaceUniformBag {
   uCozyRockColor: { value: THREE.Color };
   uCozyEarthColor: { value: THREE.Color };
   uCozyMossColor: { value: THREE.Color };
+  uCozySunDir: { value: THREE.Vector3 };
+  uCozyAmberBounce: { value: THREE.Color };
+  uCozyLavenderShadow: { value: THREE.Color };
+  uCozyHoneySun: { value: THREE.Color };
+  uCozyFacadeParams: { value: THREE.Vector3 };
 }
 
 const TEXTURE_SIZE = 128;
+const _facadeScratchAmber = new THREE.Color();
+const _facadeScratchHoney = new THREE.Color();
+const _facadeScratchLav = new THREE.Color();
+const _facadeScratchAux = new THREE.Color();
 
 function tileHash2D(ix: number, iy: number, period: number, salt: number): number {
   const x = ((ix % period) + period) % period;
@@ -158,21 +197,21 @@ export function getSharedCozyPainterlyTexture(): THREE.DataTexture {
   return tex;
 }
 
-function buildVertexCommon(useTerrainSplat: boolean): string {
+function buildVertexCommon(useTerrainSplat: boolean, needsWorldNormal: boolean): string {
   return /* glsl */ `
 varying vec3 vCozyWorldPos;
 varying vec3 vCozyLocalPos;
 ${
   useTerrainSplat
     ? `attribute vec4 aTerrainWeights;
-varying vec4 vCozyTerrainWeights;
-varying vec3 vCozyWorldNormal;`
+varying vec4 vCozyTerrainWeights;`
     : ''
 }
+${needsWorldNormal ? 'varying vec3 vCozyWorldNormal;' : ''}
 `;
 }
 
-function buildVertexAssign(useTerrainSplat: boolean): string {
+function buildVertexAssign(useTerrainSplat: boolean, needsWorldNormal: boolean): string {
   return /* glsl */ `
 vec4 cozyWp = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
@@ -181,16 +220,25 @@ vec4 cozyWp = vec4( transformed, 1.0 );
 cozyWp = modelMatrix * cozyWp;
 vCozyWorldPos = cozyWp.xyz;
 vCozyLocalPos = transformed;
+${useTerrainSplat ? 'vCozyTerrainWeights = aTerrainWeights;' : ''}
 ${
-  useTerrainSplat
-    ? `vCozyTerrainWeights = aTerrainWeights;
-vCozyWorldNormal = normalize( mat3( modelMatrix ) * normal );`
+  needsWorldNormal
+    ? `vec3 cozyObjN = normal;
+#ifdef USE_INSTANCING
+  cozyObjN = mat3( instanceMatrix ) * cozyObjN;
+#endif
+vCozyWorldNormal = normalize( mat3( modelMatrix ) * cozyObjN );`
     : ''
 }
 `;
 }
 
-function buildFragmentCommon(useTerrainSplat: boolean): string {
+function buildFragmentCommon(
+  variant: CozySurfaceVariant,
+  useTerrainSplat: boolean,
+  needsWorldNormal: boolean
+): string {
+  const isFacade = variant === 'cozy_facade';
   return /* glsl */ `
 uniform sampler2D uCozyDetailTex;
 uniform float uCozyDetailStrength;
@@ -198,14 +246,20 @@ uniform float uCozyMossStrength;
 uniform vec3 uCozyRockColor;
 uniform vec3 uCozyEarthColor;
 uniform vec3 uCozyMossColor;
-varying vec3 vCozyWorldPos;
-varying vec3 vCozyLocalPos;
 ${
-  useTerrainSplat
-    ? `varying vec4 vCozyTerrainWeights;
-varying vec3 vCozyWorldNormal;`
+  isFacade
+    ? `uniform vec3 uCozySunDir;
+uniform vec3 uCozyAmberBounce;
+uniform vec3 uCozyLavenderShadow;
+uniform vec3 uCozyHoneySun;
+uniform vec3 uCozyFacadeParams;
+vec3 cozyFacadeRadiosityMask = vec3( 0.0 );`
     : ''
 }
+varying vec3 vCozyWorldPos;
+varying vec3 vCozyLocalPos;
+${useTerrainSplat ? 'varying vec4 vCozyTerrainWeights;' : ''}
+${needsWorldNormal ? 'varying vec3 vCozyWorldNormal;' : ''}
 
 vec2 cozyRotUv( vec2 p ) {
   return vec2( p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8 );
@@ -399,6 +453,105 @@ function buildFragmentInjection(
     `;
   }
 
+  if (variant === 'cozy_facade') {
+    return /* glsl */ `
+    {
+      // Tactile limewashed stucco, clay tile & timber micro-grain in world space
+      vec2 facadeUv = vec2( vCozyWorldPos.x + vCozyWorldPos.z, vCozyWorldPos.y * 1.15 );
+      vec4 plasterMacro = texture2D( uCozyDetailTex, facadeUv * 0.28 );
+      vec4 plasterFine = texture2D( uCozyDetailTex, cozyRotUv( facadeUv * 1.12 ) );
+      float plasterGrain =
+        0.968 +
+        ( ( plasterMacro.r * 0.55 + plasterFine.g * 0.45 ) - 0.5 ) *
+          0.088 *
+          uCozyDetailStrength;
+
+      // Outward geometric facet normal aligned with world vertex normal (immune to corner smoothing)
+      vec3 rawFaceN = cross( dFdx( vCozyWorldPos ), dFdy( vCozyWorldPos ) );
+      float rawFaceLen = length( rawFaceN );
+      vec3 wN = rawFaceLen > 1e-10
+        ? ( rawFaceN / rawFaceLen ) * ( dot( rawFaceN, vCozyWorldNormal ) < 0.0 ? -1.0 : 1.0 )
+        : normalize( vCozyWorldNormal );
+
+      float relY = vCozyWorldPos.y - uCozyFacadeParams.x;
+      float eaveH = max( 1.2, uCozyFacadeParams.y );
+      float bounceStrength = clamp( uCozyFacadeParams.z, 0.0, 1.8 );
+
+      vec3 sunDir = normalize( uCozySunDir );
+      float nDotL = dot( wN, sunDir );
+      float sunFacing = smoothstep( -0.04, 0.66, nDotL );
+      float shadeFacing = 1.0 - smoothstep( -0.18, 0.42, nDotL );
+
+      // Architectural orientation masks: vertical walls/posts vs under-eave/porch soffits
+      float wallMask = 1.0 - smoothstep( 0.36, 0.78, abs( wN.y ) );
+      float downwardMask = smoothstep( -0.05, -0.56, wN.y );
+
+      // 1. Ochre-amber street & soil bounce concentrated on lower walls/plinths (0.0 .. 1.92 m)
+      float lowHeight = 1.0 - smoothstep( 0.16, 1.92, relY );
+      float plinthAO = smoothstep( -0.18, 0.24, relY );
+      float lowAmber = lowHeight * ( wallMask * 0.88 + 0.12 ) * ( 0.44 + 0.56 * shadeFacing );
+
+      // 2. Warm amber pocket trapped under overhanging roof eaves, porch ceilings & window lintels
+      float eaveBand1 = 1.0 - smoothstep( 0.08, 0.62, abs( relY - eaveH * 0.92 ) );
+      float eaveBand2 = 1.0 - smoothstep( 0.10, 0.68, abs( relY - eaveH * 1.82 ) );
+      float eavePocket = max(
+        downwardMask * smoothstep( 0.32, 1.32, relY ),
+        wallMask * max( eaveBand1, eaveBand2 * 0.85 ) * 0.58
+      );
+      float eaveAmber = eavePocket * ( 0.48 + 0.52 * shadeFacing );
+
+      // 3. Smooth vertical gradient into soft mauve-lavender on upper shaded walls & gables (1.30 .. 3.88 m)
+      float upperHeight = smoothstep( 1.28, 3.88, relY );
+      float upperLav =
+        upperHeight *
+        shadeFacing *
+        ( wallMask * 0.86 + 0.14 ) *
+        ( 1.0 - downwardMask * 0.86 );
+
+      cozyFacadeRadiosityMask = vec3( lowAmber, eaveAmber, upperLav );
+
+      vec3 col = diffuseColor.rgb * plasterGrain;
+      float luma = dot( col, vec3( 0.299, 0.587, 0.114 ) );
+      float headroom = 1.0 - smoothstep( 0.62, 0.96, luma );
+
+      // Honey-gold afternoon warmth on sunlit facades & roofs (protected against cream-stucco blowout)
+      vec3 honeyTarget = col * mix( vec3( 1.03, 0.99, 0.90 ), uCozyHoneySun * 1.06, 0.44 );
+      col = mix(
+        col,
+        honeyTarget,
+        clamp( sunFacing * ( 0.24 + 0.14 * headroom ) * bounceStrength, 0.0, 0.42 )
+      );
+
+      // Warm ochre-amber ground & under-eave bounce tint
+      vec3 amberTint = mix(
+        col * uCozyAmberBounce * 1.26,
+        uCozyAmberBounce * ( 0.40 + 0.60 * luma ),
+        0.34
+      );
+      col = mix(
+        col,
+        amberTint,
+        clamp( ( lowAmber * 0.34 + eaveAmber * 0.42 ) * bounceStrength, 0.0, 0.52 )
+      );
+
+      // Soft mauve-lavender shadow tint on upper walls & gables
+      vec3 lavTint = mix(
+        col * uCozyLavenderShadow * 1.22,
+        uCozyLavenderShadow * ( 0.36 + 0.64 * luma ),
+        0.28
+      );
+      col = mix(
+        col,
+        lavTint,
+        clamp( upperLav * 0.30 * bounceStrength, 0.0, 0.34 )
+      );
+
+      col *= mix( 0.92, 1.0, plinthAO );
+      diffuseColor.rgb = col;
+    }
+    `;
+  }
+
   // 'cozy_foliage': warm sunlit crown lift + soft painterly leaf mottling for canopies & bushes
   return /* glsl */ `
   {
@@ -409,6 +562,24 @@ function buildFragmentInjection(
     vec3 shadedUnder = diffuseColor.rgb * vec3( 0.86, 0.9, 0.88 );
     vec3 sunlitTop = diffuseColor.rgb * vec3( 1.09, 1.07, 0.94 );
     diffuseColor.rgb = mix( shadedUnder, sunlitTop, crownLift ) * mottle;
+  }
+  `;
+}
+
+function buildLightsEndInjection(variant: CozySurfaceVariant): string {
+  if (variant !== 'cozy_facade') {
+    return '';
+  }
+  return /* glsl */ `
+  {
+    float cozyBounceScale = clamp( uCozyFacadeParams.z, 0.0, 1.8 );
+    reflectedLight.indirectDiffuse +=
+      diffuseColor.rgb *
+      (
+        uCozyAmberBounce * ( cozyFacadeRadiosityMask.x * 0.17 + cozyFacadeRadiosityMask.y * 0.26 ) +
+        uCozyLavenderShadow * ( cozyFacadeRadiosityMask.z * 0.09 )
+      ) *
+      cozyBounceScale;
   }
   `;
 }
@@ -435,6 +606,130 @@ export function updateCozySurfacePalette(
 }
 
 /**
+ * Updates `cozy_facade` spatial radiosity uniforms directly without shader recompilation.
+ */
+export function updateCozyFacadeLighting(
+  material: THREE.MeshStandardMaterial,
+  update: CozyFacadeLightingUpdate
+): void {
+  const uniforms = material.userData.cozyUniforms as CozySurfaceUniformBag | undefined;
+  if (!uniforms || material.userData.cozySurfaceVariant !== 'cozy_facade') return;
+
+  if (update.sunDirection !== undefined) {
+    uniforms.uCozySunDir.value.copy(update.sunDirection).normalize();
+  }
+  if (update.amberBounceColor !== undefined) {
+    uniforms.uCozyAmberBounce.value.set(update.amberBounceColor);
+  }
+  if (update.lavenderShadowColor !== undefined) {
+    uniforms.uCozyLavenderShadow.value.set(update.lavenderShadowColor);
+  }
+  if (update.honeySunColor !== undefined) {
+    uniforms.uCozyHoneySun.value.set(update.honeySunColor);
+  }
+  if (update.groundRefY !== undefined) {
+    uniforms.uCozyFacadeParams.value.x = update.groundRefY;
+  }
+  if (update.eaveRefHeight !== undefined) {
+    uniforms.uCozyFacadeParams.value.y = Math.max(1.2, update.eaveRefHeight);
+  }
+  if (update.facadeBounceStrength !== undefined) {
+    uniforms.uCozyFacadeParams.value.z = THREE.MathUtils.clamp(
+      update.facadeBounceStrength,
+      0,
+      1.8
+    );
+  }
+}
+
+/**
+ * Synchronizes one or more `cozy_facade` architectural materials with a `DioramaPaletteTheme`
+ * (supports `adventure`, `dusk`, `frost`, and custom island palettes with zero GC allocations).
+ */
+export function syncCozyFacadeMaterialsWithPalette(
+  materials: readonly THREE.MeshStandardMaterial[],
+  theme: CozyFacadePaletteThemeLike
+): void {
+  _facadeScratchHoney.set(theme.sunColor);
+
+  // Derive warm ochre-amber street bounce from compacted sandPath + warm rim/sun
+  _facadeScratchAmber.set('#f5a658');
+  _facadeScratchAux.set(theme.sandPath);
+  _facadeScratchAmber.lerp(_facadeScratchAux, 0.32);
+  _facadeScratchAux.set(theme.rimColor);
+  _facadeScratchAmber.lerp(_facadeScratchAux, 0.22);
+
+  // Derive soft pastel mauve-lavender upper shadow from theme hemiGround + lavender anchor
+  _facadeScratchLav.set('#a594b5');
+  _facadeScratchAux.set(theme.hemiGround);
+  _facadeScratchLav.lerp(_facadeScratchAux, 0.42);
+
+  // Detect cool frost-like palettes (sun blue >= sun red) so bounce strength softens naturally
+  const solarWarmth = THREE.MathUtils.clamp(
+    (_facadeScratchHoney.r - _facadeScratchHoney.b + 0.12) / 0.42,
+    0.48,
+    1.08
+  );
+
+  for (let i = 0; i < materials.length; i += 1) {
+    const mat = materials[i];
+    const uniforms = mat.userData.cozyUniforms as CozySurfaceUniformBag | undefined;
+    if (!uniforms || mat.userData.cozySurfaceVariant !== 'cozy_facade') continue;
+
+    uniforms.uCozyEarthColor.value.set(theme.sandPath);
+    uniforms.uCozyHoneySun.value.copy(_facadeScratchHoney);
+    uniforms.uCozyAmberBounce.value.copy(_facadeScratchAmber);
+    uniforms.uCozyLavenderShadow.value.copy(_facadeScratchLav);
+    mat.userData.cozyPaletteWarmth = solarWarmth;
+    uniforms.uCozyFacadeParams.value.z = THREE.MathUtils.clamp(solarWarmth, 0, 1.8);
+  }
+}
+
+/**
+ * Synchronizes one or more `cozy_facade` architectural materials with the live diurnal
+ * sun vector, honey-gold sun color, horizon bounce, and golden-hour factor per frame.
+ */
+export function syncCozyFacadeMaterialsWithSun(
+  materials: readonly THREE.MeshStandardMaterial[],
+  sunDirection: THREE.Vector3,
+  sunColor: THREE.Color,
+  skyBottomColor: THREE.Color,
+  goldenFactor: number
+): void {
+  const clampedGolden = THREE.MathUtils.clamp(goldenFactor, 0, 1);
+  const daylightLift = THREE.MathUtils.clamp((sunDirection.y + 0.08) / 0.4, 0, 1);
+  const sunWarmth = THREE.MathUtils.clamp(
+    (sunColor.r - sunColor.b + 0.14) / 0.44,
+    0.45,
+    1.12
+  );
+  const dynamicBounceStrength =
+    (0.18 + 0.82 * daylightLift) * (1 + clampedGolden * 0.26) * sunWarmth;
+
+  _facadeScratchHoney.set('#ffe29e').lerp(sunColor, 0.62);
+  _facadeScratchAmber.set('#f5a658').lerp(skyBottomColor, 0.2 + clampedGolden * 0.22);
+
+  for (let i = 0; i < materials.length; i += 1) {
+    const mat = materials[i];
+    const uniforms = mat.userData.cozyUniforms as CozySurfaceUniformBag | undefined;
+    if (!uniforms || mat.userData.cozySurfaceVariant !== 'cozy_facade') continue;
+
+    const paletteWarmth =
+      typeof mat.userData.cozyPaletteWarmth === 'number'
+        ? (mat.userData.cozyPaletteWarmth as number)
+        : 1.0;
+    uniforms.uCozySunDir.value.copy(sunDirection).normalize();
+    uniforms.uCozyHoneySun.value.copy(_facadeScratchHoney);
+    uniforms.uCozyAmberBounce.value.copy(_facadeScratchAmber);
+    uniforms.uCozyFacadeParams.value.z = THREE.MathUtils.clamp(
+      dynamicBounceStrength * paletteWarmth,
+      0.14,
+      1.48
+    );
+  }
+}
+
+/**
  * Enhances any strict matte THREE.MeshStandardMaterial with the reusable Cozy Low Poly
  * world-space painterly micro-texture & alpine multi-layer shading hook via `onBeforeCompile`.
  * Preserves 100% of Three.js PBR shadows, fog, hemisphere lighting, and matte invariants.
@@ -448,6 +743,14 @@ export function applyCozyPainterlySurface(
   const detailStrength = options?.detailStrength ?? 1.0;
   const mossStrength = options?.mossStrength ?? 0.32;
   const useTerrainSplat = options?.useTerrainSplat === true && variant === 'cozy_meadow';
+  const needsWorldNormal = useTerrainSplat || variant === 'cozy_facade';
+  const groundRefY = options?.groundRefY ?? 0.36;
+  const eaveRefHeight = Math.max(1.2, options?.eaveRefHeight ?? 2.32);
+  const facadeBounceStrength = THREE.MathUtils.clamp(
+    options?.facadeBounceStrength ?? 1.0,
+    0,
+    1.8
+  );
 
   const uniformBag: CozySurfaceUniformBag = {
     uCozyDetailTex: { value: detailTex },
@@ -456,6 +759,19 @@ export function applyCozyPainterlySurface(
     uCozyRockColor: { value: new THREE.Color(options?.rockColor ?? '#9c968b') },
     uCozyEarthColor: { value: new THREE.Color(options?.earthColor ?? '#cca36e') },
     uCozyMossColor: { value: new THREE.Color(options?.mossColor ?? '#607d34') },
+    uCozySunDir: { value: new THREE.Vector3(0.48, 0.67, 0.56).normalize() },
+    uCozyAmberBounce: {
+      value: new THREE.Color(options?.amberBounceColor ?? '#f5a658'),
+    },
+    uCozyLavenderShadow: {
+      value: new THREE.Color(options?.lavenderShadowColor ?? '#a594b5'),
+    },
+    uCozyHoneySun: {
+      value: new THREE.Color(options?.honeySunColor ?? '#ffe29e'),
+    },
+    uCozyFacadeParams: {
+      value: new THREE.Vector3(groundRefY, eaveRefHeight, facadeBounceStrength),
+    },
   };
 
   material.userData.cozySurfaceVariant = variant;
@@ -465,10 +781,11 @@ export function applyCozyPainterlySurface(
   material.customProgramCacheKey = () =>
     `perceptron-cozy-surface:${variant}:${useTerrainSplat ? 'splat' : 'base'}:${detailStrength.toFixed(2)}:${mossStrength.toFixed(2)}`;
 
-  const vertCommon = buildVertexCommon(useTerrainSplat);
-  const vertAssign = buildVertexAssign(useTerrainSplat);
-  const fragCommon = buildFragmentCommon(useTerrainSplat);
+  const vertCommon = buildVertexCommon(useTerrainSplat, needsWorldNormal);
+  const vertAssign = buildVertexAssign(useTerrainSplat, needsWorldNormal);
+  const fragCommon = buildFragmentCommon(variant, useTerrainSplat, needsWorldNormal);
   const fragCode = buildFragmentInjection(variant, useTerrainSplat);
+  const lightsEndCode = buildLightsEndInjection(variant);
 
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uCozyDetailTex = uniformBag.uCozyDetailTex;
@@ -477,14 +794,30 @@ export function applyCozyPainterlySurface(
     shader.uniforms.uCozyRockColor = uniformBag.uCozyRockColor;
     shader.uniforms.uCozyEarthColor = uniformBag.uCozyEarthColor;
     shader.uniforms.uCozyMossColor = uniformBag.uCozyMossColor;
+    if (variant === 'cozy_facade') {
+      shader.uniforms.uCozySunDir = uniformBag.uCozySunDir;
+      shader.uniforms.uCozyAmberBounce = uniformBag.uCozyAmberBounce;
+      shader.uniforms.uCozyLavenderShadow = uniformBag.uCozyLavenderShadow;
+      shader.uniforms.uCozyHoneySun = uniformBag.uCozyHoneySun;
+      shader.uniforms.uCozyFacadeParams = uniformBag.uCozyFacadeParams;
+    }
 
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${vertCommon}`)
       .replace('#include <project_vertex>', `${vertAssign}\n#include <project_vertex>`);
 
-    shader.fragmentShader = shader.fragmentShader
+    let nextFrag = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${fragCommon}`)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${fragCode}`);
+
+    if (lightsEndCode.length > 0) {
+      nextFrag = nextFrag.replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>\n${lightsEndCode}`
+      );
+    }
+
+    shader.fragmentShader = nextFrag;
   };
 
   material.needsUpdate = true;

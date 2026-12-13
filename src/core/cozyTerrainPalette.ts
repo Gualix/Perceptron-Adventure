@@ -36,23 +36,78 @@ export interface CozyTerrainColorTokens {
 }
 
 /**
- * Canonical "1. Clásica Acogedora" Cozy Low Poly palette derived directly from the
- * approved Aldea Brisa reference sheet (warm rural European village atmosphere).
+ * Canonical "1. Clásica Acogedora" Cozy Low Poly palette derived from the
+ * approved Aldea Brisa reference sheet (clean, balanced, warm rural village).
  */
 export const COZY_CLASICA_PALETTE: CozyTerrainColorTokens = {
   meadowGreen: '#759d43',
-  warmGreen: '#9bb34c',
-  oliveGreen: '#6b7e3c',
-  dryGrassOchre: '#b8a454',
+  warmGreen: '#95b94a',
+  oliveGreen: '#637e3a',
+  dryGrassOchre: '#baa454',
   ochreEarth: '#ca9859',
-  ochreEarthLight: '#d8ad74',
+  ochreEarthLight: '#daad73',
   dampEarth: '#865d3a',
-  warmStone: '#cabaa0',
-  creamStone: '#d9cdb7',
-  grayStone: '#948f88',
-  curbStoneTop: '#c5beb4',
-  curbStoneSide: '#9a938a',
+  warmStone: '#ccbc9f',
+  creamStone: '#dcd0ba',
+  grayStone: '#958f88',
+  curbStoneTop: '#c8c0b5',
+  curbStoneSide: '#9b9389',
 };
+
+/**
+ * "3. Primavera Viva" palette with lusher spring meadow greens and vibrant sunlit clearings.
+ */
+export const COZY_PRIMAVERA_VIVA_PALETTE: CozyTerrainColorTokens = {
+  meadowGreen: '#69a63f',
+  warmGreen: '#90c248',
+  oliveGreen: '#5b8238',
+  dryGrassOchre: '#b8a852',
+  ochreEarth: '#cf9a5a',
+  ochreEarthLight: '#ddb076',
+  dampEarth: '#875e3c',
+  warmStone: '#cfc0a4',
+  creamStone: '#dfd4be',
+  grayStone: '#97918a',
+  curbStoneTop: '#ccc4b9',
+  curbStoneSide: '#9e968c',
+};
+
+/**
+ * Approved master blend ("Equilibrio entre Clásica Acogedora y Primavera Viva"):
+ * preserves the crisp ochre-and-stone readability of Clásica Acogedora while bringing
+ * the fresh spring meadow greens and floral harmony of Primavera Viva.
+ */
+export const COZY_BALANCED_SPRING_PALETTE: CozyTerrainColorTokens = {
+  meadowGreen: '#6ca441',
+  warmGreen: '#93be49',
+  oliveGreen: '#5f8039',
+  dryGrassOchre: '#b9a653',
+  ochreEarth: '#ce9959',
+  ochreEarthLight: '#dcaf75',
+  dampEarth: '#865d3b',
+  warmStone: '#cebea2',
+  creamStone: '#ded2bc',
+  grayStone: '#969089',
+  curbStoneTop: '#cac2b7',
+  curbStoneSide: '#9c958b',
+};
+
+/**
+ * Shared floral, blossom, and mossy-cobble accent tokens matching the Primavera Viva
+ * & Clásica Acogedora reference sheet (sakura pink, white blossom, lavender, buttercup, moss).
+ */
+export const COZY_FLORAL_ACCENT_TOKENS = {
+  sakuraPink: '#f18ba7',
+  sakuraPinkDeep: '#dc6d8c',
+  blossomWhite: '#faf5ec',
+  buttercupYellow: '#f3c647',
+  daisyWhite: '#fbf8f0',
+  lavenderPurple: '#9b79df',
+  mossyCobbleGreen: '#6d993e',
+  mossyCobbleOlive: '#587e34',
+  terracottaCliff: '#b67852',
+  terracottaCliffDeep: '#84523d',
+} as const;
 
 export interface CozyRegionalFieldSample {
   /** Warm sunlit clearing bias in [0, 1]. */
@@ -74,6 +129,19 @@ function clamp01(v: number): number {
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp01((x - edge0) / (edge1 - edge0));
   return t * t * (3 - 2 * t);
+}
+
+/**
+ * Computes a soft worn-earth / dry-grass halo weight [0, 1] around building thresholds,
+ * plazas, or high-traffic hubs so structures blend naturally into the meadow turf.
+ */
+export function computeCozyStructureWearFactor(
+  distFromFootprintCenter: number,
+  footprintRadius: number,
+  edgeNoise: number
+): number {
+  const warped = distFromFootprintCenter + edgeNoise * 0.28;
+  return 1 - smoothstep(footprintRadius * 0.72, footprintRadius + 1.35, warped);
 }
 
 /**
