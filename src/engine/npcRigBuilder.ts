@@ -24,15 +24,18 @@ import {
   buildFacetedInnerEarsGeometry,
   buildFacetedNeckGeometry,
   buildPrismaticNoseGeometry,
+  computeAnatomicalProportions,
   createBeveledBoxGeometry,
   createBeveledPrismGeometry,
   createFacetedWedgeGeometry,
+  createMitoRig,
 } from './mitoRigBuilder';
 
 export interface ProceduralNpcRig {
   readonly npcId: string;
   readonly root: THREE.Group;
   readonly baseYaw: number;
+  readonly effectiveHeight: number;
   setIndicatorState(state: NpcIndicatorState): void;
   animate(
     elapsed: number,
@@ -159,8 +162,188 @@ function evaluateNpcBlink(elapsed: number, phaseOffset: number): number {
   return Math.max(evalPulse(2.6, 0.17), evalPulse(6.0, 0.16));
 }
 
+function buildNpcIndicator(
+  npcId: string,
+  indicatorBaseY: number
+): {
+  indicatorGroup: THREE.Group;
+  indicatorDiamond: THREE.Mesh;
+  indicatorHalo: THREE.Mesh;
+  applyIndicator: (next: NpcIndicatorState) => void;
+  getState: () => NpcIndicatorState;
+} {
+  const indicatorGroup = new THREE.Group();
+  indicatorGroup.name = `${npcId}:Indicator`;
+  indicatorGroup.position.y = indicatorBaseY;
+
+  const indicatorCoreMat = createMatteNpcMat('#d4b262', 0.8, 0.1);
+  const indicatorRingMat = createMatteNpcMat('#d4b262', 0.82, 0.1);
+
+  const indicatorDiamond = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.125, 0),
+    indicatorCoreMat
+  );
+  indicatorDiamond.scale.set(0.85, 1.35, 0.85);
+  indicatorGroup.add(indicatorDiamond);
+
+  const indicatorHalo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.2, 0.028, 6, 14),
+    indicatorRingMat
+  );
+  indicatorHalo.rotation.x = Math.PI / 2;
+  indicatorGroup.add(indicatorHalo);
+
+  let indicatorState: NpcIndicatorState = 'dialogue';
+
+  const applyIndicator = (next: NpcIndicatorState) => {
+    indicatorState = next;
+    if (next === 'none') {
+      indicatorGroup.visible = false;
+      return;
+    }
+    indicatorGroup.visible = true;
+    if (next === 'quest_objective') {
+      indicatorCoreMat.color.set('#d4b262');
+      indicatorRingMat.color.set('#d4b262');
+      indicatorDiamond.scale.set(0.92, 1.42, 0.92);
+      indicatorHalo.visible = true;
+    } else if (next === 'quest_available') {
+      indicatorCoreMat.color.set('#d4b262');
+      indicatorRingMat.color.set('#5fa833');
+      indicatorDiamond.scale.set(0.82, 1.28, 0.82);
+      indicatorHalo.visible = true;
+    } else {
+      indicatorCoreMat.color.set('#4ab5aa');
+      indicatorDiamond.scale.set(0.68, 1.02, 0.68);
+      indicatorHalo.visible = false;
+    }
+  };
+
+  applyIndicator('dialogue');
+
+  return {
+    indicatorGroup,
+    indicatorDiamond,
+    indicatorHalo,
+    applyIndicator,
+    getState: () => indicatorState,
+  };
+}
+
+function createModularNpcRig(def: NpcDef): ProceduralNpcRig {
+  const { palette } = def;
+  const modular = palette.modularAppearance!;
+  const resolvedHeight = modular.bodyHeight ?? palette.bodyScale?.height ?? 1.0;
+  const resolvedBuild = modular.bodyBuild ?? palette.bodyScale?.width ?? 1.0;
+
+  const root = new THREE.Group();
+  root.name = `NpcRig:${def.id}`;
+  root.rotation.y = def.yawRadians;
+
+  const profile = PERSONALITY_PROFILES[palette.personality ?? 'warm_artisan'];
+  const shadowRadius = 0.42 * (1 + (resolvedBuild - 1) * 0.35);
+
+  // Subtle matte contact shadow (hidden automatically in studio mode when pedestal shadow is active)
+  const shadow = new THREE.Mesh(
+    new THREE.CircleGeometry(shadowRadius, 14),
+    new THREE.MeshBasicMaterial({
+      color: '#101b26',
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  shadow.name = `${def.id}:WorldContactShadow`;
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.018;
+  root.add(shadow);
+
+  const mitoRig = createMitoRig({
+    ...modular,
+    bodyHeight: resolvedHeight,
+    bodyBuild: resolvedBuild,
+  });
+  mitoRig.root.name = `${def.id}:ModularBody`;
+  root.add(mitoRig.root);
+
+  const effectiveHeight = mitoRig.getEffectiveHeight();
+  const indicatorBaseY = effectiveHeight + 0.38;
+  const indicator = buildNpcIndicator(def.id, indicatorBaseY);
+  root.add(indicator.indicatorGroup);
+
+  let currentYaw = def.yawRadians;
+  let smoothEngage = 0;
+  let smoothLookYaw = 0;
+  const phaseOffset = def.position[0] * 1.37 + def.position[1] * 0.91;
+
+  return {
+    npcId: def.id,
+    root,
+    baseYaw: def.yawRadians,
+    effectiveHeight,
+    setIndicatorState: indicator.applyIndicator,
+    animate(elapsed, reducedMotion, playerX, playerZ, dt) {
+      const dx = playerX - root.position.x;
+      const dz = playerZ - root.position.z;
+      const distSq = dx * dx + dz * dz;
+      const inNoticeRange = distSq < profile.noticeRange * profile.noticeRange;
+      const inGreetRange = distSq < profile.greetRange * profile.greetRange;
+      const angleToPlayer = Math.atan2(dx, dz);
+      const desiredYaw = inGreetRange ? angleToPlayer : def.yawRadians;
+      const stepDt = Math.min(0.05, Math.max(0.001, dt));
+
+      mitoRig.animate(elapsed + phaseOffset * 0.25, reducedMotion, 0, stepDt, false, 0);
+
+      if (reducedMotion) {
+        currentYaw = desiredYaw;
+        root.rotation.y = currentYaw;
+        smoothEngage = 0;
+        smoothLookYaw = 0;
+        indicator.indicatorGroup.position.y = indicatorBaseY;
+        return;
+      }
+
+      const turnAlpha = 1 - Math.exp(-profile.turnSpeed * stepDt);
+      const yawDiff = shortestAngleDiff(currentYaw, desiredYaw);
+      currentYaw += yawDiff * turnAlpha;
+      root.rotation.y = currentYaw;
+
+      const damp = 1 - Math.exp(-8 * stepDt);
+      smoothEngage += ((inGreetRange ? 1 : 0) - smoothEngage) * damp;
+      const rawLookDiff = inNoticeRange
+        ? Math.max(-0.52, Math.min(0.52, shortestAngleDiff(currentYaw, angleToPlayer)))
+        : 0;
+      smoothLookYaw += (rawLookDiff - smoothLookYaw) * damp;
+
+      // Blend personality gaze & welcoming nod cleanly on top of Mito's serene idle
+      mitoRig.torsoGroup.rotation.y += smoothLookYaw * 0.14;
+      mitoRig.torsoGroup.rotation.x += smoothEngage * 0.032;
+      mitoRig.neckGroup.rotation.y += smoothLookYaw * 0.36;
+      mitoRig.neckGroup.rotation.x += smoothEngage * profile.headPitchEngage * 0.4;
+      mitoRig.neckGroup.rotation.z += smoothEngage * profile.headTiltEngage * 0.4;
+      mitoRig.headGroup.rotation.y += smoothLookYaw * 0.5;
+      mitoRig.headGroup.rotation.x += smoothEngage * profile.headPitchEngage * 0.6;
+      mitoRig.headGroup.rotation.z += smoothEngage * profile.headTiltEngage * 0.6;
+
+      if (indicator.indicatorGroup.visible) {
+        const bobSpeed = indicator.getState() === 'quest_objective' ? 2.6 : 1.8;
+        indicator.indicatorGroup.position.y =
+          indicatorBaseY + Math.sin(elapsed * bobSpeed + def.position[0]) * 0.065;
+        indicator.indicatorDiamond.rotation.y = elapsed * 1.25;
+        indicator.indicatorHalo.rotation.z = -elapsed * 0.85;
+      }
+    },
+  };
+}
+
 export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   const { palette } = def;
+  if (palette.modularAppearance) {
+    return createModularNpcRig(def);
+  }
   const root = new THREE.Group();
   root.name = `NpcRig:${def.id}`;
   root.rotation.y = def.yawRadians;
@@ -200,12 +383,16 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   const patternLightMat = createMatteNpcMat('#e7e8ec', 0.88, 0.02);
 
   const profile = PERSONALITY_PROFILES[palette.personality ?? 'warm_artisan'];
-  const scaleH = palette.bodyScale?.height ?? 1.0;
-  const scaleW = palette.bodyScale?.width ?? 1.0;
+  const props = computeAnatomicalProportions(
+    palette.bodyScale?.height,
+    palette.bodyScale?.width
+  );
+  const scaleH = props.bodyHeight;
+  const scaleW = props.bodyBuild;
 
   // Subtle matte contact shadow
   const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 14),
+    new THREE.CircleGeometry(0.42 * (1 + (scaleW - 1) * 0.32), 14),
     new THREE.MeshBasicMaterial({
       color: '#101b26',
       transparent: true,
@@ -216,6 +403,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
       polygonOffsetUnits: -1,
     })
   );
+  shadow.name = `${def.id}:WorldContactShadow`;
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.024;
   root.add(shadow);
@@ -505,6 +693,12 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   headGroup.name = `${def.id}:Head`;
   headGroup.position.set(0, 0.245, 0.004);
   headGroup.rotation.order = 'YXZ';
+  // Optical head counter-compensation so classic NPCs keep natural cranial proportions across tall/broad scales
+  headGroup.scale.set(
+    props.headScaleXZ / scaleW,
+    props.headScaleY / scaleH,
+    props.headScaleXZ / scaleW
+  );
 
   const headStatic = new THREE.Group();
   const skull = new THREE.Mesh(buildFacetedHeadGeometry(), skinMat);
@@ -791,67 +985,23 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   neckGroup.add(headGroup);
 
   // Reactive matte diegetic quest / dialogue indicator above head (zero glow)
-  const indicatorGroup = new THREE.Group();
-  indicatorGroup.name = `${def.id}:Indicator`;
-  const indicatorBaseY = 1.92 * scaleH;
-  indicatorGroup.position.y = indicatorBaseY;
-
-  const indicatorCoreMat = createMatteNpcMat('#d4b262', 0.8, 0.1);
-  const indicatorRingMat = createMatteNpcMat('#d4b262', 0.82, 0.1);
-
-  const indicatorDiamond = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.125, 0),
-    indicatorCoreMat
-  );
-  indicatorDiamond.scale.set(0.85, 1.35, 0.85);
-  indicatorGroup.add(indicatorDiamond);
-
-  const indicatorHalo = new THREE.Mesh(
-    new THREE.TorusGeometry(0.2, 0.028, 6, 14),
-    indicatorRingMat
-  );
-  indicatorHalo.rotation.x = Math.PI / 2;
-  indicatorGroup.add(indicatorHalo);
-
+  const effectiveHeight = 1.22 * scaleH + 0.28 * props.headScaleY;
+  const indicatorBaseY = Math.max(1.88, effectiveHeight + 0.4);
+  const indicator = buildNpcIndicator(def.id, indicatorBaseY);
+  const { indicatorGroup, indicatorDiamond, indicatorHalo, applyIndicator } = indicator;
   root.add(indicatorGroup);
 
   let currentYaw = def.yawRadians;
-  let indicatorState: NpcIndicatorState = 'dialogue';
   let smoothEngage = 0;
   let smoothLookYaw = 0;
   let smoothGazeX = 0;
   const phaseOffset = def.position[0] * 1.37 + def.position[1] * 0.91;
 
-  const applyIndicator = (next: NpcIndicatorState) => {
-    indicatorState = next;
-    if (next === 'none') {
-      indicatorGroup.visible = false;
-      return;
-    }
-    indicatorGroup.visible = true;
-    if (next === 'quest_objective') {
-      indicatorCoreMat.color.set('#d4b262');
-      indicatorRingMat.color.set('#d4b262');
-      indicatorDiamond.scale.set(0.92, 1.42, 0.92);
-      indicatorHalo.visible = true;
-    } else if (next === 'quest_available') {
-      indicatorCoreMat.color.set('#d4b262');
-      indicatorRingMat.color.set('#5fa833');
-      indicatorDiamond.scale.set(0.82, 1.28, 0.82);
-      indicatorHalo.visible = true;
-    } else {
-      indicatorCoreMat.color.set('#4ab5aa');
-      indicatorDiamond.scale.set(0.68, 1.02, 0.68);
-      indicatorHalo.visible = false;
-    }
-  };
-
-  applyIndicator('dialogue');
-
   return {
     npcId: def.id,
     root,
     baseYaw: def.yawRadians,
+    effectiveHeight,
     setIndicatorState: applyIndicator,
     animate(elapsed, reducedMotion, playerX, playerZ, dt) {
       const dx = playerX - root.position.x;
@@ -963,7 +1113,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
       mouthMesh.scale.set(lipWidth, 1, 1);
 
       if (indicatorGroup.visible) {
-        const bobSpeed = indicatorState === 'quest_objective' ? 2.6 : 1.8;
+        const bobSpeed = indicator.getState() === 'quest_objective' ? 2.6 : 1.8;
         indicatorGroup.position.y =
           indicatorBaseY + Math.sin(elapsed * bobSpeed + def.position[0]) * 0.065;
         indicatorDiamond.rotation.y = elapsed * 1.25;

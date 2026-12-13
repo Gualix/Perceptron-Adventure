@@ -61,7 +61,7 @@ export function createManagedWebGLContext(
   });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.94;
+  renderer.toneMappingExposure = 1.06;
   renderer.setPixelRatio(
     probe.isSoftwareWebGL ? 1 : Math.min(window.devicePixelRatio || 1, 2)
   );

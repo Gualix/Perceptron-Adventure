@@ -4,12 +4,19 @@ import {
   ALDEA_PATH_CURVES,
   computeAldeaMeadowMicroRelief,
   getRioBrisaProfile,
+  isValidAldeaGrassPatchSpot,
   RIO_BRISA_PIER,
   RIO_BRISA_WATER_Y,
   sampleAldeaBrisaBedHeight,
+  sampleOrganicPathCurve,
 } from '../../core/aldeaTerrainMath';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import { buildAnimatedLowPolyCowHerd } from '../aldeaCowHerd';
+import {
+  generateCozyPathCurbstones,
+  generateCozyRuralFloraAndDetails,
+} from '../cozyEnvironmentBuilder';
+import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
 import { buildThemedPortal } from '../themedPortalBuilder';
 import {
   ALDEA_HOUSE_PALETTES,
@@ -22,6 +29,7 @@ import {
   appendUpgradedRioBrisaBridge,
 } from '../aldeaPerimeterWall';
 import { buildAldeaTreeVariety } from '../aldeaTreeVariety';
+import { buildCozyRockArchetype } from '../cozyNatureCatalog';
 import {
   appendAldeaBrisaChapel,
   appendLowPolyPalmTree,
@@ -40,8 +48,13 @@ import {
   type DioramaPaletteTheme,
   type VillageArchitectureBuckets,
 } from '../dioramaProps';
+import {
+  createCozyAquaticEcosystemMesh,
+  type CozyAquaticPlacementPoint,
+} from '../cozyAquaticCatalog';
 import { generateAldeaFacetedGrassPatches } from '../facetedGrassPatchGenerator';
 import { generateProceduralFlagstonePaths } from '../flagstonePathGenerator';
+import { buildRusticPathLanterns } from '../rusticPathLanterns';
 import type { WorldZoneInstance, ZoneBuildContext } from './types';
 
 function seededRandom(seed: number): () => number {
@@ -53,45 +66,10 @@ function seededRandom(seed: number): () => number {
 }
 
 /**
- * Builds an angular alpine Low Poly shoreline boulder geometry (faceted, asymmetrical, grounded).
+ * Builds the canonical Cozy Low Poly faceted mossy shoreline boulder geometry.
  */
 function buildAlpineBoulderGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.DodecahedronGeometry(0.76, 0);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    const z = pos.getZ(i);
-    const flatBottom = y < -0.22 ? -0.22 + (y + 0.22) * 0.35 : y;
-    const ridge = 1 + Math.sin(x * 3.1 + z * 2.4) * 0.12;
-    pos.setXYZ(i, x * 1.16 * ridge, flatBottom * 0.82, z * 0.96 * ridge);
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-/**
- * Builds a lush 6-blade fanned Low Poly shoreline reed cluster (juncos).
- */
-function buildReedClusterGeometry(): THREE.BufferGeometry {
-  const specs: readonly [number, number, number, number, number, number][] = [
-    [-0.14, 0.04, 0.06, 0.92, 0.18, 0.08],
-    [0.12, -0.05, 0.06, 1.04, -0.16, -0.1],
-    [0.0, 0.11, 0.055, 1.12, 0.05, 0.2],
-    [-0.08, -0.12, 0.055, 0.84, 0.14, -0.22],
-    [0.17, 0.08, 0.05, 0.78, -0.26, 0.14],
-    [-0.18, -0.04, 0.05, 0.74, 0.28, -0.06],
-  ];
-  const blades: THREE.BufferGeometry[] = [];
-  for (const [bx, bz, r, h, tiltZ, tiltX] of specs) {
-    const blade = new THREE.ConeGeometry(r, h, 4);
-    blade.translate(0, h * 0.5, 0);
-    blade.rotateZ(tiltZ);
-    blade.rotateX(tiltX);
-    blade.translate(bx, -0.04, bz);
-    blades.push(blade);
-  }
-  return mergeStaticGeometries(blades);
+  return buildCozyRockArchetype('mossy', 311);
 }
 
 /**
@@ -179,41 +157,16 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     metalness: 0.04,
     flatShading: true,
   });
-  const windowMat = new THREE.MeshStandardMaterial({
-    color: '#2e495e',
-    roughness: 0.78,
-    metalness: 0.08,
-    flatShading: true,
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: '#e0b84c',
-    roughness: 0.78,
-    metalness: 0.12,
-    flatShading: true,
-  });
-  const pinkFlowerMat = new THREE.MeshStandardMaterial({
-    color: '#e8689e',
-    roughness: 0.85,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const yellowFlowerMat = new THREE.MeshStandardMaterial({
-    color: '#f0c438',
-    roughness: 0.85,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const foliageMat = new THREE.MeshStandardMaterial({
-    color: '#4e9442',
-    roughness: 0.87,
-    metalness: 0.02,
-    flatShading: true,
-  });
-
   const coloredArchMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.86,
     metalness: 0.04,
+    flatShading: true,
+  });
+  const accentsMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.84,
+    metalness: 0.05,
     flatShading: true,
   });
 
@@ -952,11 +905,39 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   addBatchedMesh(buckets.roof, roofMat, 'AldeaBrisaRoofProps');
   addBatchedMesh(buckets.timber, timberMat, 'AldeaBrisaTimberProps');
   addBatchedMesh(buckets.stone, stoneMat, 'AldeaBrisaStoneProps');
-  addBatchedMesh(buckets.window, windowMat, 'AldeaBrisaWindowProps', false);
-  addBatchedMesh(buckets.gold, goldMat, 'AldeaBrisaGoldAccents', false);
-  addBatchedMesh(buckets.pink, pinkFlowerMat, 'AldeaBrisaPinkFlowers', false);
-  addBatchedMesh(buckets.yellow, yellowFlowerMat, 'AldeaBrisaYellowFlowers', false);
-  addBatchedMesh(buckets.foliage, foliageMat, 'AldeaBrisaFoliageProps', false);
+
+  // Batch all 5 static non-shadow-casting accent buckets into 1 vertex-colored draw call (saves 4 DC!)
+  const paintedAccents: THREE.BufferGeometry[] = [];
+  const pushPaintedAccentBucket = (geos: THREE.BufferGeometry[], hex: string) => {
+    if (geos.length === 0) return;
+    const merged = mergeStaticGeometries(geos);
+    const col = new THREE.Color(hex);
+    const count = merged.getAttribute('position').count;
+    const arr = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) {
+      arr[i * 3] = col.r;
+      arr[i * 3 + 1] = col.g;
+      arr[i * 3 + 2] = col.b;
+    }
+    merged.setAttribute('color', new THREE.BufferAttribute(arr, 3));
+    paintedAccents.push(merged);
+  };
+  pushPaintedAccentBucket(buckets.window, '#f2c65e');
+  pushPaintedAccentBucket(buckets.gold, '#e4bc4e');
+  pushPaintedAccentBucket(buckets.pink, '#ec6fa4');
+  pushPaintedAccentBucket(buckets.yellow, '#f4ca3e');
+  pushPaintedAccentBucket(buckets.foliage, '#649742');
+  if (paintedAccents.length > 0) {
+    const accentsMesh = new THREE.Mesh(
+      mergeVertexColoredGeometries(paintedAccents),
+      accentsMat
+    );
+    accentsMesh.name = 'AldeaBrisaVillageAccents';
+    accentsMesh.castShadow = false;
+    accentsMesh.receiveShadow = true;
+    villageGroup.add(accentsMesh);
+  }
+
   if (buckets.coloredArch && buckets.coloredArch.length > 0) {
     const distinctHousesMesh = new THREE.Mesh(
       mergeVertexColoredGeometries(buckets.coloredArch),
@@ -968,34 +949,162 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     villageGroup.add(distinctHousesMesh);
   }
 
-  // --- 5h. Procedural Low Poly Flagstone Path Segments (3 artisanal variants = 3 draw calls) ---
+  // Shared damp mud patch spots on Aldea Brisa paths so flagstones & curbstones frame them cleanly without clipping
+  const aldeaMudPatchSpots: readonly [number, number, number, number][] = [
+    [-1.72, 7.65, 0.92, 0.35],
+    [-0.92, 11.25, 0.84, -0.42],
+    [-6.85, -1.62, 0.82, 0.18],
+    [3.15, -5.65, 0.78, -0.6],
+    [-5.85, -6.95, 0.86, 0.55],
+  ];
+  const isInsideMudPatch = (x: number, z: number, padScale = 0.88): boolean => {
+    for (const [mx, mz, ms] of aldeaMudPatchSpots) {
+      if (Math.hypot(x - mx, z - mz) < ms * padScale) return true;
+    }
+    return false;
+  };
+
+  // --- 5h. Individual Non-Overlapping Low Poly Flagstones (3 sculpted archetypes = 3 draw calls) ---
   const flagstonePaths = generateProceduralFlagstonePaths({
     curves: ALDEA_PATH_CURVES,
     rings: [
       {
         centerX: 0,
         centerZ: 0,
-        radius: 4.55,
-        count: 18,
-        widthScale: 0.78,
+        radius: 4.35,
+        count: 32,
+        widthScale: 1.05,
       },
     ],
     heightAt: sampleAldeaBrisaBedHeight,
     shouldSkip: (x, z) => {
       const river = getRioBrisaProfile(x);
-      return Math.abs(z - river.centerZ) < river.waterHalfWidth + 0.44;
+      if (Math.abs(z - river.centerZ) < river.waterHalfWidth + 0.48) return true;
+      if (z > 12.9 && z < 17.6 && Math.abs(x + 2.0) < 2.15) return true;
+      // Keep central kiosk deck & stairs crisp without stones overlapping stone steps
+      if (Math.hypot(x, z) < 3.48) return true;
+      if (Math.abs(x) < 1.15 && Math.abs(z) < 3.55) return true;
+      // Frame damp mud puddles naturally around their rim instead of clipping through puddle water
+      if (isInsideMudPatch(x, z, 0.88)) return true;
+      // Clear Plaza colonial lamp pedestals & wooden plaza benches
+      if (
+        Math.hypot(x + 4.45, z - 0.35) < 0.62 ||
+        Math.hypot(x - 4.45, z - 0.35) < 0.62 ||
+        Math.hypot(x + 2.65, z - 4.45) < 0.88 ||
+        Math.hypot(x - 2.65, z - 4.45) < 0.88
+      ) {
+        return true;
+      }
+      return false;
     },
     stylePreset: 'village_artisanal',
     seed: 55109,
     quality,
     theme,
     primaryMeshName: 'E18ParkSteppingPavers',
-    plazaExcludeRadius: 5.05,
+    plazaExcludeRadius: 4.88,
   });
+  // --- 5i. Discreet Beveled Stone Curbstones (Bordillos) on Primary Avenues, Curves & Plaza Ring (1 DC) ---
+  const curbCurvePolylines = ALDEA_PATH_CURVES.map((c) => ({
+    id: c.id,
+    points: sampleOrganicPathCurve(c, 6),
+  }));
+  const isNearOtherPath = (x: number, z: number, excludeId: string): boolean => {
+    for (const poly of curbCurvePolylines) {
+      if (poly.id === excludeId) continue;
+      const pts = poly.points;
+      for (let i = 0; i < pts.length - 1; i += 1) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const lenSq = dx * dx + dz * dz;
+        const t =
+          lenSq > 1e-6
+            ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq))
+            : 0;
+        const dist = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t));
+        if (dist < (a.halfWidth + b.halfWidth) * 0.5 + 0.32) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+  const pathCurbstones = generateCozyPathCurbstones({
+    curves: ALDEA_PATH_CURVES,
+    rings: [
+      {
+        centerX: 0,
+        centerZ: 0,
+        radius: 5.04,
+        spacing: 0.44,
+      },
+    ],
+    heightAt: sampleAldeaBrisaBedHeight,
+    shouldSkip: (x, z, sourceCurveId) => {
+      const river = getRioBrisaProfile(x);
+      if (Math.abs(z - river.centerZ) < river.waterHalfWidth + 0.62) return true;
+      if (z > 12.8 && z < 17.7 && Math.abs(x + 2.0) < 2.35) return true;
+      if (sourceCurveId !== 'plaza_ring' && Math.hypot(x, z) < 5.08) return true;
+      if (Math.hypot(x + 2.0, z - 20.15) < 2.35) return true;
+      if (isInsideMudPatch(x, z, 0.96)) return true;
+      if (
+        Math.hypot(x + 4.45, z - 0.35) < 0.96 ||
+        Math.hypot(x - 4.45, z - 0.35) < 0.96 ||
+        Math.hypot(x + 2.65, z - 4.45) < 1.05 ||
+        Math.hypot(x - 2.65, z - 4.45) < 1.05
+      ) {
+        return true;
+      }
+      return isNearOtherPath(x, z, sourceCurveId);
+    },
+    seed: 66217,
+    quality,
+    theme,
+  });
+
+  // --- 5j. Low-Height Rustic Stone & Timber Path Lanterns with Warm Ground Pools (3 DC, 0 PointLight) ---
+  const houseKeepoutSpots: readonly [number, number, number][] = [
+    [-12.2, -2.0, 3.05], // Casa de Mito
+    [-5.8, -8.8, 2.55], // Casa Mirador NO
+    [4.6, -10.4, 3.05], // Capilla
+    [8.4, -1.6, 2.65], // Taller Este
+    [13.8, -7.4, 2.55], // Casa Pérgola NE
+    [2.8, 9.6, 2.65], // Casa Patio SE
+    [-9.6, -13.8, 2.3], // Portal Sendero
+    [-2.0, 21.0, 2.5], // Portal Puente Sur
+    [-4.45, 0.35, 1.5], // Farola alta Plaza O
+    [4.45, 0.35, 1.5], // Farola alta Plaza E
+    [-2.65, 4.45, 1.35], // Banca Plaza O
+    [2.65, 4.45, 1.35], // Banca Plaza E
+  ];
+  const rusticLanterns = buildRusticPathLanterns({
+    curves: ALDEA_PATH_CURVES,
+    heightAt: (x, z) =>
+      sampleAldeaBrisaBedHeight(x, z) + computeAldeaMeadowMicroRelief(x, z),
+    shouldSkip: (x, z, curveId) => {
+      const river = getRioBrisaProfile(x);
+      if (Math.abs(z - river.centerZ) < river.waterHalfWidth + 0.95) return true;
+      if (z > 12.1 && z < 18.2 && Math.abs(x + 2.0) < 2.6) return true;
+      if (Math.hypot(x, z) < 5.3) return true;
+      for (const [kx, kz, kr] of houseKeepoutSpots) {
+        if (Math.hypot(x - kx, z - kz) < kr) return true;
+      }
+      return isNearOtherPath(x, z, curveId);
+    },
+    spacing: 3.35,
+    edgeOffset: 0.44,
+    quality,
+    theme,
+  });
+
   // Batch all static village architecture/props by shared material to cut GPU draw calls & shadow passes
   batchGroupMeshesByMaterial(villageGroup);
 
   villageGroup.add(flagstonePaths.group);
+  villageGroup.add(pathCurbstones.mesh);
+  villageGroup.add(rusticLanterns.group);
   villageGroup.updateMatrixWorld(true);
   villageGroup.traverse((obj) => {
     obj.matrixAutoUpdate = false;
@@ -1168,28 +1277,33 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   const maxRocks = rockCoords.length;
   const rockMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
+    vertexColors: true,
     roughness: 0.9,
     metalness: 0.04,
     flatShading: true,
+  });
+  applyCozyPainterlySurface(rockMat, 'cozy_stone', {
+    detailStrength: 0.88,
+    mossStrength: 0.35,
   });
   const rocks = new THREE.InstancedMesh(buildAlpineBoulderGeometry(), rockMat, maxRocks);
   rocks.name = 'AldeaBrisaShoreBoulders';
   rocks.castShadow = true;
   rocks.receiveShadow = true;
-  const rockPalette = ['#a2aab2', '#9098a0', '#adb5bc', '#838c94'] as const;
+  const rockPalette = ['#ffffff', '#f5f0e8', '#ece7f0', '#e6e0e6'] as const;
   for (let i = 0; i < maxRocks; i += 1) {
     const [rx, rz, s, isSubmerged] = rockCoords[i];
     const bedY = sampleAldeaBrisaBedHeight(rx, rz);
     const yPos =
       isSubmerged > 0.5
-        ? Math.min(bedY + 0.34 * s, RIO_BRISA_WATER_Y - 0.02 + 0.14 * s)
-        : bedY + 0.1 * s;
+        ? Math.min(bedY + 0.12 * s, RIO_BRISA_WATER_Y - 0.14 + 0.08 * s)
+        : bedY - 0.03 * s;
     dummy.position.set(rx, yPos, rz);
-    dummy.rotation.set(rand() * 0.25, rand() * Math.PI * 2, rand() * 0.22);
+    dummy.rotation.set(rand() * 0.14, rand() * Math.PI * 2, rand() * 0.14);
     dummy.scale.set(
-      s * (1.1 + rand() * 0.25),
-      s * (0.72 + rand() * 0.22),
-      s * (0.95 + rand() * 0.25)
+      s * (1.05 + rand() * 0.22),
+      s * (0.9 + rand() * 0.2),
+      s * (0.98 + rand() * 0.22)
     );
     dummy.updateMatrix();
     rocks.setMatrixAt(i, dummy.matrix);
@@ -1201,14 +1315,12 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     rocks.instanceColor.needsUpdate = true;
   }
 
-  // Tall Stylized Shoreline Reeds / Cattails (Juncos) hugging Río Brisa, Remanso & Pier (1 draw call)
-  const reedMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const reedCoords: [number, number, number][] = [];
+  // Unified 1-DC Cozy Aquatic Ecosystem for Río Brisa & Remanso Lagoon:
+  // - Submerged smooth river pebbles visible through clear turquoise shallows
+  // - Shoreline reeds with velvety brown cattails hugging riverbanks & pier shoulders
+  // - Floating notched lily pads & sculpted pink lotus flowers in calm Remanso coves
+  // - Remanso wooden pier lantern crane-post (0 PointLight), barrel & gently rocking wooden-and-blue rowboat
+  const cattailSpots: CozyAquaticPlacementPoint[] = [];
   const reedSamplesX = [
     -15.0, -13.6, -12.0, -10.5, -8.8, -7.2, -5.6, -4.4, 0.7, 1.9, 3.0, 4.05, 6.75, 7.6,
     8.6, 9.6, 10.8, 12.2, 13.8, 15.4, 17.0, 18.4,
@@ -1218,108 +1330,326 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     for (const side of [-1, 1] as const) {
       const rz =
         prof.centerZ + side * (prof.waterHalfWidth + 0.04 + (rand() - 0.4) * 0.28);
-      // Keep pier approach & bridge landing clear of tall reeds
       if (rx >= 4.2 && rx <= 6.6 && side === -1 && rz < 12.4) continue;
       if (isOnAldeaPath(rx, rz, 0.25)) continue;
-      reedCoords.push([rx + (rand() - 0.5) * 0.45, rz, 0.82 + rand() * 0.46]);
+      const sx = rx + (rand() - 0.5) * 0.42;
+      const bedY = sampleAldeaBrisaBedHeight(sx, rz);
+      cattailSpots.push({
+        x: sx,
+        y: Math.max(bedY - 0.04, RIO_BRISA_WATER_Y - 0.16),
+        z: rz,
+        scale: 0.84 + rand() * 0.42,
+        rotY: rand() * Math.PI * 2,
+      });
     }
   }
-  // Lush accent reed tufts framing the wooden pier shoulders (just like reference docks!)
-  reedCoords.push(
-    [RIO_BRISA_PIER.minX - 0.35, 12.35, 1.15],
-    [RIO_BRISA_PIER.minX - 0.52, 12.85, 0.96],
+  // Lush cattail tufts framing the wooden pier shoulders (just like the reference dock!)
+  for (const [cx, cz, sc] of [
+    [RIO_BRISA_PIER.minX - 0.36, 12.35, 1.15],
+    [RIO_BRISA_PIER.minX - 0.52, 12.88, 0.96],
     [RIO_BRISA_PIER.maxX + 0.36, 12.28, 1.12],
-    [RIO_BRISA_PIER.maxX + 0.55, 12.78, 0.92]
-  );
-
-  const maxReeds = reedCoords.length;
-  const riverReeds = new THREE.InstancedMesh(
-    buildReedClusterGeometry(),
-    reedMat,
-    maxReeds
-  );
-  riverReeds.name = 'AldeaBrisaRiverReeds';
-  riverReeds.castShadow = true;
-  riverReeds.receiveShadow = true;
-  const reedPalette = ['#59a842', '#6bb84a', '#4b9238', '#78be4e'] as const;
-  for (let i = 0; i < maxReeds; i += 1) {
-    const [rx, rz, s] = reedCoords[i];
-    const bedY = sampleAldeaBrisaBedHeight(rx, rz);
-    dummy.position.set(rx, Math.max(bedY - 0.04, RIO_BRISA_WATER_Y - 0.18), rz);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    dummy.scale.set(s, s * (0.9 + rand() * 0.35), s);
-    dummy.updateMatrix();
-    riverReeds.setMatrixAt(i, dummy.matrix);
-    tint.set(reedPalette[i % reedPalette.length]);
-    riverReeds.setColorAt(i, tint);
+    [RIO_BRISA_PIER.maxX + 0.56, 12.82, 0.92],
+  ] as const) {
+    const bedY = sampleAldeaBrisaBedHeight(cx, cz);
+    cattailSpots.push({
+      x: cx,
+      y: Math.max(bedY - 0.04, RIO_BRISA_WATER_Y - 0.16),
+      z: cz,
+      scale: sc,
+      rotY: rand() * Math.PI * 2,
+    });
   }
-  riverReeds.instanceMatrix.needsUpdate = true;
-  if (riverReeds.instanceColor) {
-    riverReeds.instanceColor.needsUpdate = true;
-  }
-  riverReeds.computeBoundingSphere();
-  assetManager.trackInScope(scopeId, riverReeds);
-  root.add(riverReeds);
 
-  // Instanced Low Poly grass tufts scattered across meadows & hills (+1 draw call, palette-harmonized!)
-  const tuftBladeA = new THREE.ConeGeometry(0.09, 0.42, 4);
-  tuftBladeA.rotateZ(0.24);
-  tuftBladeA.translate(-0.08, 0.2, 0.04);
-  const tuftBladeB = new THREE.ConeGeometry(0.08, 0.36, 4);
-  tuftBladeB.rotateZ(-0.26);
-  tuftBladeB.translate(0.09, 0.17, -0.04);
-  const tuftBladeC = new THREE.ConeGeometry(0.08, 0.46, 4);
-  tuftBladeC.rotateX(0.2);
-  tuftBladeC.translate(0.0, 0.22, 0.08);
-  const tuftGeo = mergeStaticGeometries([tuftBladeA, tuftBladeB, tuftBladeC]);
+  // Smooth submerged river pebbles distributed across crystal-clear shallow margins & Remanso floor
+  const pebbleSpots: CozyAquaticPlacementPoint[] = [];
+  const pebbleXs = [
+    -14.2, -11.8, -9.4, -7.0, -4.8, 1.2, 2.6, 3.8, 4.9, 6.2, 7.4, 8.6, 10.2, 12.4, 15.2,
+    17.6,
+  ];
+  for (let i = 0; i < pebbleXs.length; i += 1) {
+    const px = pebbleXs[i];
+    const prof = getRioBrisaProfile(px);
+    const side = i % 2 === 0 ? 1 : -1;
+    const pz = prof.centerZ + side * prof.waterHalfWidth * (0.42 + (i % 3) * 0.14);
+    const bedY = sampleAldeaBrisaBedHeight(px, pz);
+    pebbleSpots.push({
+      x: px,
+      y: bedY + 0.01,
+      z: pz,
+      scale: 0.78 + (i % 3) * 0.18,
+      rotY: rand() * Math.PI * 2,
+    });
+  }
+  // Extra visible shallow cobbles right around the Remanso pier & southern sunlit rim
+  for (const [px, pz, sc] of [
+    [3.35, getRioBrisaCenterZ(3.35) + 1.45, 0.95],
+    [4.45, getRioBrisaCenterZ(4.45) + 1.85, 1.05],
+    [6.15, getRioBrisaCenterZ(6.15) + 1.95, 0.92],
+    [7.85, getRioBrisaCenterZ(7.85) + 1.55, 0.88],
+    [4.1, getRioBrisaCenterZ(4.1) - 1.55, 0.82],
+    [7.2, getRioBrisaCenterZ(7.2) - 1.35, 0.86],
+  ] as const) {
+    pebbleSpots.push({
+      x: px,
+      y: sampleAldeaBrisaBedHeight(px, pz) + 0.015,
+      z: pz,
+      scale: sc,
+      rotY: rand() * Math.PI * 2,
+    });
+  }
+
+  // Floating notched green lily pads & sculpted pink lotus blossoms in calm Remanso pools & coves
+  const lilyPadSpots: (CozyAquaticPlacementPoint & { readonly hasLotus?: boolean })[] = [
+    // Primary Remanso lotus cluster (center-right foreground, clear of pier & boat)
+    {
+      x: 4.15,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(4.15) + 0.95,
+      scale: 1.08,
+      rotY: 0.4,
+      hasLotus: true,
+    },
+    {
+      x: 3.68,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(3.68) + 1.28,
+      scale: 0.88,
+      rotY: 2.1,
+    },
+    {
+      x: 4.55,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(4.55) + 1.38,
+      scale: 0.82,
+      rotY: 4.0,
+    },
+    // East Remanso lotus cluster near reeds & moored rowboat
+    {
+      x: 7.42,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(7.42) + 0.88,
+      scale: 1.12,
+      rotY: 1.5,
+      hasLotus: true,
+    },
+    {
+      x: 7.92,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(7.92) + 0.58,
+      scale: 0.84,
+      rotY: 3.7,
+    },
+    {
+      x: 6.95,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(6.95) + 1.24,
+      scale: 0.92,
+      rotY: 5.2,
+    },
+    // South cove lotus accent
+    {
+      x: 5.65,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(5.65) + 1.52,
+      scale: 1.02,
+      rotY: 2.8,
+      hasLotus: true,
+    },
+    {
+      x: 5.18,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(5.18) + 1.65,
+      scale: 0.78,
+      rotY: 0.9,
+    },
+    // Quiet eastern bend pads
+    {
+      x: 11.4,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(11.4) + 0.65,
+      scale: 0.96,
+      rotY: 1.2,
+      hasLotus: true,
+    },
+    {
+      x: 11.88,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(11.88) + 0.42,
+      scale: 0.76,
+      rotY: 4.4,
+    },
+    // Sheltered west bank cove downstream of the bridge
+    {
+      x: -6.4,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(-6.4) + 0.68,
+      scale: 0.94,
+      rotY: 2.3,
+      hasLotus: true,
+    },
+    {
+      x: -5.92,
+      y: RIO_BRISA_WATER_Y + 0.006,
+      z: getRioBrisaCenterZ(-5.92) + 0.82,
+      scale: 0.78,
+      rotY: 5.1,
+    },
+  ];
+
+  const aquaticEcosystem = createCozyAquaticEcosystemMesh({
+    name: 'AldeaBrisaAquaticEcosystem',
+    pebbleSpots,
+    cattailSpots,
+    lilyPadSpots,
+    remansoPierBoat: {
+      pierMinX: RIO_BRISA_PIER.minX,
+      pierMaxX: RIO_BRISA_PIER.maxX,
+      pierMinZ: RIO_BRISA_PIER.minZ,
+      pierMaxZ: RIO_BRISA_PIER.maxZ,
+      pierDeckY,
+      waterY: RIO_BRISA_WATER_Y,
+    },
+    seed: 9411,
+  });
+  assetManager.trackInScope(scopeId, aquaticEcosystem.mesh);
+  root.add(aquaticEcosystem.mesh);
+
+  // Instanced lush 6-blade fanned Low Poly grass clusters concentrated along path shoulders,
+  // curbstones, rocks, benches & open meadows (1 draw call, vertex-colored root-to-tip gradient!)
+  const tuftBlades: THREE.BufferGeometry[] = [];
+  const bladeRootCol = new THREE.Color('#5a7a30');
+  const bladeTipCol = new THREE.Color('#b4cb52');
+  const bladeSpecs: readonly [number, number, number, number, number, number][] = [
+    // [offsetX, offsetZ, radius, height, tiltRad, yawRad]
+    [0.0, 0.0, 0.068, 0.5, 0.14, 0.25],
+    [-0.08, 0.05, 0.062, 0.44, 0.34, 2.35],
+    [0.09, 0.04, 0.064, 0.42, 0.36, -0.75],
+    [-0.05, -0.08, 0.058, 0.38, 0.38, 3.85],
+    [0.07, -0.07, 0.058, 0.36, 0.4, -2.15],
+    [0.01, 0.09, 0.055, 0.34, 0.42, 1.48],
+  ];
+  for (const [bx, bz, br, bh, tilt, yaw] of bladeSpecs) {
+    const blade = new THREE.ConeGeometry(br, bh, 3);
+    blade.scale(1.25, 1.0, 0.42);
+    blade.translate(0, bh * 0.5, 0);
+    blade.rotateZ(tilt);
+    blade.rotateY(yaw);
+    blade.translate(bx, 0, bz);
+    const nonIdx = blade.index ? blade.toNonIndexed() : blade;
+    if (nonIdx !== blade) blade.dispose();
+    const posAttr = nonIdx.getAttribute('position');
+    const colArr = new Float32Array(posAttr.count * 3);
+    const cTmp = new THREE.Color();
+    for (let v = 0; v < posAttr.count; v += 1) {
+      const t = THREE.MathUtils.clamp(posAttr.getY(v) / bh, 0, 1);
+      cTmp.copy(bladeRootCol).lerp(bladeTipCol, t * t * 0.88 + t * 0.12);
+      colArr[v * 3] = cTmp.r;
+      colArr[v * 3 + 1] = cTmp.g;
+      colArr[v * 3 + 2] = cTmp.b;
+    }
+    nonIdx.setAttribute('color', new THREE.BufferAttribute(colArr, 3));
+    tuftBlades.push(nonIdx);
+  }
+  const tuftGeo = mergeVertexColoredGeometries(tuftBlades);
 
   const grassTuftMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
-    roughness: 0.87,
+    vertexColors: true,
+    roughness: 0.86,
     metalness: 0.02,
     flatShading: true,
   });
+  applyCozyPainterlySurface(grassTuftMat, 'cozy_foliage', { detailStrength: 0.6 });
 
-  const maxTufts = 156;
+  const maxTufts = 340;
   const grassTufts = new THREE.InstancedMesh(tuftGeo, grassTuftMat, maxTufts);
   grassTufts.name = 'AldeaBrisaGrassTufts';
   grassTufts.receiveShadow = true;
   const tuftColorIndices: number[] = [];
   let placedTufts = 0;
-  for (let attempt = 0; attempt < 520 && placedTufts < maxTufts; attempt += 1) {
-    const a = rand() * Math.PI * 2;
-    const r = 5.5 + Math.sqrt(rand()) * 17.2;
-    const gx = Math.cos(a) * r;
-    const gz = Math.sin(a) * r;
+
+  const tryPlaceGrassTuft = (
+    gx: number,
+    gz: number,
+    minScale: number,
+    maxScale: number,
+    pathMargin = 0.06
+  ): boolean => {
+    if (placedTufts >= maxTufts) return false;
+    const distCenter = Math.hypot(gx, gz);
+    if (distCenter < 4.92 || distCenter > 22.8) return false;
     const prof = getRioBrisaProfile(gx);
     if (
-      isOnAldeaPath(gx, gz, 0.3) ||
-      Math.abs(gz - prof.centerZ) < prof.bankHalfWidth + 0.15
+      isOnAldeaPath(gx, gz, pathMargin) ||
+      Math.abs(gz - prof.centerZ) < prof.bankHalfWidth + 0.12
     ) {
-      continue;
+      return false;
     }
     const gy = computeGroundHeight(gx, gz) + computeAldeaMeadowMicroRelief(gx, gz);
-    const s = 0.72 + rand() * 0.65;
-    dummy.position.set(gx, gy - 0.05, gz);
+    const s = minScale + rand() * (maxScale - minScale);
+    dummy.position.set(gx, gy - 0.035, gz);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    dummy.scale.set(s, s, s);
+    dummy.scale.set(s, s * (0.86 + rand() * 0.28), s);
     dummy.updateMatrix();
     grassTufts.setMatrixAt(placedTufts, dummy.matrix);
     tuftColorIndices.push(placedTufts % 4);
     placedTufts += 1;
+    return true;
+  };
+
+  // Phase A: ~200 lush grass tufts hugging primary & secondary path shoulders + plaza ring
+  // so soft blades organically break up the stone curbstones (just like the reference!).
+  const shoulderPts = ALDEA_PATH_CURVES.flatMap((c) => sampleOrganicPathCurve(c, 11));
+  for (let attempt = 0; attempt < 900 && placedTufts < 185; attempt += 1) {
+    const pt = shoulderPts[Math.floor(rand() * shoulderPts.length)];
+    const nx = -pt.tz;
+    const nz = pt.tx;
+    const side = rand() > 0.5 ? 1 : -1;
+    const lat = side * (pt.halfWidth + 0.16 + rand() * 0.68);
+    tryPlaceGrassTuft(
+      pt.x + nx * lat + (rand() - 0.5) * 0.25,
+      pt.z + nz * lat + (rand() - 0.5) * 0.25,
+      0.78,
+      1.26,
+      0.04
+    );
+  }
+  // Ring accents around plaza border and key bench/fence corners
+  for (let i = 0; i < 24 && placedTufts < 210; i += 1) {
+    const a = (i / 24) * Math.PI * 2 + (rand() - 0.5) * 0.18;
+    const r = 5.18 + rand() * 0.52;
+    tryPlaceGrassTuft(Math.cos(a) * r, Math.sin(a) * r, 0.82, 1.2, 0.06);
+  }
+
+  // Phase B: Open meadow & hillside clusters filling out the Cozy rural lawns
+  for (let attempt = 0; attempt < 720 && placedTufts < maxTufts; attempt += 1) {
+    const a = rand() * Math.PI * 2;
+    const r = 5.5 + Math.sqrt(rand()) * 17.0;
+    const gx = Math.cos(a) * r;
+    const gz = Math.sin(a) * r;
+    tryPlaceGrassTuft(gx, gz, 0.72, 1.24, 0.24);
   }
   grassTufts.count = placedTufts;
   grassTufts.instanceMatrix.needsUpdate = true;
 
   const applyTuftPalette = (activeTheme: DioramaPaletteTheme) => {
     const primary = new THREE.Color(activeTheme.grassPrimary);
-    const secondary = new THREE.Color(activeTheme.grassSecondary);
-    const tones = [
-      primary.clone().lerp(new THREE.Color('#78c74a'), 0.42),
-      primary.clone().lerp(new THREE.Color('#95d152'), 0.35),
-      secondary.clone().lerp(new THREE.Color('#4c8f3b'), 0.35),
-      new THREE.Color(activeTheme.foliageTints[1]),
-    ];
+    const sand = new THREE.Color(activeTheme.sandPath);
+    const sunCol = new THREE.Color(activeTheme.sunColor);
+    const isFrost = primary.b > primary.r * 1.05;
+    const tones = isFrost
+      ? [
+          new THREE.Color('#c6dae6'),
+          new THREE.Color('#d8e6ef'),
+          new THREE.Color('#b4ccdc'),
+          new THREE.Color('#dde8ee'),
+        ]
+      : [
+          new THREE.Color('#ffffff'),
+          new THREE.Color('#f6f3d6').lerp(sunCol, 0.12),
+          new THREE.Color('#e6efc6'),
+          new THREE.Color('#f4e8be').lerp(sand, 0.16),
+        ];
     for (let i = 0; i < placedTufts; i += 1) {
       grassTufts.setColorAt(i, tones[tuftColorIndices[i]]);
     }
@@ -1343,58 +1673,57 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   assetManager.trackInScope(scopeId, facetedGrassPatches.group);
   root.add(facetedGrassPatches.group);
 
-  // Instanced Low Poly wildflowers (grounded rosette blossoms seated directly on ground — zero floating petals)
-  const petalA = new THREE.OctahedronGeometry(0.11, 0);
-  petalA.translate(-0.07, 0.07, 0.04);
-  const petalB = new THREE.OctahedronGeometry(0.095, 0);
-  petalB.translate(0.07, 0.06, -0.04);
-  const petalC = new THREE.OctahedronGeometry(0.1, 0);
-  petalC.translate(0.0, 0.08, -0.06);
-  const stemBase = new THREE.CylinderGeometry(0.12, 0.16, 0.08, 5);
-  stemBase.translate(0, 0.02, 0);
-  const wildflowerGeo = mergeStaticGeometries([stemBase, petalA, petalB, petalC]);
-  const wildflowerMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: true,
+  // Cozy Rural Flora & Ambient Ground Details: daisies, yellow clusters, lavender spikes,
+  // flowering bushes, fallen mossy logs, cut tree stumps, fallen ochre leaves/cherry petals,
+  // scattered border pebbles & matte mud patches
+  const cozyRuralDetails = generateCozyRuralFloraAndDetails({
+    radius: 23.0,
+    heightAt: (x, z) =>
+      sampleAldeaBrisaBedHeight(x, z) + computeAldeaMeadowMicroRelief(x, z),
+    isValidMeadowSpot: (x, z, clearance) => isValidAldeaGrassPatchSpot(x, z, clearance),
+    pathCurves: ALDEA_PATH_CURVES,
+    shouldSkipPathDetail: (x, z) => {
+      const river = getRioBrisaProfile(x);
+      return (
+        Math.abs(z - river.centerZ) < river.waterHalfWidth + 0.45 ||
+        Math.hypot(x, z) < 4.55 ||
+        (z > 13.0 && z < 17.4 && Math.abs(x + 2.0) < 2.2)
+      );
+    },
+    mudPatchSpots: aldeaMudPatchSpots,
+    fallenLogSpots: [
+      [-6.8, 3.6, 1.06, 0.42],
+      [7.4, -4.8, 0.98, -0.58],
+      [-13.8, -5.2, 1.12, 0.88],
+      [14.2, 4.6, 1.02, -0.32],
+    ],
+    logPileSpots: [
+      [6.2, -3.6, 1.0, 0.35],
+      [-13.2, -7.8, 1.06, -0.45],
+    ],
+    treeStumpSpots: [
+      [-8.4, -2.6, 1.04],
+      [6.2, 5.4, 0.96],
+      [-11.2, 4.6, 1.08],
+      [11.8, -6.4, 0.98],
+      [-15.0, 2.8, 1.02],
+    ],
+    cairnSpots: [
+      [-6.9, -9.8, 0.98, 0.22],
+      [4.2, 11.4, 0.94, -0.48],
+    ],
+    rockMoundSpots: [
+      [-12.6, 6.8, 1.05, 0.42],
+      [13.2, 1.2, 0.96, -0.35],
+    ],
+    runicMonolithSpots: [[-11.8, -12.6, 1.04, 0.65]],
+    densityScale: 1.18,
+    seed: 60421,
+    quality,
+    theme,
   });
-  const maxFlowers = 60;
-  const wildflowers = new THREE.InstancedMesh(wildflowerGeo, wildflowerMat, maxFlowers);
-  wildflowers.name = 'AldeaBrisaWildflowers';
-  const flowerPalette = ['#f27eb0', '#f5cf47', '#f7f3e8'] as const;
-  let placedFlowers = 0;
-  for (let attempt = 0; attempt < 280 && placedFlowers < maxFlowers; attempt += 1) {
-    const a = rand() * Math.PI * 2;
-    const r = 5.8 + Math.sqrt(rand()) * 16.5;
-    const fx = Math.cos(a) * r;
-    const fz = Math.sin(a) * r;
-    const prof = getRioBrisaProfile(fx);
-    if (
-      isOnAldeaPath(fx, fz, 0.35) ||
-      Math.abs(fz - prof.centerZ) < prof.bankHalfWidth + 0.35
-    ) {
-      continue;
-    }
-    const fy = computeGroundHeight(fx, fz);
-    const s = 0.72 + rand() * 0.48;
-    dummy.position.set(fx, fy - 0.02, fz);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
-    dummy.scale.set(s, s, s);
-    dummy.updateMatrix();
-    wildflowers.setMatrixAt(placedFlowers, dummy.matrix);
-    tint.set(flowerPalette[placedFlowers % flowerPalette.length]);
-    wildflowers.setColorAt(placedFlowers, tint);
-    placedFlowers += 1;
-  }
-  wildflowers.count = placedFlowers;
-  wildflowers.instanceMatrix.needsUpdate = true;
-  if (wildflowers.instanceColor) {
-    wildflowers.instanceColor.needsUpdate = true;
-  }
-  wildflowers.computeBoundingSphere();
-  assetManager.trackInScope(scopeId, wildflowers);
-  root.add(wildflowers);
+  assetManager.trackInScope(scopeId, cozyRuralDetails.group);
+  root.add(cozyRuralDetails.group);
 
   // 8. High-altitude 3D matte sky clouds
   const skyClouds = buildHighAltitudeClouds(theme, 4041);
@@ -1405,15 +1734,16 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     const ratio = q === 'low' ? 0.6 : q === 'medium' ? 0.82 : 1.0;
     treeVariety.applyQuality(q);
     rocks.count = Math.min(maxRocks, Math.max(18, Math.round(maxRocks * ratio)));
-    riverReeds.count = Math.min(maxReeds, Math.max(18, Math.round(maxReeds * ratio)));
     grassTufts.count = Math.min(
       placedTufts,
       Math.max(64, Math.round(placedTufts * ratio))
     );
     flagstonePaths.applyQuality(q);
+    pathCurbstones.applyQuality(q);
+    rusticLanterns.applyQuality(q);
     facetedGrassPatches.applyQuality(q);
+    cozyRuralDetails.applyQuality(q);
     rocks.computeBoundingSphere();
-    riverReeds.computeBoundingSphere();
     grassTufts.computeBoundingSphere();
   };
   applyInstanceCounts(quality);
@@ -1452,6 +1782,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     groundHeightAt: computeGroundHeight,
     update(dt: number, elapsed: number, reducedMotion: boolean): void {
       cowHerd.update(dt, elapsed, reducedMotion);
+      rusticLanterns.update(elapsed, reducedMotion);
       if (reducedMotion) {
         return;
       }
@@ -1462,6 +1793,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       forestCrystalPortal.update(elapsed, reducedMotion);
       terrain.updateWater(elapsed);
       terrain.updateWaterfallMist(elapsed);
+      aquaticEcosystem.update(elapsed, reducedMotion);
       arenalHorizon.update(dt, elapsed, reducedMotion);
       skyClouds.update(dt, elapsed, reducedMotion);
     },
@@ -1486,14 +1818,19 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
         fogColor,
         goldenFactor
       );
+      rusticLanterns.updateSolarLighting(goldenFactor, sunColor);
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
       terrain.grassSecondaryMat.color.set(nextTheme.grassSecondary);
       terrain.sandPathMat.color.set(nextTheme.sandPath);
       terrain.applyTerrainPalette(nextTheme);
       terrain.applyWaterPalette(nextTheme);
+      aquaticEcosystem.applyPalette(nextTheme);
       flagstonePaths.applyPalette(nextTheme);
+      pathCurbstones.applyPalette(nextTheme);
+      rusticLanterns.applyPalette(nextTheme);
       facetedGrassPatches.applyPalette(nextTheme);
+      cozyRuralDetails.applyPalette(nextTheme);
       applyTuftPalette(nextTheme);
       treeVariety.applyPalette(nextTheme);
       cowHerd.applyPalette(nextTheme);
@@ -1515,10 +1852,14 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       return (
         treeVariety.getTotalInstanceCount() +
         rocks.count +
-        riverReeds.count +
+        aquaticEcosystem.summary.cattailClusterCount +
+        aquaticEcosystem.summary.lilyPadCount +
         grassTufts.count +
         flagstoneInstances +
-        grassPatchInstances
+        pathCurbstones.mesh.count +
+        rusticLanterns.getActiveCount() +
+        grassPatchInstances +
+        cozyRuralDetails.getInstanceCount()
       );
     },
     dispose(): void {

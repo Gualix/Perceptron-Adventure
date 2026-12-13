@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CustomNpcDefinitionSchema } from '../../packages/contracts/src/index';
+import { CANONICAL_MITO_APPEARANCE } from '../content/avatarCatalog';
 import {
   ALDEA_BRISA_NARRATIVE_CATALOG,
   getNpcsForZone,
@@ -14,6 +16,7 @@ import {
   customNpcToRuntimeNpcDef,
   randomizeCustomNpcAppearance,
   removeRuntimeCustomNpc,
+  resolveNpcModularAppearance,
   sanitizeNpcIdSlug,
   upsertRuntimeCustomNpc,
 } from './npcStudio';
@@ -37,8 +40,11 @@ test('createBlankCustomNpc and randomizeCustomNpcAppearance produce valid unique
 
   const randomized = randomizeCustomNpcAppearance(npc, 9991);
   assert.equal(randomized.id, npc.id);
-  assert.ok(randomized.palette.bodyScale.height >= 0.82);
-  assert.ok(randomized.palette.bodyScale.height <= 1.18);
+  assert.ok(randomized.palette.bodyScale.height >= 0.8);
+  assert.ok(randomized.palette.bodyScale.height <= 1.24);
+  assert.ok(randomized.palette.bodyScale.width >= 0.78);
+  assert.ok(randomized.palette.bodyScale.width <= 1.28);
+  assert.ok(randomized.palette.modularAppearance);
   assert.equal(sanitizeNpcIdSlug('  Profesor Solís! '), 'npc_profesor_solis');
 });
 
@@ -99,4 +105,57 @@ test('runtime custom NPC registry merges new and modified NPCs into NarrativeCat
   } finally {
     clearRuntimeCustomNpcs();
   }
+});
+
+test('CustomNpcDefinitionSchema validates widened proportions, full modularAppearance parity, and legacy NPC backward compatibility', () => {
+  const base = createBlankCustomNpc(777, 'aldea_brisa_plaza');
+  const modularNpc = {
+    ...base,
+    palette: {
+      ...base.palette,
+      bodyScale: { height: 1.24, width: 1.28 },
+      modularAppearance: {
+        ...CANONICAL_MITO_APPEARANCE,
+        hairstyle: 'layered-wolf' as const,
+        outfit: 'ranger-parka' as const,
+        outfitColor: 'cobalt-sky' as const,
+        outfitPattern: 'chevron-trail' as const,
+        backGear: 'wind-glider-pack' as const,
+        footwear: 'ridge-sandals' as const,
+        accessory: 'headband' as const,
+        accessoryColor: 'brass-gold' as const,
+        materialFinish: 'mountain-wool' as const,
+        bodyHeight: 1.24,
+        bodyBuild: 1.28,
+      },
+    },
+  };
+
+  const parsedModular = CustomNpcDefinitionSchema.parse(modularNpc);
+  assert.equal(parsedModular.palette.bodyScale.height, 1.24);
+  assert.equal(parsedModular.palette.bodyScale.width, 1.28);
+  assert.equal(parsedModular.palette.modularAppearance?.hairstyle, 'layered-wolf');
+  assert.equal(parsedModular.palette.modularAppearance?.backGear, 'wind-glider-pack');
+  assert.equal(parsedModular.palette.modularAppearance?.bodyHeight, 1.24);
+  assert.equal(parsedModular.palette.modularAppearance?.bodyBuild, 1.28);
+
+  const runtimeModular = customNpcToRuntimeNpcDef(parsedModular);
+  assert.equal(runtimeModular.palette.modularAppearance?.outfit, 'ranger-parka');
+  assert.equal(runtimeModular.palette.modularAppearance?.bodyBuild, 1.28);
+
+  // Legacy NPC record without modularAppearance stays valid and resolves cleanly via resolveNpcModularAppearance
+  const legacyPalette = { ...base.palette };
+  delete legacyPalette.modularAppearance;
+  const legacyNpc = {
+    ...base,
+    palette: {
+      ...legacyPalette,
+      bodyScale: { height: 0.82, width: 0.8 },
+    },
+  };
+  const parsedLegacy = CustomNpcDefinitionSchema.parse(legacyNpc);
+  assert.equal(parsedLegacy.palette.modularAppearance, undefined);
+  const resolved = resolveNpcModularAppearance(parsedLegacy.palette);
+  assert.equal(resolved.bodyHeight, 0.82);
+  assert.equal(resolved.bodyBuild, 0.8);
 });

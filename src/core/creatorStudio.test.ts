@@ -25,6 +25,8 @@ import { migrateSaveSnapshot } from './saveMigrations';
 import {
   APPEARANCE_HISTORY_LIMIT,
   areAppearancesEqual,
+  clampBodyBuild,
+  clampBodyHeight,
   createAppearanceHistory,
   createDefaultProtagonistProfile,
   CREATOR_DRAFT_SCHEMA_VERSION,
@@ -125,6 +127,20 @@ const REQUIRED_CREATOR_KEYS: readonly {
   { key: 'creatorStudio.draft.discardAction' },
   { key: 'creatorStudio.draft.discardAria' },
   { key: 'creatorStudio.draft.discarded' },
+  { key: 'creatorStudio.actionsMenuButton' },
+  { key: 'creatorStudio.actionsMenuAria' },
+  { key: 'creatorStudio.bodyProportionsTitle' },
+  { key: 'creatorStudio.bodyHeightLabel' },
+  { key: 'creatorStudio.bodyBuildLabel' },
+  { key: 'creatorStudio.npcGearTab' },
+  { key: 'creatorStudio.bodyPresets.short' },
+  { key: 'creatorStudio.bodyPresets.medium' },
+  { key: 'creatorStudio.bodyPresets.tall' },
+  { key: 'creatorStudio.bodyPresets.veryTall' },
+  { key: 'creatorStudio.bodyPresets.slender' },
+  { key: 'creatorStudio.bodyPresets.standard' },
+  { key: 'creatorStudio.bodyPresets.sturdy' },
+  { key: 'creatorStudio.bodyPresets.broad' },
 ];
 
 test('All Character Creator i18n keys resolve cleanly without raw keys or uninterpolated braces across all 5 locales', () => {
@@ -430,4 +446,65 @@ test('Creator draft sanitization strips invalid data, falls back cleanly, and de
     ),
     true
   );
+});
+
+test('Anatomical bodyHeight and bodyBuild clamp safely, affect equality, and roundtrip through save migrations', () => {
+  assert.equal(clampBodyHeight(undefined), 1);
+  assert.equal(clampBodyHeight(0.4), 0.8);
+  assert.equal(clampBodyHeight(1.6), 1.24);
+  assert.equal(clampBodyHeight(1.184), 1.18);
+
+  assert.equal(clampBodyBuild(undefined), 1);
+  assert.equal(clampBodyBuild(0.2), 0.78);
+  assert.equal(clampBodyBuild(1.9), 1.28);
+  assert.equal(clampBodyBuild(0.866), 0.87);
+
+  const sanitized = sanitizeAppearance({
+    ...CANONICAL_MITO_APPEARANCE,
+    bodyHeight: 1.5,
+    bodyBuild: 0.5,
+  });
+  assert.equal(sanitized.bodyHeight, 1.24);
+  assert.equal(sanitized.bodyBuild, 0.78);
+
+  // Legacy appearance without height/build defaults cleanly to 1.0
+  const legacy = sanitizeAppearance({
+    hairstyle: 'classic-breeze',
+    outfit: 'breeze-tunic',
+  });
+  assert.equal(legacy.bodyHeight, 1);
+  assert.equal(legacy.bodyBuild, 1);
+
+  assert.equal(
+    areAppearancesEqual(CANONICAL_MITO_APPEARANCE, {
+      ...CANONICAL_MITO_APPEARANCE,
+      bodyHeight: 1.18,
+    }),
+    false
+  );
+  assert.equal(
+    areAppearancesEqual(CANONICAL_MITO_APPEARANCE, {
+      ...CANONICAL_MITO_APPEARANCE,
+      bodyBuild: 1.22,
+    }),
+    false
+  );
+
+  const migrated = migrateSaveSnapshot(
+    {
+      protagonistName: 'Mito',
+      appearance: {
+        ...CANONICAL_MITO_APPEARANCE,
+        bodyHeight: 1.22,
+        bodyBuild: 0.84,
+      },
+    },
+    2
+  );
+  assert.equal(migrated.ok, true);
+  assert.equal(migrated.snapshot?.appearance.bodyHeight, '1.22');
+  assert.equal(migrated.snapshot?.appearance.bodyBuild, '0.84');
+  const restoredAppearance = sanitizeAppearance(migrated.snapshot?.appearance);
+  assert.equal(restoredAppearance.bodyHeight, 1.22);
+  assert.equal(restoredAppearance.bodyBuild, 0.84);
 });

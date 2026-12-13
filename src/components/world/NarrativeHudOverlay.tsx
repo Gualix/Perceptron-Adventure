@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Compass,
   MessageSquare,
@@ -24,19 +26,15 @@ type TranslateFn = (
 
 interface QuestHudTrackerProps {
   readonly trackedQuest: EvaluatedQuest | null;
-  readonly activeCount: number;
+  readonly activeCount?: number;
   readonly hidden: boolean;
-  readonly onOpenJournal: () => void;
+  readonly onOpenJournal?: () => void;
   readonly t: TranslateFn;
 }
 
-export function QuestHudTracker({
-  trackedQuest,
-  activeCount,
-  hidden,
-  onOpenJournal,
-  t,
-}: QuestHudTrackerProps) {
+export function QuestHudTracker({ trackedQuest, hidden, t }: QuestHudTrackerProps) {
+  const [expanded, setExpanded] = useState(true);
+
   if (hidden) {
     return null;
   }
@@ -48,58 +46,78 @@ export function QuestHudTracker({
     <aside
       aria-label={t('narrative.ui.trackerHeading')}
       data-testid="quest-hud-tracker"
-      className="pointer-events-auto absolute top-20 left-3 sm:left-4 z-20 w-[264px] sm:w-[296px] glass-panel glass-panel-gold p-3.5 space-y-2"
+      data-tracker-expanded={expanded ? 'true' : 'false'}
+      className={`pointer-events-auto absolute top-[62px] left-3 sm:left-4 z-20 world-hud-surface transition-[width] duration-150 ${
+        expanded ? 'w-[242px] sm:w-[264px]' : 'w-fit max-w-[242px] sm:max-w-[264px]'
+      }`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[var(--accent-gold)]">
-          <Compass className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{t('narrative.ui.trackerHeading')}</span>
-        </span>
-        <button
-          type="button"
-          data-testid="open-journal-hud-btn"
-          onClick={onOpenJournal}
-          className="btn-tactile pill-option inline-flex min-h-[28px] items-center gap-1 px-2.5 py-0.5 text-[11px] font-bold cursor-pointer"
-        >
-          <BookOpen className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>{t('narrative.ui.journalButton')}</span>
-          {activeCount > 0 ? (
-            <span className="text-[var(--accent-emerald-deep)] tabular-nums">
-              · {activeCount}
-            </span>
-          ) : null}
-        </button>
-      </div>
+      <button
+        type="button"
+        data-testid="toggle-objective-tracker-btn"
+        aria-expanded={expanded}
+        aria-label={
+          expanded ? t('hud.collapseObjectiveAria') : t('hud.expandObjectiveAria')
+        }
+        onClick={() => setExpanded((prev) => !prev)}
+        className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left cursor-pointer rounded-[13px] hover:bg-white/[0.06] transition-colors"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Compass
+            className="h-3.5 w-3.5 shrink-0 text-[var(--world-hud-gold)]"
+            aria-hidden="true"
+          />
+          <span
+            data-testid="tracker-quest-title"
+            className="truncate font-display text-xs font-bold tracking-wide text-[var(--world-hud-ink)]"
+          >
+            {trackedQuest
+              ? t(trackedQuest.def.titleKey)
+              : t('narrative.ui.trackerHeading')}
+          </span>
+        </div>
 
-      {trackedQuest && nextObjective ? (
-        <div className="space-y-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <p
-              data-testid="tracker-quest-title"
-              className="font-display text-xs sm:text-sm font-bold text-[var(--ink-primary)] leading-snug"
-            >
-              {t(trackedQuest.def.titleKey)}
-            </p>
-            <span className="text-[11px] font-bold text-[var(--ink-muted)] tabular-nums shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          {trackedQuest ? (
+            <span className="text-[11px] font-semibold text-[var(--world-hud-gold)] tabular-nums">
               {trackedQuest.completedCount}/{trackedQuest.totalCount}
             </span>
-          </div>
-          <p
-            data-testid="tracker-objective-label"
-            className="text-xs font-semibold text-[var(--ink-primary)] leading-snug"
-          >
-            {t(nextObjective.def.labelKey)}
-          </p>
-          <p className="text-[11px] text-[var(--ink-secondary)] leading-snug">
-            {t(getZoneManifest(nextObjective.def.zoneId).nameKey)} ·{' '}
-            {t(nextObjective.def.hintKey)}
-          </p>
+          ) : null}
+          {expanded ? (
+            <ChevronUp
+              className="h-3.5 w-3.5 text-[var(--world-hud-ink-muted)]"
+              aria-hidden="true"
+            />
+          ) : (
+            <ChevronDown
+              className="h-3.5 w-3.5 text-[var(--world-hud-ink-muted)]"
+              aria-hidden="true"
+            />
+          )}
         </div>
-      ) : (
-        <p className="text-xs text-[var(--ink-secondary)] leading-snug">
-          {t('narrative.ui.trackerEmpty')}
-        </p>
-      )}
+      </button>
+
+      {expanded ? (
+        <div className="px-3 pb-2.5 pt-1.5 border-t world-hud-divider space-y-1">
+          {trackedQuest && nextObjective ? (
+            <>
+              <p
+                data-testid="tracker-objective-label"
+                className="text-xs font-semibold text-[var(--world-hud-ink)] leading-snug"
+              >
+                {t(nextObjective.def.labelKey)}
+              </p>
+              <p className="text-[11px] text-[var(--world-hud-ink-secondary)] leading-snug">
+                {t(getZoneManifest(nextObjective.def.zoneId).nameKey)} ·{' '}
+                {t(nextObjective.def.hintKey)}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-[var(--world-hud-ink-secondary)] leading-snug">
+              {t('narrative.ui.trackerEmpty')}
+            </p>
+          )}
+        </div>
+      ) : null}
     </aside>
   );
 }

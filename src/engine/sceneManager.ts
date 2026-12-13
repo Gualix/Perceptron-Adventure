@@ -16,6 +16,7 @@ import {
   type RenderQualityPreset,
   type SceneTelemetrySnapshot,
 } from '../core/engineBenchmark';
+import type { InteriorArchetypeId } from '../core/cozyInteriorThemes';
 import type { NpcIndicatorState } from '../core/narrativeEngine';
 import type { DioramaPalette } from '../core/settings';
 import type { AudioListenerState } from '../core/spatialAudio';
@@ -40,12 +41,14 @@ import {
   type WeatherSimulationState,
 } from '../core/weatherSystem';
 import {
+  clampProjectedTriggerAnchor,
   findNearestActiveTrigger,
-  getZoneNavigationLayout,
+  resolveTriggerAnchorHeight,
   resolveZoneCameraPosition,
   SPRINT_SPEED_MPS,
   stepCharacterMovement,
   type CharacterMotionState,
+  type ProjectedTriggerAnchor,
   type ZoneTrigger,
 } from '../core/worldCollision';
 import {
@@ -65,11 +68,7 @@ import { buildEcoRig } from './ecoRigBuilder';
 import { buildNimboRig } from './nimboRigBuilder';
 import { buildPixelRig } from './pixelRigBuilder';
 import { buildPrimaryRig, type PrimaryRigHandle } from './primaryRigFactory';
-import {
-  createSkyDome,
-  DIORAMA_PALETTE_THEMES,
-  mergeStaticGeometries,
-} from './dioramaProps';
+import { createSkyDome, DIORAMA_PALETTE_THEMES } from './dioramaProps';
 import {
   createParticlePerformanceState,
   stepParticlePerformanceState,
@@ -79,6 +78,10 @@ import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createWeatherParticleSystem } from './weatherParticleSystem';
 import { createMitoRig } from './mitoRigBuilder';
 import { createProceduralNpcRig, type ProceduralNpcRig } from './npcRigBuilder';
+import {
+  buildZoneTriggerSignage,
+  type ZoneTriggerSignage,
+} from './triggerSignageBuilder';
 import {
   countObjectTriangles,
   createManagedWebGLContext,
@@ -116,6 +119,7 @@ export interface SceneManagerTelemetry extends SceneTelemetrySnapshot {
   readonly fireflyIntensity: number;
   readonly plazaDustIntensity: number;
   readonly ambientParticlesEnabled: boolean;
+  readonly interiorArchetype: InteriorArchetypeId;
 }
 
 export interface WorldSceneManagerOptions {
@@ -142,6 +146,7 @@ export interface WorldSceneManagerOptions {
   readonly onNpcInteract?: (npcId: string) => void;
   readonly onZoneEntered?: (zoneId: WorldZoneId) => void;
   readonly onAudioListenerFrame?: (listener: AudioListenerState) => void;
+  readonly onTriggerAnchorFrame?: (anchor: ProjectedTriggerAnchor | null) => void;
 }
 
 export interface WorldSceneManagerController {
@@ -156,6 +161,7 @@ export interface WorldSceneManagerController {
   setSolarPhase(phase: number): void;
   setReducedMotion(reducedMotion: boolean): void;
   setCameraMode(mode: CameraControlMode): void;
+  setInteriorArchetype(archetype: InteriorArchetypeId): void;
   setAppearance(appearance: AvatarAppearance): void;
   setInputPaused(paused: boolean): void;
   setNpcIndicator(npcId: string, state: NpcIndicatorState): void;
@@ -245,6 +251,7 @@ const _solarSkyBottom = new THREE.Color();
 const _solarFogCol = new THREE.Color();
 const _solarGlowCol = new THREE.Color();
 const _paletteScratch = new THREE.Color();
+const _triggerAnchorWorld = new THREE.Vector3();
 
 function getJsHeapUsedMb(): number | null {
   const perf = performance as Performance & {
@@ -291,136 +298,6 @@ async function buildZoneLazily(
 }
 
 /**
- * Builds matte Minimal Soft Neumorphism diegetic markers for a zone's portals
- * and inspection triggers. Tracked in the zone's active scope so every geometry
- * and material is disposed cleanly when leaving the zone.
- */
-function buildZoneTriggerMarkers(
-  zoneId: WorldZoneId,
-  groundHeightAt: (x: number, z: number) => number
-): {
-  readonly group: THREE.Group;
-  readonly animatedDiamonds: readonly {
-    readonly mesh: THREE.Mesh;
-    readonly baseY: number;
-  }[];
-} {
-  const group = new THREE.Group();
-  group.name = `TriggerMarkers:${zoneId}`;
-  const layout = getZoneNavigationLayout(zoneId);
-  const animatedDiamonds: { readonly mesh: THREE.Mesh; readonly baseY: number }[] = [];
-
-  const portalRingMat = new THREE.MeshStandardMaterial({
-    color: '#d4b262',
-    roughness: 0.84,
-    metalness: 0.08,
-    flatShading: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const portalPostMat = new THREE.MeshStandardMaterial({
-    color: '#5c6b78',
-    roughness: 0.88,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const inspectRingMat = new THREE.MeshStandardMaterial({
-    color: '#4ab5aa',
-    roughness: 0.84,
-    metalness: 0.06,
-    flatShading: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const inspectMarkerMat = new THREE.MeshStandardMaterial({
-    color: '#72c4bb',
-    roughness: 0.82,
-    metalness: 0.06,
-    flatShading: true,
-  });
-
-  const portalRingGeos: THREE.BufferGeometry[] = [];
-  const portalPostGeos: THREE.BufferGeometry[] = [];
-  const inspectRingGeos: THREE.BufferGeometry[] = [];
-
-  const THEMED_3D_PORTAL_TRIGGER_IDS = new Set([
-    'portal_plaza_to_sendero',
-    'portal_sendero_to_plaza',
-    'portal_sendero_to_bosque',
-    'portal_bosque_to_sendero',
-    'inspect_islet_lookout',
-  ]);
-
-  for (const trigger of layout.triggers) {
-    // Procedural 3D NPCs and full 3D themed portals carry their own diegetic silhouettes
-    if (
-      trigger.kind === 'npc' ||
-      THEMED_3D_PORTAL_TRIGGER_IDS.has(trigger.id) ||
-      (trigger.kind === 'portal' &&
-        zoneId !== 'aldea_brisa_casa' &&
-        zoneId !== 'aldea_brisa_plaza' &&
-        zoneId !== 'sendero_cristales' &&
-        zoneId !== 'bosque_datos')
-    ) {
-      continue;
-    }
-    const baseGroundY = groundHeightAt(trigger.x, trigger.z);
-
-    if (trigger.kind === 'portal') {
-      const ringGeo = new THREE.TorusGeometry(0.86, 0.055, 6, 20);
-      ringGeo.rotateX(Math.PI / 2);
-      ringGeo.translate(trigger.x, baseGroundY + 0.04, trigger.z);
-      portalRingGeos.push(ringGeo);
-
-      for (const side of [-1, 1] as const) {
-        const postGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.62, 6);
-        postGeo.translate(trigger.x + side * 0.92, baseGroundY + 0.31, trigger.z);
-        portalPostGeos.push(postGeo);
-
-        const capGeo = new THREE.OctahedronGeometry(0.11, 0);
-        capGeo.translate(trigger.x + side * 0.92, baseGroundY + 0.72, trigger.z);
-        portalRingGeos.push(capGeo);
-      }
-    } else {
-      const ringGeo = new THREE.TorusGeometry(0.62, 0.045, 6, 18);
-      ringGeo.rotateX(Math.PI / 2);
-      ringGeo.translate(trigger.x, baseGroundY + 0.04, trigger.z);
-      inspectRingGeos.push(ringGeo);
-
-      const diamond = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.14, 0),
-        inspectMarkerMat
-      );
-      const baseY = baseGroundY + 0.96;
-      diamond.position.set(trigger.x, baseY, trigger.z);
-      diamond.name = `TriggerDiamond:${trigger.id}`;
-      group.add(diamond);
-      animatedDiamonds.push({ mesh: diamond, baseY });
-    }
-  }
-
-  if (portalRingGeos.length > 0) {
-    const mesh = new THREE.Mesh(mergeStaticGeometries(portalRingGeos), portalRingMat);
-    mesh.name = `PortalRings:${zoneId}`;
-    group.add(mesh);
-  }
-  if (portalPostGeos.length > 0) {
-    const mesh = new THREE.Mesh(mergeStaticGeometries(portalPostGeos), portalPostMat);
-    mesh.name = `PortalPosts:${zoneId}`;
-    group.add(mesh);
-  }
-  if (inspectRingGeos.length > 0) {
-    const mesh = new THREE.Mesh(mergeStaticGeometries(inspectRingGeos), inspectRingMat);
-    mesh.name = `InspectRings:${zoneId}`;
-    group.add(mesh);
-  }
-
-  return { group, animatedDiamonds };
-}
-
-/**
  * E15/E16 WorldSceneManager — Centralized 3D Scene Lifecycle, Scoped Resources,
  * Playable Third-Person Mito Controller, Collision & Interactive Triggers.
  */
@@ -444,15 +321,14 @@ export function createWorldSceneManager(
     options.initialSpawnPointId
   );
   let activeZone: WorldZoneInstance | null = null;
+  let activeInteriorArchetype: InteriorArchetypeId = 'home';
   let activeScopeId: string | null = null;
   let activeNpcRigs: readonly ProceduralNpcRig[] = [];
   let npcIndicators: Readonly<Record<string, NpcIndicatorState>> =
     options.initialNpcIndicators ?? {};
   let inputPaused = false;
-  let activeTriggerDiamonds: readonly {
-    readonly mesh: THREE.Mesh;
-    readonly baseY: number;
-  }[] = [];
+  let activeTriggerSignage: ZoneTriggerSignage | null = null;
+  let lastAnchorKey = '';
   let transitionState: SceneTransitionState = 'idle';
   let transitionToken = 0;
   let transitionCount = 0;
@@ -488,8 +364,8 @@ export function createWorldSceneManager(
 
   const scene = new THREE.Scene();
   scene.environment = managed.environmentTexture;
-  // Strict Minimal Soft Neumorphism matte IBL fill (zero specular glare)
-  scene.environmentIntensity = 0.14;
+  // Soft matte IBL bounce for luminous Cozy Low Poly shadows (zero specular glare)
+  scene.environmentIntensity = 0.22;
 
   let activeTheme = DIORAMA_PALETTE_THEMES[currentPalette];
   scene.fog = new THREE.FogExp2(activeTheme.fogColor, 0.0046);
@@ -542,8 +418,8 @@ export function createWorldSceneManager(
   sunLight.shadow.camera.near = 6;
   sunLight.shadow.camera.far = 68;
   sunLight.shadow.bias = -0.00025;
-  sunLight.shadow.normalBias = 0.048;
-  sunLight.shadow.radius = 2.5;
+  sunLight.shadow.normalBias = 0.046;
+  sunLight.shadow.radius = 3.6;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(
@@ -786,23 +662,75 @@ export function createWorldSceneManager(
 
     const isOutdoor = !evaluation.isIndoor;
     if (!isOutdoor) {
-      sunLight.position.set(14, 24, 14);
-      sunLight.color.set(activeTheme.sunColor);
-      sunLight.intensity =
-        activeTheme.sunIntensity * (1 - evaluation.diurnal.nightFactor * 0.22);
-      hemiLight.color.set(activeTheme.hemiSky);
-      hemiLight.groundColor.set(activeTheme.hemiGround);
-      hemiLight.intensity = activeTheme.hemiIntensity;
-      rimLight.position.set(-18, 12, -16);
-      rimLight.color.set(activeTheme.rimColor);
-      rimLight.intensity = 0.26;
-      if (scene.fog instanceof THREE.FogExp2) {
-        scene.fog.color.set(activeTheme.fogColor);
-        scene.fog.density = 0.0046;
+      const interiorBias = activeZone?.getInteriorLightingBias?.() ?? null;
+      const golden = evaluation.diurnal.goldenFactor;
+      const night = evaluation.diurnal.nightFactor;
+
+      // Angle warm sunlight naturally through north-west windows for soft diagonal interior shadows
+      sunLight.position.set(-10.5, 17.5, -13.5);
+      sunLight.shadow.bias = -0.00045;
+      sunLight.shadow.normalBias = 0.058;
+      _solarSunCol.set(interiorBias?.sunTint ?? '#ffdfb0');
+      _paletteScratch.set(activeTheme.sunColor);
+      _solarSunCol.lerp(_paletteScratch, 0.25);
+      if (golden > 0.05) {
+        _paletteScratch.set('#ffc578');
+        _solarSunCol.lerp(_paletteScratch, golden * 0.32);
       }
+      sunLight.color.copy(_solarSunCol);
+      sunLight.intensity =
+        activeTheme.sunIntensity * (1.06 - night * 0.28 + golden * 0.08);
+
+      // Warm sky fill + wood-floor bounce so shadows stay rich, cozy and never muddy
+      _solarHemiSky.set('#fff2dc');
+      _paletteScratch.set(activeTheme.hemiSky);
+      _solarHemiSky.lerp(_paletteScratch, 0.28);
+      hemiLight.color.copy(_solarHemiSky);
+
+      _solarHemiGround.set(interiorBias?.bounceGround ?? '#9b673f');
+      hemiLight.groundColor.copy(_solarHemiGround);
+      hemiLight.intensity = Math.max(
+        0.76,
+        activeTheme.hemiIntensity * (1.05 - night * 0.12)
+      );
+
+      // Gentle warm hearth/lantern rim bounce from SW fireplace side
+      rimLight.position.set(-13.5, 7.5, 4.5);
+      rimLight.color.set('#ffc27a');
+      rimLight.intensity = 0.34 + night * 0.14 + golden * 0.08;
+
+      if (scene.fog instanceof THREE.FogExp2) {
+        _solarFogCol.set('#efe3ce');
+        scene.fog.color.copy(_solarFogCol);
+        scene.fog.density = 0.0014;
+      }
+
+      _solarDir.set(
+        evaluation.diurnal.lightDirection[0],
+        evaluation.diurnal.lightDirection[1],
+        evaluation.diurnal.lightDirection[2]
+      );
+      _solarSkyBottom.setRGB(
+        evaluation.skyBottom.r,
+        evaluation.skyBottom.g,
+        evaluation.skyBottom.b
+      );
+      const overcast = Math.max(evaluation.rainFactor, evaluation.fogFactor);
       skyDome.updatePalette(activeTheme);
+      activeZone?.updateSolarLighting?.(
+        _solarDir,
+        _solarSunCol,
+        _solarSkyBottom,
+        _solarFogCol,
+        golden,
+        overcast
+      );
       return;
     }
+
+    // Restore outdoor shadow bias for wide island terrain
+    sunLight.shadow.bias = -0.00025;
+    sunLight.shadow.normalBias = 0.046;
 
     // Harmonize active DioramaPaletteTheme subtly into the 24h diurnal & weather evaluation
     const paletteInfluence =
@@ -1006,7 +934,14 @@ export function createWorldSceneManager(
       return;
     }
     transitionState = 'disposing';
-    activeTriggerDiamonds = [];
+    if (activeTriggerSignage) {
+      activeTriggerSignage.dispose();
+      activeTriggerSignage = null;
+    }
+    if (lastAnchorKey !== 'none') {
+      lastAnchorKey = 'none';
+      options.onTriggerAnchorFrame?.(null);
+    }
     activeNpcRigs = [];
     if (activeZone) {
       activeZone.dispose();
@@ -1115,6 +1050,7 @@ export function createWorldSceneManager(
       fireflyIntensity: Number(lastAtmosphereEval.fireflyIntensity.toFixed(2)),
       plazaDustIntensity: Number(lastAtmosphereEval.plazaDustIntensity.toFixed(2)),
       ambientParticlesEnabled,
+      interiorArchetype: activeInteriorArchetype,
       quality: currentQuality,
       rendererLabel,
       isSoftwareWebGL,
@@ -1164,6 +1100,7 @@ export function createWorldSceneManager(
         theme: activeTheme,
         quality: currentQuality,
         isSoftwareWebGL,
+        interiorArchetype: activeInteriorArchetype,
       });
 
       // If another loadZone() or dispose() superseded this load, discard cleanly
@@ -1174,12 +1111,12 @@ export function createWorldSceneManager(
         return;
       }
 
-      // Build matte diegetic portal & inspection markers inside the zone scope
-      const markers = buildZoneTriggerMarkers(zoneId, (x, z) =>
+      // Build subtle matte doorway thresholds & pooled proximity focus cue inside the zone scope
+      const signage = buildZoneTriggerSignage(zoneId, (x, z) =>
         nextZone.groundHeightAt(x, z)
       );
-      nextZone.root.add(markers.group);
-      assetManager.trackInScope(nextScopeId, markers.group);
+      nextZone.root.add(signage.group);
+      assetManager.trackInScope(nextScopeId, signage.group);
 
       // Spawn procedural Low Poly 3D NPCs defined in the declarative narrative catalog
       const zoneNpcs = getNpcsForZone(zoneId);
@@ -1197,7 +1134,7 @@ export function createWorldSceneManager(
       activeZone = nextZone;
       activeScopeId = nextScopeId;
       activeNpcRigs = spawnedNpcRigs;
-      activeTriggerDiamonds = markers.animatedDiamonds;
+      activeTriggerSignage = signage;
       activeZoneId = zoneId;
       activeSpawnPoint = resolveZoneSpawnPoint(zoneId, spawnPointId);
 
@@ -1637,14 +1574,14 @@ export function createWorldSceneManager(
       );
     }
 
-    // Subtle matte bob on inspection diamonds
-    if (!currentReducedMotion) {
-      for (let i = 0; i < activeTriggerDiamonds.length; i += 1) {
-        const entry = activeTriggerDiamonds[i];
-        entry.mesh.rotation.y = elapsedSeconds * 1.1 + i;
-        entry.mesh.position.y = entry.baseY + Math.sin(elapsedSeconds * 2.1 + i) * 0.06;
-      }
-    }
+    // Update single pooled proximity focus cue (doorway directional chevron or object focus pointer)
+    activeTriggerSignage?.update(
+      activeTrigger,
+      elapsedSeconds,
+      dt,
+      currentReducedMotion,
+      inputPaused
+    );
 
     // Camera update (Benchmark > Follow > Orbit)
     if (benchmarkState === 'running') {
@@ -1779,6 +1716,48 @@ export function createWorldSceneManager(
       renderer.render(scene, camera);
     }
 
+    if (options.onTriggerAnchorFrame) {
+      if (!activeTrigger || inputPaused || !activeZone || transitionState !== 'active') {
+        if (lastAnchorKey !== 'none') {
+          lastAnchorKey = 'none';
+          options.onTriggerAnchorFrame(null);
+        }
+      } else {
+        const npcRig =
+          activeTrigger.kind === 'npc' && activeTrigger.npcId
+            ? activeNpcRigs.find((rig) => rig.npcId === activeTrigger?.npcId)
+            : undefined;
+        const groundY = activeZone.groundHeightAt(activeTrigger.x, activeTrigger.z);
+        const anchorOffsetY = resolveTriggerAnchorHeight(
+          activeTrigger,
+          npcRig?.effectiveHeight
+        );
+        _triggerAnchorWorld.set(
+          activeTrigger.x,
+          groundY + anchorOffsetY,
+          activeTrigger.z
+        );
+        _triggerAnchorWorld.project(camera);
+        const vpW = canvas.clientWidth || renderer.domElement.width;
+        const vpH = canvas.clientHeight || renderer.domElement.height;
+        const projected = clampProjectedTriggerAnchor(
+          activeTrigger.id,
+          _triggerAnchorWorld.x,
+          _triggerAnchorWorld.y,
+          _triggerAnchorWorld.z,
+          vpW,
+          vpH
+        );
+        const nextKey = projected.visible
+          ? `${projected.triggerId}:${projected.xPx}:${projected.yPx}`
+          : 'hidden';
+        if (nextKey !== lastAnchorKey) {
+          lastAnchorKey = nextKey;
+          options.onTriggerAnchorFrame(projected.visible ? projected : null);
+        }
+      }
+    }
+
     if (options.onAudioListenerFrame && now - lastAudioEmit >= 60) {
       lastAudioEmit = now;
       const audioCameraYaw =
@@ -1867,6 +1846,15 @@ export function createWorldSceneManager(
       cameraMode = mode;
       pointerDraggingFollow = false;
       applyCameraPreset(activeZoneId, false);
+      options.onTelemetry(buildTelemetry());
+    },
+    setInteriorArchetype(archetype) {
+      if (activeInteriorArchetype === archetype) {
+        return;
+      }
+      activeInteriorArchetype = archetype;
+      activeZone?.setInteriorArchetype?.(archetype);
+      applyDynamicSolarLighting();
       options.onTelemetry(buildTelemetry());
     },
     setAppearance(appearance) {

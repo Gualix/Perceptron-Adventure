@@ -55,7 +55,12 @@ import {
   stepParticlePerformanceState,
   type ParticlePerformanceState,
 } from '../core/particlePerformance';
+import {
+  DEFAULT_INTERIOR_VARIANT_SEED,
+  type InteriorArchetypeId,
+} from '../core/cozyInteriorThemes';
 import { createWeatherParticleSystem } from './weatherParticleSystem';
+import { buildAldeaBrisaCasaZone } from './zones/aldeaBrisaCasaZone';
 import { buildGeneratedWorldZone } from './zones/generatedWorldZone';
 import type { WorldZoneInstance } from './zones/types';
 
@@ -89,6 +94,12 @@ export interface SculptBrushConfig {
   readonly intensity: number;
 }
 
+export interface WorldStudioInteriorPreviewConfig {
+  readonly enabled: boolean;
+  readonly archetype: InteriorArchetypeId;
+  readonly seed: number;
+}
+
 export interface BlueprintPreviewController {
   setBlueprint(blueprint: WorldMapBlueprint): void;
   setPalette(palette: DioramaPalette): void;
@@ -103,6 +114,7 @@ export interface BlueprintPreviewController {
   setNavMode(mode: WorldStudioNavMode): void;
   setReticleConfig(visible: boolean, radiusMeters: number): void;
   setSculptConfig(config: SculptBrushConfig): void;
+  setInteriorPreview(config: WorldStudioInteriorPreviewConfig): void;
   zoomBy(factor: number): void;
   frameAll(): void;
   resetCamera(): void;
@@ -121,6 +133,7 @@ export interface CreateBlueprintPreviewOptions {
   readonly initialReticleVisible?: boolean;
   readonly initialReticleRadius?: number;
   readonly initialSculptConfig?: SculptBrushConfig;
+  readonly initialInteriorPreview?: WorldStudioInteriorPreviewConfig;
   readonly reducedMotion?: boolean;
   readonly onTelemetry?: (telemetry: BlueprintPreviewTelemetry) => void;
   readonly onCameraAxes?: (axes: CameraAxisProjection2D) => void;
@@ -372,6 +385,11 @@ export function createBlueprintPreviewScene(
       radiusMeters: 4.5,
       intensity: 0.55,
     },
+    initialInteriorPreview = {
+      enabled: false,
+      archetype: 'home',
+      seed: DEFAULT_INTERIOR_VARIANT_SEED,
+    },
     reducedMotion = false,
     onTelemetry,
     onCameraAxes,
@@ -391,6 +409,7 @@ export function createBlueprintPreviewScene(
   let reticleVisible = initialReticleVisible;
   let reticleRadius = initialReticleRadius;
   let sculptConfig: SculptBrushConfig = { ...initialSculptConfig };
+  let interiorPreview: WorldStudioInteriorPreviewConfig = { ...initialInteriorPreview };
   let reticlePos = { x: -3.2, z: 2.8 };
   let ambientParticlesEnabled = initialAtmosphere?.ambientParticlesEnabled ?? true;
   let weatherState: WeatherSimulationState = createInitialWeatherState(
@@ -468,6 +487,67 @@ export function createBlueprintPreviewScene(
       baseFogDensity: 0.004,
     });
     lastAtmosphereEval = evaluation;
+
+    if (interiorPreview.enabled && interiorZone) {
+      const interiorBias = interiorZone.getInteriorLightingBias?.() ?? null;
+      const golden = evaluation.diurnal.goldenFactor;
+      const night = evaluation.diurnal.nightFactor;
+
+      sunLight.position.set(-10.5, 17.5, -13.5);
+      sunLight.shadow.bias = -0.00045;
+      sunLight.shadow.normalBias = 0.058;
+      _atmoSunCol.set(interiorBias?.sunTint ?? '#ffdfb0');
+      _atmoPalScratch.set(theme.sunColor);
+      _atmoSunCol.lerp(_atmoPalScratch, 0.25);
+      if (golden > 0.05) {
+        _atmoPalScratch.set('#ffc578');
+        _atmoSunCol.lerp(_atmoPalScratch, golden * 0.32);
+      }
+      sunLight.color.copy(_atmoSunCol);
+      sunLight.intensity = theme.sunIntensity * (1.06 - night * 0.28 + golden * 0.08);
+
+      _atmoHemiSky.set('#fff2dc');
+      _atmoPalScratch.set(theme.hemiSky);
+      _atmoHemiSky.lerp(_atmoPalScratch, 0.28);
+      hemiLight.color.copy(_atmoHemiSky);
+      hemiLight.groundColor.set(interiorBias?.bounceGround ?? '#9b673f');
+      hemiLight.intensity = Math.max(0.76, theme.hemiIntensity * (1.05 - night * 0.12));
+
+      rimLight.position.set(-13.5, 7.5, 4.5);
+      rimLight.color.set('#ffc27a');
+      rimLight.intensity = 0.34 + night * 0.14 + golden * 0.08;
+
+      if (scene.fog instanceof THREE.FogExp2) {
+        _atmoFogCol.set('#efe3ce');
+        scene.fog.color.copy(_atmoFogCol);
+        scene.fog.density = 0.0014;
+      }
+
+      _atmoSunDir.set(
+        evaluation.diurnal.lightDirection[0],
+        evaluation.diurnal.lightDirection[1],
+        evaluation.diurnal.lightDirection[2]
+      );
+      _atmoSkyBot.setRGB(
+        evaluation.skyBottom.r,
+        evaluation.skyBottom.g,
+        evaluation.skyBottom.b
+      );
+      const overcast = Math.max(evaluation.rainFactor, evaluation.fogFactor);
+      skyDome.updatePalette(theme);
+      interiorZone.updateSolarLighting?.(
+        _atmoSunDir,
+        _atmoSunCol,
+        _atmoSkyBot,
+        _atmoFogCol,
+        golden,
+        overcast
+      );
+      return;
+    }
+
+    sunLight.shadow.bias = -0.00025;
+    sunLight.shadow.normalBias = 0.048;
 
     if (!currentLayers.atmosphere) {
       skyDome.updatePalette(theme);
@@ -626,6 +706,8 @@ export function createBlueprintPreviewScene(
   const assetManager = new ProceduralAssetManager();
   let activeScopeId: string | null = null;
   let activeZone: WorldZoneInstance | null = null;
+  let interiorScopeId: string | null = null;
+  let interiorZone: WorldZoneInstance | null = null;
   let activeLayout: SolvedGeneratedWorldLayout | null = null;
   let activeTerrainMesh: THREE.Object3D | null = null;
   let gridOverlay: THREE.LineSegments | null = null;
@@ -674,6 +756,18 @@ export function createBlueprintPreviewScene(
     bp: WorldMapBlueprint,
     mode: WorldStudioCameraMode
   ): { pos: THREE.Vector3; target: THREE.Vector3 } => {
+    if (interiorPreview.enabled) {
+      if (mode === 'top') {
+        return {
+          pos: new THREE.Vector3(0, 14.5, 0.05),
+          target: new THREE.Vector3(0, 0.8, -0.5),
+        };
+      }
+      return {
+        pos: new THREE.Vector3(5.2, 5.1, 7.6),
+        target: new THREE.Vector3(-0.35, 1.35, -0.55),
+      };
+    }
     const r = WORLD_SIZE_SPECS[bp.sizeTier].baseRadius;
     if (mode === 'top') {
       return {
@@ -761,14 +855,105 @@ export function createBlueprintPreviewScene(
       },
     });
     activeZone.setLayerVisibility?.(currentLayers);
+    activeZone.root.visible = !interiorPreview.enabled;
     scene.add(activeZone.root);
 
     activeTerrainMesh =
       activeZone.root.getObjectByName('generated_terrain_surface') ?? null;
 
     rebuildGridOverlay(bp);
+    if (gridOverlay) {
+      gridOverlay.visible =
+        !interiorPreview.enabled && gridVisible && currentLayers.terrain;
+    }
+    reticle.group.visible =
+      !interiorPreview.enabled && reticleVisible && currentLayers.terrain;
     reticle.updateTransform(bp, reticlePos.x, reticlePos.z, reticleRadius);
-    updateOrthoFrustum(WORLD_SIZE_SPECS[bp.sizeTier].baseRadius);
+    updateOrthoFrustum(
+      interiorPreview.enabled ? 8.5 : WORLD_SIZE_SPECS[bp.sizeTier].baseRadius
+    );
+  };
+
+  const disposeInteriorPreviewZone = () => {
+    if (interiorZone) {
+      scene.remove(interiorZone.root);
+      interiorZone.dispose();
+      interiorZone = null;
+    }
+    if (interiorScopeId) {
+      assetManager.disposeScope(interiorScopeId);
+      interiorScopeId = null;
+    }
+  };
+
+  const syncInteriorPreviewState = (reframeCamera: boolean) => {
+    if (!interiorPreview.enabled) {
+      disposeInteriorPreviewZone();
+      if (activeZone) {
+        activeZone.root.visible = true;
+      }
+      if (gridOverlay) {
+        gridOverlay.visible = gridVisible && currentLayers.terrain;
+      }
+      reticle.group.visible = reticleVisible && currentLayers.terrain;
+      controls.minDistance = 10;
+      controls.maxDistance = 175;
+      sunLight.shadow.camera.left = -shadowExtent;
+      sunLight.shadow.camera.right = shadowExtent;
+      sunLight.shadow.camera.top = shadowExtent;
+      sunLight.shadow.camera.bottom = -shadowExtent;
+      sunLight.shadow.camera.updateProjectionMatrix();
+      updateOrthoFrustum(WORLD_SIZE_SPECS[currentBlueprint.sizeTier].baseRadius);
+      applyStudioAtmosphere();
+      if (reframeCamera) {
+        scheduleCameraPose(currentBlueprint, cameraMode);
+      }
+      return;
+    }
+
+    if (
+      !interiorZone ||
+      interiorZone.getInteriorVariantSeed?.() !== interiorPreview.seed
+    ) {
+      disposeInteriorPreviewZone();
+      scopeCounter += 1;
+      const nextIntScope = `preview_interior_scope_${scopeCounter}`;
+      interiorScopeId = nextIntScope;
+      interiorZone = buildAldeaBrisaCasaZone({
+        assetManager,
+        scopeId: nextIntScope,
+        theme,
+        quality: currentQuality,
+        isSoftwareWebGL: isSoftwareGl,
+        interiorArchetype: interiorPreview.archetype,
+        interiorVariantSeed: interiorPreview.seed,
+      });
+      scene.add(interiorZone.root);
+    } else if (interiorZone.getInteriorArchetype?.() !== interiorPreview.archetype) {
+      interiorZone.setInteriorArchetype?.(interiorPreview.archetype);
+    }
+
+    if (activeZone) {
+      activeZone.root.visible = false;
+    }
+    if (gridOverlay) {
+      gridOverlay.visible = false;
+    }
+    reticle.group.visible = false;
+    controls.minDistance = 4.2;
+    controls.maxDistance = 24;
+    const interiorShadowExtent = 18;
+    sunLight.shadow.camera.left = -interiorShadowExtent;
+    sunLight.shadow.camera.right = interiorShadowExtent;
+    sunLight.shadow.camera.top = interiorShadowExtent;
+    sunLight.shadow.camera.bottom = -interiorShadowExtent;
+    sunLight.shadow.camera.updateProjectionMatrix();
+    updateOrthoFrustum(8.5);
+    applyStudioAtmosphere();
+    if (reframeCamera) {
+      scheduleCameraPose(currentBlueprint, cameraMode);
+    }
+    interiorZone?.updateCameraView?.(activeCamera.position, controls.target);
   };
 
   // Throttled pointer hover raycasting + direct click/drag relief sculpting
@@ -819,6 +1004,7 @@ export function createBlueprintPreviewScene(
 
   const handlePointerDown = (event: PointerEvent) => {
     if (
+      interiorPreview.enabled ||
       event.button !== 0 ||
       !sculptConfig.enabled ||
       currentNavMode !== 'select' ||
@@ -845,7 +1031,7 @@ export function createBlueprintPreviewScene(
   };
 
   const handlePointerMove = (event: PointerEvent) => {
-    if (!activeTerrainMesh || !currentLayers.terrain) {
+    if (interiorPreview.enabled || !activeTerrainMesh || !currentLayers.terrain) {
       return;
     }
     const now = performance.now();
@@ -944,6 +1130,9 @@ export function createBlueprintPreviewScene(
   resize();
   applyCameraPoseImmediate(currentBlueprint, cameraMode);
   rebuildZone(currentBlueprint);
+  if (interiorPreview.enabled) {
+    syncInteriorPreviewState(false);
+  }
   renderer.render(scene, activeCamera);
 
   let frameHandle = 0;
@@ -1070,11 +1259,17 @@ export function createBlueprintPreviewScene(
         ? lastAtmosphereEval.plazaDustIntensity
         : 0,
       densityScale: particlePerfState.densityScale,
-      visible: currentLayers.atmosphere && activeZone !== null,
+      visible:
+        !interiorPreview.enabled && currentLayers.atmosphere && activeZone !== null,
       reducedMotion,
       groundHeightAt: (x, z) => computeGeneratedGroundHeight(currentBlueprint, x, z),
     });
-    activeZone?.update(dt, elapsed, reducedMotion);
+    if (interiorPreview.enabled && interiorZone) {
+      interiorZone.update(dt, elapsed, reducedMotion);
+      interiorZone.updateCameraView?.(activeCamera.position, controls.target);
+    } else {
+      activeZone?.update(dt, elapsed, reducedMotion);
+    }
     renderer.render(scene, activeCamera);
 
     fpsFrameCount += 1;
@@ -1100,7 +1295,8 @@ export function createBlueprintPreviewScene(
         drawCalls,
         triangles: renderer.info.render.triangles,
         geometries: renderer.info.memory.geometries,
-        instanceCount: activeZone?.getInstanceCount() ?? 0,
+        instanceCount:
+          (interiorPreview.enabled ? interiorZone : activeZone)?.getInstanceCount() ?? 0,
         approxSpanX,
         approxSpanZ,
         fps: measuredFps,
@@ -1142,6 +1338,7 @@ export function createBlueprintPreviewScene(
       currentPalette = palette;
       theme = DIORAMA_PALETTE_THEMES[palette];
       activeZone?.applyPalette(theme);
+      interiorZone?.applyPalette(theme);
       applyStudioAtmosphere();
     },
     setAtmospherePreferences(
@@ -1163,6 +1360,7 @@ export function createBlueprintPreviewScene(
       currentQuality = quality;
       weatherParticles.applyQuality(quality, isSoftwareGl);
       activeZone?.applyQuality(quality);
+      interiorZone?.applyQuality(quality);
       lastTelemetryTime = -1;
     },
     setLayers(layers: WorldStudioLayerVisibility): void {
@@ -1170,9 +1368,10 @@ export function createBlueprintPreviewScene(
       activeZone?.setLayerVisibility?.(currentLayers);
       applyStudioAtmosphere();
       if (gridOverlay) {
-        gridOverlay.visible = gridVisible && currentLayers.terrain;
+        gridOverlay.visible =
+          !interiorPreview.enabled && gridVisible && currentLayers.terrain;
       }
-      if (!currentLayers.terrain) {
+      if (!currentLayers.terrain || interiorPreview.enabled) {
         reticle.group.visible = false;
       } else {
         reticle.group.visible = reticleVisible;
@@ -1182,7 +1381,8 @@ export function createBlueprintPreviewScene(
     setGridVisible(visible: boolean): void {
       gridVisible = visible;
       if (gridOverlay) {
-        gridOverlay.visible = gridVisible && currentLayers.terrain;
+        gridOverlay.visible =
+          !interiorPreview.enabled && gridVisible && currentLayers.terrain;
       }
       lastTelemetryTime = -1;
     },
@@ -1197,7 +1397,11 @@ export function createBlueprintPreviewScene(
       activeCamera.position.copy(prevPos);
       if (activeCamera === orthoCamera) {
         orthoCamera.zoom = 1;
-        updateOrthoFrustum(WORLD_SIZE_SPECS[currentBlueprint.sizeTier].baseRadius);
+        updateOrthoFrustum(
+          interiorPreview.enabled
+            ? 8.5
+            : WORLD_SIZE_SPECS[currentBlueprint.sizeTier].baseRadius
+        );
       }
       controls.object = activeCamera;
       controls.update();
@@ -1211,7 +1415,8 @@ export function createBlueprintPreviewScene(
     setReticleConfig(visible: boolean, radiusMeters: number): void {
       reticleVisible = visible;
       reticleRadius = radiusMeters;
-      reticle.group.visible = visible && currentLayers.terrain;
+      reticle.group.visible =
+        !interiorPreview.enabled && visible && currentLayers.terrain;
       reticle.updateTransform(
         currentBlueprint,
         reticlePos.x,
@@ -1226,6 +1431,20 @@ export function createBlueprintPreviewScene(
       );
       syncOrbitMouseButtons();
     },
+    setInteriorPreview(config: WorldStudioInteriorPreviewConfig): void {
+      const modeChanged = config.enabled !== interiorPreview.enabled;
+      const changed =
+        modeChanged ||
+        config.archetype !== interiorPreview.archetype ||
+        config.seed !== interiorPreview.seed;
+      if (!changed) {
+        return;
+      }
+      interiorPreview = { ...config };
+      syncInteriorPreviewState(modeChanged);
+      renderer.render(scene, activeCamera);
+      lastTelemetryTime = -1;
+    },
     zoomBy(factor: number): void {
       transitionActive = false;
       if (activeCamera === orthoCamera) {
@@ -1234,12 +1453,20 @@ export function createBlueprintPreviewScene(
         return;
       }
       _camOffset.copy(activeCamera.position).sub(controls.target);
-      const nextLen = Math.max(10, Math.min(165, _camOffset.length() * factor));
+      const minDist = interiorPreview.enabled ? 4.2 : 10;
+      const maxDist = interiorPreview.enabled ? 24 : 165;
+      const nextLen = Math.max(minDist, Math.min(maxDist, _camOffset.length() * factor));
       _camOffset.setLength(nextLen);
       activeCamera.position.copy(controls.target).add(_camOffset);
       controls.update();
     },
     frameAll(): void {
+      if (interiorPreview.enabled) {
+        transitionCamPos.set(5.2, 5.1, 7.6);
+        transitionTarget.set(-0.35, 1.35, -0.55);
+        transitionActive = true;
+        return;
+      }
       const r = WORLD_SIZE_SPECS[currentBlueprint.sizeTier].baseRadius;
       transitionCamPos.set(r * 1.42, r * 1.12, r * 1.56);
       transitionTarget.set(0, 1.2, 0);
@@ -1279,6 +1506,7 @@ export function createBlueprintPreviewScene(
       reticle.dispose();
       scene.remove(weatherParticles.group);
       weatherParticles.dispose();
+      disposeInteriorPreviewZone();
       if (activeZone) {
         scene.remove(activeZone.root);
         activeZone.dispose();

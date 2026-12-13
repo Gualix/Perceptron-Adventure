@@ -7,6 +7,7 @@
  * zero changes to the 3D scene manager or UI components.
  */
 
+import type { AvatarAppearance } from '../content/avatarCatalog';
 import type { WorldZoneId } from './worldManifest';
 
 export type StoryFlagMap = Readonly<Record<string, boolean>>;
@@ -97,6 +98,7 @@ export interface NpcPaletteDef {
   readonly bodyScale?: { readonly height: number; readonly width: number };
   readonly personality?: NpcPersonalityId;
   readonly propKind: 'lantern_charm' | 'archivist_tablet' | 'none';
+  readonly modularAppearance?: AvatarAppearance;
 }
 
 export interface NpcDef {

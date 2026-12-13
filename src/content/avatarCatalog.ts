@@ -163,6 +163,34 @@ export interface StyleOption<TId extends string> {
   readonly labelKey: string;
 }
 
+export const BODY_HEIGHT_MIN = 0.8;
+export const BODY_HEIGHT_MAX = 1.24;
+export const BODY_HEIGHT_DEFAULT = 1.0;
+
+export const BODY_BUILD_MIN = 0.78;
+export const BODY_BUILD_MAX = 1.28;
+export const BODY_BUILD_DEFAULT = 1.0;
+
+export interface BodyProportionPreset {
+  readonly id: string;
+  readonly labelKey: string;
+  readonly value: number;
+}
+
+export const BODY_HEIGHT_PRESETS: readonly BodyProportionPreset[] = [
+  { id: 'short', labelKey: 'creatorStudio.bodyPresets.short', value: 0.86 },
+  { id: 'medium', labelKey: 'creatorStudio.bodyPresets.medium', value: 1.0 },
+  { id: 'tall', labelKey: 'creatorStudio.bodyPresets.tall', value: 1.13 },
+  { id: 'veryTall', labelKey: 'creatorStudio.bodyPresets.veryTall', value: 1.22 },
+] as const;
+
+export const BODY_BUILD_PRESETS: readonly BodyProportionPreset[] = [
+  { id: 'slender', labelKey: 'creatorStudio.bodyPresets.slender', value: 0.82 },
+  { id: 'standard', labelKey: 'creatorStudio.bodyPresets.standard', value: 1.0 },
+  { id: 'sturdy', labelKey: 'creatorStudio.bodyPresets.sturdy', value: 1.14 },
+  { id: 'broad', labelKey: 'creatorStudio.bodyPresets.broad', value: 1.26 },
+] as const;
+
 export interface AvatarAppearance {
   readonly hairstyle: HairstyleId;
   readonly hairColor: HairColorId;
@@ -179,6 +207,8 @@ export interface AvatarAppearance {
   readonly accessory: AccessoryId;
   readonly accessoryColor: AccessoryColorId;
   readonly materialFinish: MaterialFinishId;
+  readonly bodyHeight?: number;
+  readonly bodyBuild?: number;
 }
 
 export const HAIRSTYLE_OPTIONS: readonly StyleOption<HairstyleId>[] = [
@@ -860,4 +890,6 @@ export const CANONICAL_MITO_APPEARANCE: AvatarAppearance = {
   accessory: 'dario-compass',
   accessoryColor: 'default',
   materialFinish: 'matte-cloth',
+  bodyHeight: BODY_HEIGHT_DEFAULT,
+  bodyBuild: BODY_BUILD_DEFAULT,
 } as const;

@@ -4,6 +4,7 @@ import {
   sampleAldeaMeadowPatchZones,
 } from '../core/aldeaTerrainMath';
 import type { RenderQualityPreset } from '../core/engineBenchmark';
+import { applyCozyPainterlySurface } from './cozySurfaceMaterials';
 import type { DioramaPaletteTheme } from './dioramaProps';
 
 function seededRandom(seed: number): () => number {
@@ -32,41 +33,41 @@ interface GrassPatchArchetypeSpec {
 }
 
 const ARCHETYPE_SPECS: readonly GrassPatchArchetypeSpec[] = [
-  // Variant 0: Broad organic meadow turf mound (hero open-lawn relief)
+  // Variant 0: Broad gentle cozy meadow swell
   {
     meshName: 'AldeaBrisaGrassPatchesWide',
-    radiusX: 1.48,
-    radiusZ: 1.24,
-    peakHeight: 0.135,
-    sides: 9,
-    rings: 2,
-    skirtDrop: 0.14,
-    seed: 1031,
-    mossBias: 0.18,
-  },
-  // Variant 1: Elongated trailside & yard turf patch (frames paths, fences, cottages)
-  {
-    meshName: 'AldeaBrisaGrassPatchesBorder',
     radiusX: 1.56,
-    radiusZ: 0.9,
-    peakHeight: 0.108,
-    sides: 8,
+    radiusZ: 1.32,
+    peakHeight: 0.078,
+    sides: 10,
     rings: 2,
     skirtDrop: 0.13,
-    seed: 2087,
-    mossBias: 0.26,
+    seed: 1031,
+    mossBias: 0.22,
   },
-  // Variant 2: Compact faceted moss hillock cushion (clusters near hills, trees & rocks)
+  // Variant 1: Soft elongated trailside & yard turf rise
+  {
+    meshName: 'AldeaBrisaGrassPatchesBorder',
+    radiusX: 1.62,
+    radiusZ: 0.96,
+    peakHeight: 0.068,
+    sides: 9,
+    rings: 2,
+    skirtDrop: 0.12,
+    seed: 2087,
+    mossBias: 0.3,
+  },
+  // Variant 2: Compact warm-olive moss cushion
   {
     meshName: 'AldeaBrisaGrassPatchesMoss',
-    radiusX: 1.02,
-    radiusZ: 0.88,
-    peakHeight: 0.148,
-    sides: 7,
+    radiusX: 1.08,
+    radiusZ: 0.94,
+    peakHeight: 0.084,
+    sides: 8,
     rings: 2,
-    skirtDrop: 0.15,
+    skirtDrop: 0.14,
     seed: 3169,
-    mossBias: 0.62,
+    mossBias: 0.58,
   },
 ];
 
@@ -130,7 +131,6 @@ export function createFacetedGrassPatchArchetype(
 
   const indexedPositions: number[] = [];
   const indices: number[] = [];
-  const isSkirtTri: boolean[] = [];
 
   // Slightly off-center apex creates a natural asymmetrical sculpted crest
   const apexX = (hash2D(seed, 1.3) - 0.5) * radiusX * 0.24;
@@ -162,7 +162,6 @@ export function createFacetedGrassPatchArchetype(
   for (let s = 0; s < sides; s += 1) {
     const next = (s + 1) % sides;
     indices.push(0, 1 + next, 1 + s);
-    isSkirtTri.push(false);
   }
 
   // Ring quads with deterministic alternating diagonals for crisp Low Poly facet silhouettes
@@ -182,7 +181,6 @@ export function createFacetedGrassPatchArchetype(
         indices.push(a, b, d);
         indices.push(a, d, c);
       }
-      isSkirtTri.push(false, false);
     }
   }
 
@@ -205,47 +203,39 @@ export function createFacetedGrassPatchArchetype(
     const d = skirtRingStart + next;
     indices.push(a, b, d);
     indices.push(a, d, c);
-    isSkirtTri.push(true, true);
   }
 
-  // Convert to non-indexed geometry so every triangle carries its own crisp flat color
-  const indexedGeo = new THREE.BufferGeometry();
-  indexedGeo.setAttribute(
-    'position',
-    new THREE.Float32BufferAttribute(indexedPositions, 3)
-  );
-  indexedGeo.setIndex(indices);
-  const geo = indexedGeo.toNonIndexed();
-  indexedGeo.dispose();
+  // Indexed smooth-shaded Cozy Low Poly geometry so turf mounds blend gently without harsh triangle seams
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(indexedPositions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
 
   const posAttr = geo.attributes.position as THREE.BufferAttribute;
   const normAttr = geo.attributes.normal as THREE.BufferAttribute;
-  const triCount = posAttr.count / 3;
-  const faceColors = new Float32Array(posAttr.count * 3);
-  const colorAttr = new THREE.BufferAttribute(faceColors, 3);
+  const vertCount = posAttr.count;
+  const triCount = indices.length / 3;
+  const vertColors = new Float32Array(vertCount * 3);
+  const colorAttr = new THREE.BufferAttribute(vertColors, 3);
   geo.setAttribute('color', colorAttr);
 
   const descriptors: PatchTriangleDescriptor[] = [];
-  for (let t = 0; t < triCount; t += 1) {
-    const v0 = t * 3;
-    const v1 = v0 + 1;
-    const v2 = v0 + 2;
-    const cx = (posAttr.getX(v0) + posAttr.getX(v1) + posAttr.getX(v2)) / 3;
-    const cy = (posAttr.getY(v0) + posAttr.getY(v1) + posAttr.getY(v2)) / 3;
-    const cz = (posAttr.getZ(v0) + posAttr.getZ(v1) + posAttr.getZ(v2)) / 3;
-    const nx = normAttr.getX(v0);
-    const ny = normAttr.getY(v0);
-    const nz = normAttr.getZ(v0);
+  for (let v = 0; v < vertCount; v += 1) {
+    const vx = posAttr.getX(v);
+    const vy = posAttr.getY(v);
+    const vz = posAttr.getZ(v);
+    const nx = normAttr.getX(v);
+    const ny = normAttr.getY(v);
+    const nz = normAttr.getZ(v);
     const sunBias = THREE.MathUtils.clamp(
-      nx * 0.62 + nz * 0.42 + (ny - 0.88) * 1.15,
-      -0.65,
-      0.65
+      nx * 0.36 + nz * 0.24 + (ny - 0.94) * 0.65,
+      -0.35,
+      0.35
     );
-    const elevation = THREE.MathUtils.clamp(cy / Math.max(0.01, peakHeight), 0, 1);
-    const fHash = hash2D(seed + cx * 7.3 + t * 0.37, cz * 8.1 - t * 0.23);
+    const elevation = THREE.MathUtils.clamp(vy / Math.max(0.01, peakHeight), 0, 1);
+    const fHash = hash2D(seed + vx * 1.4, vz * 1.5);
     const mossAffinity = THREE.MathUtils.clamp(
-      mossBias + (1 - elevation) * 0.24 + (fHash - 0.5) * 0.34,
+      mossBias + (1 - elevation) * 0.2 + (fHash - 0.5) * 0.18,
       0,
       1
     );
@@ -254,7 +244,7 @@ export function createFacetedGrassPatchArchetype(
       elevation,
       mossAffinity,
       hash: fHash,
-      isSkirt: isSkirtTri[t] ?? false,
+      isSkirt: v >= skirtRingStart,
     });
   }
 
@@ -269,53 +259,33 @@ export function createFacetedGrassPatchArchetype(
     const secondary = new THREE.Color(activeTheme.grassSecondary);
     const sunCol = new THREE.Color(activeTheme.sunColor);
 
-    cMeadow.copy(primary).lerp(new THREE.Color('#6dc045'), 0.34);
-    cSunlit.copy(cMeadow).lerp(new THREE.Color('#a6de58'), 0.5).lerp(sunCol, 0.16);
-    cMoss.copy(primary).lerp(new THREE.Color('#86a93f'), 0.54);
-    cShade.copy(secondary).lerp(new THREE.Color('#396f35'), 0.34);
+    // Warm rural European meadow greens, sunlit olive & subtle golden-dry accents (low contrast)
+    cMeadow.copy(primary).lerp(new THREE.Color('#759d43'), 0.36);
+    cSunlit.copy(cMeadow).lerp(new THREE.Color('#9cb24c'), 0.42).lerp(sunCol, 0.12);
+    cMoss.copy(primary).lerp(new THREE.Color('#6b7e3c'), 0.48);
+    cShade.copy(secondary).lerp(new THREE.Color('#5a7237'), 0.32);
 
-    for (let t = 0; t < triCount; t += 1) {
-      const d = descriptors[t];
+    for (let v = 0; v < vertCount; v += 1) {
+      const d = descriptors[v];
       if (d.isSkirt) {
-        tmpCol.copy(cShade).lerp(cMoss, 0.22 + d.hash * 0.22);
+        tmpCol.copy(cMeadow).lerp(cMoss, 0.35);
       } else {
-        // Medium-contrast faceted palette: sunlit crowns, moss flanks, cool shadow faces
-        const driver =
-          d.sunBias * 0.65 +
-          (d.elevation - 0.42) * 0.52 +
-          (d.hash - 0.5) * 0.44 -
-          (d.mossAffinity - 0.35) * 0.28;
-
-        if (driver > 0.18) {
-          tmpCol
-            .copy(cMeadow)
-            .lerp(cSunlit, THREE.MathUtils.clamp((driver - 0.12) * 1.6, 0.25, 0.94));
-        } else if (d.mossAffinity > 0.46 && driver > -0.18) {
-          tmpCol
-            .copy(cMeadow)
-            .lerp(cMoss, THREE.MathUtils.clamp(0.32 + d.mossAffinity * 0.58, 0.3, 0.88));
-        } else if (driver > -0.14) {
-          tmpCol.copy(cMeadow).lerp(cMoss, 0.18 + d.hash * 0.24);
-        } else {
-          tmpCol
-            .copy(cMeadow)
-            .lerp(cShade, THREE.MathUtils.clamp((-driver - 0.08) * 1.9, 0.28, 0.92));
+        tmpCol.copy(cMeadow);
+        tmpCol.lerp(
+          cSunlit,
+          THREE.MathUtils.clamp(d.elevation * 0.58 + d.sunBias * 0.45, 0, 0.72)
+        );
+        tmpCol.lerp(cMoss, THREE.MathUtils.clamp(d.mossAffinity * 0.42, 0, 0.52));
+        if (d.sunBias < -0.06) {
+          tmpCol.lerp(cShade, THREE.MathUtils.clamp((-d.sunBias - 0.06) * 0.85, 0, 0.36));
         }
-
-        // Crisp per-triangle brightness step so every Low Poly face reads distinctly
-        tmpCol.multiplyScalar(0.92 + d.hash * 0.16);
+        tmpCol.multiplyScalar(0.97 + d.hash * 0.06);
       }
 
-      const base = t * 9;
-      faceColors[base] = tmpCol.r;
-      faceColors[base + 1] = tmpCol.g;
-      faceColors[base + 2] = tmpCol.b;
-      faceColors[base + 3] = tmpCol.r;
-      faceColors[base + 4] = tmpCol.g;
-      faceColors[base + 5] = tmpCol.b;
-      faceColors[base + 6] = tmpCol.r;
-      faceColors[base + 7] = tmpCol.g;
-      faceColors[base + 8] = tmpCol.b;
+      const base = v * 3;
+      vertColors[base] = tmpCol.r;
+      vertColors[base + 1] = tmpCol.g;
+      vertColors[base + 2] = tmpCol.b;
     }
 
     colorAttr.needsUpdate = true;
@@ -493,14 +463,15 @@ export function generateAldeaFacetedGrassPatches(
   }
   const perVariant = perVariantRaw.map((list) => reorderStrideUniform(list));
 
-  // Shared strictly matte PBR material honoring per-triangle vertex colors + per-instance clearing tint
+  // Shared strictly matte PBR smooth-shaded material so swells blend organically with Cozy turf
   const patchMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: true,
-    roughness: 0.9,
+    roughness: 0.92,
     metalness: 0.02,
-    flatShading: true,
+    flatShading: false,
   });
+  applyCozyPainterlySurface(patchMat, 'cozy_meadow', { detailStrength: 0.85 });
 
   const upVec = new THREE.Vector3(0, 1, 0);
   const normalVec = new THREE.Vector3();
@@ -555,9 +526,9 @@ export function generateAldeaFacetedGrassPatches(
     const isFrost = primary.b > primary.r * 1.05 && fogCol.b >= fogCol.r;
     const isDusk = !isFrost && sunCol.r - sunCol.b > 0.16;
 
-    tintSun.set(isFrost ? '#eef5fb' : isDusk ? '#fff0d6' : '#f8ffde');
-    tintMoss.set(isFrost ? '#dce6ea' : isDusk ? '#ebd7b5' : '#e5eece');
-    tintShade.set(isFrost ? '#d4e2ee' : isDusk ? '#d4c3b8' : '#d0e2cf');
+    tintSun.set(isFrost ? '#eef5fb' : isDusk ? '#f5e1c2' : '#f6f3d8');
+    tintMoss.set(isFrost ? '#dce6ea' : isDusk ? '#e2cfa8' : '#e6e4c4');
+    tintShade.set(isFrost ? '#d4e2ee' : isDusk ? '#cfc0b2' : '#d8dfc9');
 
     for (let v = 0; v < variantMeshes.length; v += 1) {
       const mesh = variantMeshes[v];

@@ -885,6 +885,31 @@ export const CustomNpcDialogueChoiceSchema = z
   .strict();
 export type CustomNpcDialogueChoice = z.infer<typeof CustomNpcDialogueChoiceSchema>;
 
+export const ModularAvatarAppearanceSchema = z
+  .object({
+    hairstyle: z.string().trim().min(1).max(40),
+    hairColor: z.string().trim().min(1).max(40),
+    eyebrowStyle: z.string().trim().min(1).max(40),
+    facialFeature: z.string().trim().min(1).max(40),
+    eyeColor: z.string().trim().min(1).max(40),
+    skinTone: z.string().trim().min(1).max(40),
+    outfit: z.string().trim().min(1).max(40),
+    outfitColor: z.string().trim().min(1).max(40),
+    outfitPattern: z.string().trim().min(1).max(40),
+    pantsColor: z.string().trim().min(1).max(40),
+    backGear: z.string().trim().min(1).max(40),
+    footwear: z.string().trim().min(1).max(40),
+    accessory: z.string().trim().min(1).max(40),
+    accessoryColor: z.string().trim().min(1).max(40),
+    materialFinish: z.string().trim().min(1).max(40),
+    bodyHeight: z.number().min(0.8).max(1.24).default(1.0),
+    bodyBuild: z.number().min(0.78).max(1.28).default(1.0),
+  })
+  .strict();
+export type ModularAvatarAppearanceContract = z.infer<
+  typeof ModularAvatarAppearanceSchema
+>;
+
 export const CustomNpcPaletteSchema = z
   .object({
     skinHex: WorldHexColorSchema,
@@ -901,10 +926,11 @@ export const CustomNpcPaletteSchema = z
     propKind: CustomNpcPropKindSchema,
     bodyScale: z
       .object({
-        height: z.number().min(0.82).max(1.18),
-        width: z.number().min(0.85).max(1.16),
+        height: z.number().min(0.8).max(1.24),
+        width: z.number().min(0.78).max(1.28),
       })
       .strict(),
+    modularAppearance: ModularAvatarAppearanceSchema.optional(),
   })
   .strict();
 export type CustomNpcPalette = z.infer<typeof CustomNpcPaletteSchema>;

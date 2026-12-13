@@ -145,6 +145,8 @@ export function migrateSaveSnapshot(
     accessory: safeAppearance.accessory,
     accessoryColor: safeAppearance.accessoryColor,
     materialFinish: safeAppearance.materialFinish,
+    bodyHeight: String(safeAppearance.bodyHeight ?? 1),
+    bodyBuild: String(safeAppearance.bodyBuild ?? 1),
   };
 
   return {

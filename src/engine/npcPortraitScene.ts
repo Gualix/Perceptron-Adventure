@@ -14,6 +14,10 @@
 import * as THREE from 'three';
 import type { NpcDef, NpcIndicatorState } from '../core/narrativeEngine';
 import { createProceduralNpcRig, type ProceduralNpcRig } from './npcRigBuilder';
+import {
+  buildSharedFloatingIslandPedestal,
+  configureStudioShadows,
+} from './studioPedestal';
 import { createManagedWebGLContext, disposeObject3DTree } from './webglRuntime';
 
 export type NpcStudioCameraAngle = 'front' | 'threeQuarter' | 'back';
@@ -72,103 +76,13 @@ function buildPortraitPedestal(accentHex: string): THREE.Group {
   return pedestal;
 }
 
-/**
- * Floating Low Poly green sky island plinth matching the Character Creator stage
- * (strict matte PBR: roughness >= 0.84, metalness <= 0.06, zero emissive).
- */
-function buildFloatingIslandPedestal(): THREE.Group {
-  const island = new THREE.Group();
-  island.name = 'NpcStudioFloatingIsland';
-
-  const grassMat = new THREE.MeshStandardMaterial({
-    color: '#6ec03c',
-    roughness: 0.88,
-    metalness: 0.04,
-    flatShading: true,
+function hideWorldShadowInStudio(rigRoot: THREE.Group, isStudio: boolean): void {
+  if (!isStudio) return;
+  rigRoot.traverse((node) => {
+    if (node.name.endsWith(':WorldContactShadow')) {
+      node.visible = false;
+    }
   });
-  const grassEdgeMat = new THREE.MeshStandardMaterial({
-    color: '#58a62e',
-    roughness: 0.9,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const dirtMat = new THREE.MeshStandardMaterial({
-    color: '#8e5a38',
-    roughness: 0.92,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const rockMat = new THREE.MeshStandardMaterial({
-    color: '#7b8794',
-    roughness: 0.9,
-    metalness: 0.05,
-    flatShading: true,
-  });
-  const flowerMat = new THREE.MeshStandardMaterial({
-    color: '#f5d962',
-    roughness: 0.85,
-    metalness: 0.02,
-    flatShading: true,
-  });
-
-  // Top grass plateau (10-sided faceted slab)
-  const grassTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.42, 1.38, 0.16, 10),
-    grassMat
-  );
-  grassTop.position.y = -0.08;
-  grassTop.receiveShadow = true;
-  island.add(grassTop);
-
-  // Darker grass lip overhang
-  const grassLip = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.38, 1.24, 0.14, 10),
-    grassEdgeMat
-  );
-  grassLip.position.y = -0.22;
-  grassLip.receiveShadow = true;
-  island.add(grassLip);
-
-  // Tapered Low Poly dirt/cliff underside
-  const underside = new THREE.Mesh(new THREE.ConeGeometry(1.22, 0.86, 8), dirtMat);
-  underside.rotation.x = Math.PI;
-  underside.position.y = -0.71;
-  island.add(underside);
-
-  // Accent rocks on the grass rim
-  const rockOffsets: readonly [number, number, number, number][] = [
-    [-0.95, 0.05, 0.48, 0.2],
-    [0.98, 0.04, 0.36, 0.17],
-    [0.72, 0.03, -0.78, 0.15],
-  ];
-  for (const [rx, ry, rz, rScale] of rockOffsets) {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(rScale, 0), rockMat);
-    rock.position.set(rx, ry, rz);
-    rock.scale.set(1.2, 0.72, 1.0);
-    rock.rotation.set(0.3, rx * 2.1, 0.1);
-    rock.castShadow = true;
-    rock.receiveShadow = true;
-    island.add(rock);
-  }
-
-  // Tiny Low Poly meadow flowers & grass tufts
-  const tuftOffsets: readonly [number, number][] = [
-    [-0.78, 0.72],
-    [0.82, 0.64],
-    [-0.96, -0.45],
-    [0.52, 0.96],
-  ];
-  for (const [tx, tz] of tuftOffsets) {
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 4), grassEdgeMat);
-    tuft.position.set(tx, 0.07, tz);
-    island.add(tuft);
-
-    const bloom = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), flowerMat);
-    bloom.position.set(tx + 0.04, 0.12, tz - 0.03);
-    island.add(bloom);
-  }
-
-  return island;
 }
 
 function resolveAngleYaw(angle: NpcStudioCameraAngle): number {
@@ -204,36 +118,24 @@ export function createNpcPortraitScene(
   const height = Math.max(canvas.clientHeight || (isStudio ? 480 : 200), 132);
   renderer.setSize(width, height, false);
 
-  const camera = new THREE.PerspectiveCamera(isStudio ? 34 : 34, width / height, 0.1, 40);
-
-  const applyCameraFraming = () => {
-    if (isStudio) {
-      const dist = 4.6 / currentZoom;
-      const camY = 1.08 + (currentZoom - 1) * 0.22;
-      const lookY = 0.86 + (currentZoom - 1) * 0.26;
-      camera.position.set(0, camY, dist);
-      camera.lookAt(0, lookY, 0);
-    } else {
-      camera.position.set(0.38, 1.46, 3.12);
-      camera.lookAt(0, 1.32, 0);
-    }
-  };
-  applyCameraFraming();
+  const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
 
   // Soft matte studio 3-point lighting matching Aldea Brisa (zero PointLight / glow)
-  const keyLight = new THREE.DirectionalLight('#f8f0dc', isStudio ? 1.46 : 1.38);
-  keyLight.position.set(3.2, 5.2, 4.2);
-  keyLight.castShadow = !isSoftwareWebGL;
-  keyLight.shadow.mapSize.set(isStudio ? 1024 : 512, isStudio ? 1024 : 512);
-  keyLight.shadow.bias = -0.0006;
+  const keyLight = new THREE.DirectionalLight('#fff2da', isStudio ? 1.44 : 1.38);
+  keyLight.position.set(3.2, 5.2, 4.0);
+  configureStudioShadows(keyLight, { isSoftwareWebGL, isPortrait: !isStudio });
   scene.add(keyLight);
 
   const hemiLight = new THREE.HemisphereLight(
-    '#d6e6f8',
-    '#5e7652',
-    isStudio ? 0.84 : 0.76
+    '#d0e3f7',
+    '#627858',
+    isStudio ? 0.76 : 0.76
   );
   scene.add(hemiLight);
+
+  const softFillLight = new THREE.DirectionalLight('#cde0f5', isStudio ? 0.4 : 0.28);
+  softFillLight.position.set(-3.0, 2.0, 2.6);
+  scene.add(softFillLight);
 
   const rimLight = new THREE.DirectionalLight('#9ab8d6', 0.38);
   rimLight.position.set(-2.8, 2.8, -3.2);
@@ -244,15 +146,32 @@ export function createNpcPortraitScene(
   scene.add(stageRoot);
 
   let pedestal: THREE.Group = isStudio
-    ? buildFloatingIslandPedestal()
+    ? buildSharedFloatingIslandPedestal('NpcStudioFloatingIsland')
     : buildPortraitPedestal(options.npcDef.palette.accentHex);
   stageRoot.add(pedestal);
 
   let rig: ProceduralNpcRig = createProceduralNpcRig(options.npcDef);
+  hideWorldShadowInStudio(rig.root, isStudio);
   rig.root.position.set(0, 0, 0);
   rig.setIndicatorState(currentIndicatorState);
   rig.animate(0, true, 0.45, 3.0, 0.016);
   stageRoot.add(rig.root);
+
+  const applyCameraFraming = () => {
+    const heightDelta = Math.max(-0.28, Math.min(0.42, rig.effectiveHeight - 1.5));
+    if (isStudio) {
+      const dist = (4.65 + Math.max(0, heightDelta * 0.9)) / currentZoom;
+      const camY = 1.06 + heightDelta * 0.52 + (currentZoom - 1) * 0.24;
+      const lookY = 0.84 + heightDelta * 0.56 + (currentZoom - 1) * 0.28;
+      camera.position.set(0, camY, dist);
+      camera.lookAt(0, lookY, 0);
+    } else {
+      const headFocusY = 1.32 + heightDelta * 0.85;
+      camera.position.set(0.38, headFocusY + 0.14, 3.12);
+      camera.lookAt(0, headFocusY, 0);
+    }
+  };
+  applyCameraFraming();
 
   // Interactive pointer drag & wheel zoom in studio mode
   let isDragging = false;
@@ -395,10 +314,12 @@ export function createNpcPortraitScene(
 
       currentNpcSignature = nextSignature;
       rig = createProceduralNpcRig(nextDef);
+      hideWorldShadowInStudio(rig.root, isStudio);
       rig.root.position.set(0, 0, 0);
       rig.setIndicatorState(indicatorState);
       rig.animate(elapsed, true, 0.45, 3.0, 0.016);
       stageRoot.add(rig.root);
+      applyCameraFraming();
 
       renderSingleFrame(0.016);
     },

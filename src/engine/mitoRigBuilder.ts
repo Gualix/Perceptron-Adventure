@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import {
+  BODY_BUILD_DEFAULT,
+  BODY_BUILD_MAX,
+  BODY_BUILD_MIN,
+  BODY_HEIGHT_DEFAULT,
+  BODY_HEIGHT_MAX,
+  BODY_HEIGHT_MIN,
   EYE_COLOR_OPTIONS,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -61,6 +67,7 @@ export interface BuiltMitoRig {
   triggerJump(): void;
   triggerEmote(emote: MitoEmoteId): void;
   setLoopingEmote(emote: MitoEmoteId | null): void;
+  getEffectiveHeight(): number;
   dispose(): void;
 }
 
@@ -557,6 +564,148 @@ const HEAD_BASE_Y = 0.71;
 const SHOULDER_X = 0.312;
 const SHOULDER_Y = 0.418;
 const ARM_OUTWARD_Z = 0.115;
+
+export interface AnatomicalProportions {
+  readonly bodyHeight: number;
+  readonly bodyBuild: number;
+  readonly legScaleY: number;
+  readonly torsoScaleY: number;
+  readonly torsoScaleX: number;
+  readonly torsoScaleZ: number;
+  readonly armScaleY: number;
+  readonly limbScaleXZ: number;
+  readonly handScale: number;
+  readonly footScaleXZ: number;
+  readonly footScaleY: number;
+  readonly neckScaleY: number;
+  readonly neckScaleXZ: number;
+  readonly headScaleY: number;
+  readonly headScaleXZ: number;
+  readonly hipsBaseY: number;
+  readonly shinOffsetY: number;
+  readonly footOffsetY: number;
+  readonly legOffsetX: number;
+  readonly neckOffsetY: number;
+  readonly headOffsetY: number;
+  readonly shoulderX: number;
+  readonly shoulderY: number;
+  readonly armOutwardZ: number;
+  readonly forearmOffsetY: number;
+  readonly handOffsetY: number;
+  readonly backGearOffsetY: number;
+  readonly backGearOffsetZ: number;
+  readonly backGearScaleX: number;
+  readonly backGearScaleY: number;
+  readonly backGearScaleZ: number;
+  readonly effectiveTopY: number;
+}
+
+/**
+ * Computes zero-shear anatomical proportions from `bodyHeight` (0.80..1.24) and
+ * `bodyBuild` (0.78..1.28) so tall characters elongate naturally in legs & torso
+ * without egg-shaped heads, broad builds widen shoulder & hip spacing cleanly
+ * without arm/torso clipping, and footwear always rests flush at Y = 0.000.
+ */
+export function computeAnatomicalProportions(
+  rawHeight?: number,
+  rawBuild?: number
+): AnatomicalProportions {
+  const bodyHeight = Math.max(
+    BODY_HEIGHT_MIN,
+    Math.min(
+      BODY_HEIGHT_MAX,
+      typeof rawHeight === 'number' && Number.isFinite(rawHeight)
+        ? rawHeight
+        : BODY_HEIGHT_DEFAULT
+    )
+  );
+  const bodyBuild = Math.max(
+    BODY_BUILD_MIN,
+    Math.min(
+      BODY_BUILD_MAX,
+      typeof rawBuild === 'number' && Number.isFinite(rawBuild)
+        ? rawBuild
+        : BODY_BUILD_DEFAULT
+    )
+  );
+
+  const dh = bodyHeight - 1;
+  const db = bodyBuild - 1;
+
+  const legScaleY = 1 + dh * 1.55;
+  const torsoScaleY = 1 + dh * 1.22;
+  const torsoScaleX = bodyBuild;
+  const torsoScaleZ = 1 + db * 1.18;
+  const armScaleY = 1 + dh * 1.12;
+  const limbScaleXZ = 1 + db * 0.62;
+  const handScale = 1 + dh * 0.35 + db * 0.22;
+  const footScaleXZ = 1 + db * 0.28 + dh * 0.18;
+  const footScaleY = 1 + dh * 0.18;
+
+  const neckScaleY = 1 + dh * 0.35;
+  const neckScaleXZ = 1 + db * 0.42;
+  // Optical head counter-compensation: gentle scale with height & build, never egg-stretched
+  const headScaleY = 1 + dh * 0.28;
+  const headScaleXZ = headScaleY * (1 + db * 0.22);
+
+  // Exact leg drop math: 0.02 + shinDrop + footDrop === hipsBaseY -> sole always at Y = 0.000
+  const shinDrop = 0.19 * legScaleY;
+  const footDrop = 0.11 + 0.16 * legScaleY;
+  const hipsBaseY = 0.02 + shinDrop + footDrop;
+
+  const legOffsetX = 0.122 + db * 0.068;
+  const neckOffsetY = 0.465 * torsoScaleY;
+  const headOffsetY = (HEAD_BASE_Y - 0.465) * neckScaleY;
+  const shoulderX = SHOULDER_X + db * 0.26;
+  const shoulderY = SHOULDER_Y * torsoScaleY;
+  const armOutwardZ = ARM_OUTWARD_Z + (db > 0 ? db * 0.1 : db * 0.06);
+  const forearmOffsetY = -0.205 * armScaleY;
+  const handOffsetY = -0.158 * armScaleY;
+
+  const backGearOffsetY = (torsoScaleY - 1) * 0.24;
+  const backGearOffsetZ = -(torsoScaleZ - 1) * 0.155;
+  const backGearScaleX = 1 + db * 0.36;
+  const backGearScaleY = 1 + dh * 0.36;
+  const backGearScaleZ = 1 + db * 0.32;
+
+  const effectiveTopY =
+    hipsBaseY + TORSO_BASE_Y + neckOffsetY + headOffsetY + 0.28 * headScaleY;
+
+  return {
+    bodyHeight,
+    bodyBuild,
+    legScaleY,
+    torsoScaleY,
+    torsoScaleX,
+    torsoScaleZ,
+    armScaleY,
+    limbScaleXZ,
+    handScale,
+    footScaleXZ,
+    footScaleY,
+    neckScaleY,
+    neckScaleXZ,
+    headScaleY,
+    headScaleXZ,
+    hipsBaseY,
+    shinOffsetY: -shinDrop,
+    footOffsetY: -footDrop,
+    legOffsetX,
+    neckOffsetY,
+    headOffsetY,
+    shoulderX,
+    shoulderY,
+    armOutwardZ,
+    forearmOffsetY,
+    handOffsetY,
+    backGearOffsetY,
+    backGearOffsetZ,
+    backGearScaleX,
+    backGearScaleY,
+    backGearScaleZ,
+    effectiveTopY,
+  };
+}
 
 // Expressive faceted face constants (headGroup local space)
 const EYE_X = 0.064;
@@ -4402,7 +4551,14 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   // Articulated Robust Faceted Arms (sealed shoulder socket -> elbow cuff -> forearm -> bracer -> beveled BoxGeometry hand)
   const buildArm = (
     side: -1 | 1
-  ): { arm: THREE.Group; forearm: THREE.Group; hand: THREE.Group } => {
+  ): {
+    arm: THREE.Group;
+    forearm: THREE.Group;
+    hand: THREE.Group;
+    upperArmMesh: THREE.Mesh;
+    lowerArm: THREE.Mesh;
+    bracerMesh: THREE.Mesh;
+  } => {
     const arm = new THREE.Group();
     arm.name = side === -1 ? 'MitoLeftArm' : 'MitoRightArm';
     arm.position.set(side * SHOULDER_X, SHOULDER_Y, 0);
@@ -4488,7 +4644,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
     forearm.add(hand);
 
-    return { arm, forearm, hand };
+    return { arm, forearm, hand, upperArmMesh, lowerArm, bracerMesh };
   };
 
   const leftArmRig = buildArm(-1);
@@ -4511,7 +4667,13 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   // Articulated Compact Sturdy Legs (sealed hip -> thigh -> knee cap overlap -> calf -> grounded boot at Y = 0.00)
   const buildLeg = (
     side: -1 | 1
-  ): { leg: THREE.Group; shin: THREE.Group; footSlot: THREE.Group } => {
+  ): {
+    leg: THREE.Group;
+    shin: THREE.Group;
+    footSlot: THREE.Group;
+    thigh: THREE.Mesh;
+    calf: THREE.Mesh;
+  } => {
     const leg = new THREE.Group();
     leg.name = side === -1 ? 'MitoLeftLeg' : 'MitoRightLeg';
     leg.position.set(side * 0.122, -0.02, 0);
@@ -4553,7 +4715,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     footSlot.position.set(0, -0.27, 0);
     shin.add(footSlot);
 
-    return { leg, shin, footSlot };
+    return { leg, shin, footSlot, thigh, calf };
   };
 
   const leftLegRig = buildLeg(-1);
@@ -4597,6 +4759,58 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   // Reusable color helpers (zero GC inside appearance updates)
   const _rosyNoseTint = new THREE.Color('#d9664c');
   const _lipTint = new THREE.Color('#a85d54');
+
+  // Active anatomical proportions (updated immediately when appearance changes)
+  let activeProps = computeAnatomicalProportions(
+    initialAppearance.bodyHeight,
+    initialAppearance.bodyBuild
+  );
+
+  const applyProportions = (props: AnatomicalProportions) => {
+    activeProps = props;
+
+    hipsGroup.position.y = props.hipsBaseY;
+    pelvis.scale.set(props.torsoScaleX, 1, props.torsoScaleZ);
+    waistSlot.scale.set(props.torsoScaleX, 1, props.torsoScaleZ);
+
+    outfitSlot.scale.set(props.torsoScaleX, props.torsoScaleY, props.torsoScaleZ);
+    accessorySlot.scale.set(props.torsoScaleX, props.torsoScaleY, props.torsoScaleZ);
+    backGearSlot.position.set(0, props.backGearOffsetY, props.backGearOffsetZ);
+    backGearSlot.scale.set(
+      props.backGearScaleX,
+      props.backGearScaleY,
+      props.backGearScaleZ
+    );
+
+    neckGroup.position.y = props.neckOffsetY;
+    neck.scale.set(props.neckScaleXZ, props.neckScaleY, props.neckScaleXZ);
+    headGroup.position.y = props.headOffsetY;
+    headGroup.scale.set(props.headScaleXZ, props.headScaleY, props.headScaleXZ);
+
+    for (const [side, armRig] of [[-1, leftArmRig] as const, [1, rightArmRig] as const]) {
+      armRig.arm.position.set(side * props.shoulderX, props.shoulderY, 0);
+      armRig.arm.rotation.z = side * props.armOutwardZ;
+      armRig.upperArmMesh.scale.set(
+        props.limbScaleXZ,
+        props.armScaleY,
+        props.limbScaleXZ
+      );
+      armRig.forearm.position.y = props.forearmOffsetY;
+      armRig.lowerArm.scale.set(props.limbScaleXZ, props.armScaleY, props.limbScaleXZ);
+      armRig.bracerMesh.scale.set(props.limbScaleXZ, props.armScaleY, props.limbScaleXZ);
+      armRig.hand.position.y = props.handOffsetY;
+      armRig.hand.scale.setScalar(props.handScale);
+    }
+
+    for (const [side, legRig] of [[-1, leftLegRig] as const, [1, rightLegRig] as const]) {
+      legRig.leg.position.set(side * props.legOffsetX, -0.02, 0);
+      legRig.thigh.scale.set(props.limbScaleXZ, props.legScaleY, props.limbScaleXZ);
+      legRig.shin.position.y = props.shinOffsetY;
+      legRig.calf.scale.set(props.limbScaleXZ, props.legScaleY, props.limbScaleXZ);
+      legRig.footSlot.position.y = props.footOffsetY;
+      legRig.footSlot.scale.set(props.footScaleXZ, props.footScaleY, props.footScaleXZ);
+    }
+  };
 
   const rebuildModularParts = (appearance: AvatarAppearance) => {
     const skin = findSwatch(SKIN_TONE_OPTIONS, appearance.skinTone);
@@ -4764,6 +4978,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     accessorySlot.add(builtAcc.chestGroup);
     activeScarfTails = builtAcc.scarfTails;
     activeCompass = builtAcc.compassMesh;
+
+    applyProportions(
+      computeAnatomicalProportions(appearance.bodyHeight, appearance.bodyBuild)
+    );
   };
 
   rebuildModularParts(initialAppearance);
@@ -4771,7 +4989,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   const resetPose = () => {
     bodyRoot.position.set(0, 0, 0);
     bodyRoot.rotation.set(0, 0, 0);
-    hipsGroup.position.set(0, HIPS_BASE_Y, 0);
+    hipsGroup.position.set(0, activeProps.hipsBaseY, 0);
     hipsGroup.rotation.set(0, 0, 0);
     waistSlot.rotation.set(0, 0, 0);
     torsoGroup.position.set(0, TORSO_BASE_Y, 0);
@@ -4786,11 +5004,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     upperLipMesh.scale.set(1, 1, 1);
     lowerLipMesh.position.set(0, LOWER_LIP_BASE_Y, 0.174);
     lowerLipMesh.scale.set(1, 1, 1);
-    leftArmRig.arm.position.set(-SHOULDER_X, SHOULDER_Y, 0);
-    rightArmRig.arm.position.set(SHOULDER_X, SHOULDER_Y, 0);
+    leftArmRig.arm.position.set(-activeProps.shoulderX, activeProps.shoulderY, 0);
+    rightArmRig.arm.position.set(activeProps.shoulderX, activeProps.shoulderY, 0);
     // Outward relaxed shoulder hang clear of belt & jacket flaps
-    leftArmRig.arm.rotation.set(0.05, 0, -ARM_OUTWARD_Z);
-    rightArmRig.arm.rotation.set(0.05, 0, ARM_OUTWARD_Z);
+    leftArmRig.arm.rotation.set(0.05, 0, -activeProps.armOutwardZ);
+    rightArmRig.arm.rotation.set(0.05, 0, activeProps.armOutwardZ);
     leftArmRig.forearm.rotation.set(-0.2, 0, 0);
     rightArmRig.forearm.rotation.set(-0.2, 0, 0);
     leftArmRig.hand.rotation.set(0.04, 0.22, 0.06);
@@ -5017,7 +5235,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.14 : 0;
 
       hipsGroup.position.x = swayWave * 0.01 * idleWeight + lateralWeightShift;
-      hipsGroup.position.y = HIPS_BASE_Y + idleBob + strideBob + strideDrop;
+      hipsGroup.position.y = activeProps.hipsBaseY + idleBob + strideBob + strideDrop;
       hipsGroup.position.z = 0;
       hipsGroup.rotation.x =
         (0.045 + blendSprint * 0.075) * strideIntensity +
@@ -5054,10 +5272,20 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
       // Shoulders rise subtly with inhale; sturdy arms hang relaxed clear of belt & hips
       const shoulderLift = breathWave * 0.0065 * idleWeight;
-      leftArmRig.arm.position.y = SHOULDER_Y + shoulderLift;
-      rightArmRig.arm.position.y = SHOULDER_Y + shoulderLift;
-      leftArmRig.arm.rotation.z = -ARM_OUTWARD_Z - breathLag * 0.012 * idleWeight;
-      rightArmRig.arm.rotation.z = ARM_OUTWARD_Z + breathLag * 0.012 * idleWeight;
+      leftArmRig.arm.position.set(
+        -activeProps.shoulderX,
+        activeProps.shoulderY + shoulderLift,
+        0
+      );
+      rightArmRig.arm.position.set(
+        activeProps.shoulderX,
+        activeProps.shoulderY + shoulderLift,
+        0
+      );
+      leftArmRig.arm.rotation.z =
+        -activeProps.armOutwardZ - breathLag * 0.012 * idleWeight;
+      rightArmRig.arm.rotation.z =
+        activeProps.armOutwardZ + breathLag * 0.012 * idleWeight;
 
       const armSwingAmp = (0.54 + blendSprint * 0.34) * blendMove;
       const elbowBase = -(0.2 + blendMove * (0.24 + blendSprint * 0.44));
@@ -5524,6 +5752,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         activePonytail.rotation.z =
           Math.sin(elapsedSeconds * 1.9) * 0.035 + sinP * 0.14 * blendMove;
       }
+    },
+
+    getEffectiveHeight() {
+      return activeProps.effectiveTopY;
     },
 
     dispose() {

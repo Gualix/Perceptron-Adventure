@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Backpack,
   BookOpen,
   Check,
+  ChevronDown,
   Copy,
   Dices,
   Download,
@@ -27,20 +29,35 @@ import type {
 } from '../../../packages/contracts/src/index';
 import { ALDEA_BRISA_NARRATIVE_CATALOG } from '../../content/narrativeCatalog';
 import {
+  ACCESSORY_COLOR_OPTIONS,
+  ACCESSORY_OPTIONS,
+  BACK_GEAR_OPTIONS,
+  EYE_COLOR_OPTIONS,
+  EYEBROW_STYLE_OPTIONS,
+  FACIAL_FEATURE_OPTIONS,
+  FOOTWEAR_OPTIONS,
+  HAIR_COLOR_OPTIONS,
+  HAIRSTYLE_OPTIONS,
+  MATERIAL_FINISH_OPTIONS,
+  OUTFIT_COLOR_OPTIONS,
+  OUTFIT_OPTIONS,
+  OUTFIT_PATTERN_OPTIONS,
+  PANTS_COLOR_OPTIONS,
+  resolveAccessoryPalette,
+  resolveOutfitPalette,
+  SKIN_TONE_OPTIONS,
+  type AvatarAppearance,
+  type SwatchOption,
+} from '../../content/avatarCatalog';
+import { areAppearancesEqual, CREATOR_STYLE_PRESETS } from '../../core/avatar';
+import {
   canonicalNpcToCustomDefinition,
   createBlankCustomNpc,
-  NPC_CLOTH_SWATCHES,
-  NPC_EARRING_STYLES,
-  NPC_EYEWEAR_STYLES,
-  NPC_HAIR_STYLES,
-  NPC_HAIR_SWATCHES,
-  NPC_OUTFIT_STYLES,
   NPC_PERSONALITIES,
   NPC_PRESET_TRAITS,
-  NPC_PROP_KINDS,
-  NPC_SKIN_SWATCHES,
   NPC_STORY_CHAPTERS,
   randomizeCustomNpcAppearance,
+  resolveNpcModularAppearance,
   sanitizeNpcIdSlug,
 } from '../../core/npcStudio';
 import { ALL_WORLD_ZONE_IDS, type ExtendedWorldZoneId } from '../../core/territoryAtlas';
@@ -52,17 +69,20 @@ import {
   loadAllCustomNpcs,
   saveCustomNpc,
 } from '../../adapters/npcRepository';
+import { BodyProportionsControls } from '../avatar/BodyProportionsControls';
+import {
+  EyebrowThumbnail,
+  FacialFeatureThumbnail,
+  GearThumbnail,
+  HairstyleThumbnail,
+  OutfitThumbnail,
+  PatternThumbnail,
+} from '../avatar/CreatorOptionThumbnails';
 import { RedRaizEmblem } from '../ui/TactileFrame';
 import {
   NpcStudioViewport3D,
   type NpcStudioCameraAngle,
 } from '../world/NpcStudioViewport3D';
-import {
-  NpcEyewearThumbnail,
-  NpcHairThumbnail,
-  NpcOutfitThumbnail,
-  NpcPropThumbnail,
-} from './NpcOptionThumbnails';
 import creatorSkyUrl from '../../assets/images/backdrop_creator_turbines_hd.jpg';
 
 export interface NpcStudioProps {
@@ -72,7 +92,7 @@ export interface NpcStudioProps {
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
-type StudioCategoryId = 'library' | 'identity' | 'faceHair' | 'outfit' | 'story';
+type StudioCategoryId = 'library' | 'identity' | 'faceHair' | 'outfit' | 'gear' | 'story';
 
 interface StudioListEntry {
   readonly id: string;
@@ -89,49 +109,62 @@ const CAMERA_ANGLES: readonly NpcStudioCameraAngle[] = [
 ] as const;
 const ZOOM_STEPS: readonly number[] = [0.85, 1.0, 1.25, 1.5] as const;
 
-function ColorSwatchRow({
+function getOptionLabel<TId extends string>(
+  options: readonly { readonly id: TId; readonly labelKey: string }[],
+  selectedId: TId,
+  t: (key: string) => string
+): string {
+  const match = options.find((opt) => opt.id === selectedId);
+  return match ? t(match.labelKey) : '';
+}
+
+function ModularSwatchRow<TId extends string>({
   label,
-  value,
-  swatches,
-  onChange,
+  options,
+  selected,
+  onSelect,
+  t,
 }: {
   readonly label: string;
-  readonly value: string;
-  readonly swatches: readonly string[];
-  readonly onChange: (hex: string) => void;
+  readonly options: readonly SwatchOption<TId>[];
+  readonly selected: TId;
+  readonly onSelect: (id: TId) => void;
+  readonly t: (key: string) => string;
 }) {
+  const activeLabel = getOptionLabel(options, selected, t);
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
+      <div className="flex items-center gap-2">
+        <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
           {label}
         </span>
-        <label className="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-mono text-sky-300">
-          <span>{value}</span>
-          <input
-            type="color"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="h-5 w-6 cursor-pointer rounded border-0 bg-transparent"
-          />
-        </label>
+        {activeLabel ? (
+          <span className="truncate text-xs font-medium text-slate-200">
+            · {activeLabel}
+          </span>
+        ) : null}
+        <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        {swatches.map((hex) => {
-          const active = value.toLowerCase() === hex.toLowerCase();
+      <div role="group" aria-label={label} className="flex flex-wrap items-center gap-2">
+        {options.map((opt) => {
+          const isSelected = opt.id === selected;
+          const optionLabel = t(opt.labelKey);
           return (
             <button
-              key={hex}
+              key={opt.id}
               type="button"
-              aria-label={`${label} ${hex}`}
-              aria-pressed={active}
-              onClick={() => onChange(hex)}
-              className={`h-8 w-8 rounded-full cursor-pointer transition-transform hover:scale-110 ${
-                active
-                  ? 'ring-2 ring-[#f0cf65] ring-offset-2 ring-offset-[#122646] scale-105'
-                  : 'ring-1 ring-white/30'
+              title={optionLabel}
+              aria-label={optionLabel}
+              aria-pressed={isSelected}
+              onClick={() => onSelect(opt.id)}
+              className={`h-8 w-8 cursor-pointer rounded-full transition-transform hover:scale-110 ${
+                isSelected
+                  ? 'scale-110 ring-2 ring-[#f3d46d] ring-offset-2 ring-offset-[#122646]'
+                  : 'ring-1 ring-white/30 hover:ring-white/65'
               }`}
-              style={{ backgroundColor: hex }}
+              style={{
+                background: `radial-gradient(circle at 32% 30%, ${opt.primaryHex}, ${opt.shadeHex})`,
+              }}
             />
           );
         })}
@@ -165,10 +198,99 @@ export function NpcStudio({
   const [viewResetNonce, setViewResetNonce] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [newTraitInput, setNewTraitInput] = useState('');
+  const [presetsOpen, setPresetsOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const modularAppearance = useMemo<AvatarAppearance>(
+    () => resolveNpcModularAppearance(draft.palette),
+    [draft.palette]
+  );
+
+  const activeSkin = useMemo(
+    () =>
+      SKIN_TONE_OPTIONS.find((s) => s.id === modularAppearance.skinTone) ??
+      SKIN_TONE_OPTIONS[1],
+    [modularAppearance.skinTone]
+  );
+  const activeHair = useMemo(
+    () =>
+      HAIR_COLOR_OPTIONS.find((h) => h.id === modularAppearance.hairColor) ??
+      HAIR_COLOR_OPTIONS[2],
+    [modularAppearance.hairColor]
+  );
+  const activeEye = useMemo(
+    () =>
+      EYE_COLOR_OPTIONS.find((e) => e.id === modularAppearance.eyeColor) ??
+      EYE_COLOR_OPTIONS[0],
+    [modularAppearance.eyeColor]
+  );
+  const activeOutfitPalette = useMemo(
+    () => resolveOutfitPalette(modularAppearance.outfit, modularAppearance.outfitColor),
+    [modularAppearance.outfit, modularAppearance.outfitColor]
+  );
+  const activeAccessoryPalette = useMemo(
+    () => resolveAccessoryPalette(modularAppearance.accessoryColor),
+    [modularAppearance.accessoryColor]
+  );
+
+  const updateModularAppearance = (patch: Partial<AvatarAppearance>) => {
+    setDraft((prev) => {
+      const base = resolveNpcModularAppearance(prev.palette);
+      const merged = { ...base, ...patch };
+      const bodyHeight = merged.bodyHeight ?? prev.palette.bodyScale.height;
+      const bodyBuild = merged.bodyBuild ?? prev.palette.bodyScale.width;
+      const next = {
+        ...merged,
+        bodyHeight,
+        bodyBuild,
+      };
+      const skin =
+        SKIN_TONE_OPTIONS.find((s) => s.id === next.skinTone) ?? SKIN_TONE_OPTIONS[1];
+      const hair =
+        HAIR_COLOR_OPTIONS.find((h) => h.id === next.hairColor) ?? HAIR_COLOR_OPTIONS[2];
+      const outfitPal = resolveOutfitPalette(next.outfit, next.outfitColor);
+      const foot =
+        FOOTWEAR_OPTIONS.find((f) => f.id === next.footwear) ?? FOOTWEAR_OPTIONS[0];
+      return {
+        ...prev,
+        palette: {
+          ...prev.palette,
+          skinHex: skin.primaryHex,
+          hairHex: hair.primaryHex,
+          tunicHex: outfitPal.primaryHex,
+          accentHex: outfitPal.accentHex,
+          bootHex: foot.primaryHex,
+          bodyScale: {
+            height: bodyHeight,
+            width: bodyBuild,
+          },
+          modularAppearance: next,
+        },
+      };
+    });
+  };
+
+  const updateBodyScale = (height: number, width: number) => {
+    setDraft((prev) => ({
+      ...prev,
+      palette: {
+        ...prev.palette,
+        bodyScale: { height, width },
+        ...(prev.palette.modularAppearance
+          ? {
+              modularAppearance: {
+                ...prev.palette.modularAppearance,
+                bodyHeight: height,
+                bodyBuild: width,
+              },
+            }
+          : {}),
+      },
+    }));
+  };
 
   const canonicalIds = useMemo(
     () => new Set(ALDEA_BRISA_NARRATIVE_CATALOG.npcs.map((n) => n.id)),
@@ -472,6 +594,11 @@ export function NpcStudio({
       id: 'outfit',
       label: t('e29.tabs.outfit'),
       icon: <Shirt className="h-4 w-4 shrink-0" aria-hidden="true" />,
+    },
+    {
+      id: 'gear',
+      label: t('creatorStudio.npcGearTab'),
+      icon: <Backpack className="h-4 w-4 shrink-0" aria-hidden="true" />,
     },
     {
       id: 'story',
@@ -960,138 +1087,471 @@ export function NpcStudio({
               </div>
             ) : null}
 
-            {/* CATEGORY 3: FACE & HAIR (Visual Thumbnail Cards + Swatches) */}
+            {/* CATEGORY 3: FACE, HAIR & ANATOMICAL PROPORTIONS (Full Modular Parity) */}
             {activeCategory === 'faceHair' ? (
               <div className="space-y-5">
-                {/* Hairstyles Thumbnail Grid */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300">
-                      {t('e29.fields.hairStyle')}
+                {/* Collapsible Quick Style Presets */}
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={presetsOpen}
+                    onClick={() => setPresetsOpen((open) => !open)}
+                    className={`flex min-h-[38px] w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      presetsOpen ? 'creator-chip-active' : 'creator-chip-idle'
+                    }`}
+                  >
+                    <span className="text-[11px] font-bold tracking-[0.11em] text-[#8bc2f5] uppercase">
+                      {t('creatorStudio.presetsTitle')}
                     </span>
-                    <span className="text-xs font-semibold text-sky-200">
-                      {t(`e29.hairStyles.${draft.palette.hairStyle}`)}
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-4 w-4 shrink-0 text-slate-200 transition-transform ${
+                        presetsOpen ? 'rotate-180' : ''
+                      }`}
+                    />
+                  </button>
+                  {presetsOpen ? (
+                    <div className="mt-2 grid grid-cols-2 gap-1.5">
+                      {CREATOR_STYLE_PRESETS.map((preset) => {
+                        const active =
+                          Boolean(draft.palette.modularAppearance) &&
+                          areAppearancesEqual(modularAppearance, preset.appearance);
+                        return (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() =>
+                              updateModularAppearance({
+                                ...preset.appearance,
+                                bodyHeight: draft.palette.bodyScale.height,
+                                bodyBuild: draft.palette.bodyScale.width,
+                              })
+                            }
+                            className={`flex min-h-[34px] cursor-pointer items-center gap-2 rounded-xl px-2.5 py-1 text-left text-xs font-semibold ${
+                              active ? 'creator-chip-active' : 'creator-chip-idle'
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-white/40"
+                              style={{ backgroundColor: preset.accentHex }}
+                            />
+                            <span className="truncate">{t(preset.labelKey)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* 14 Modular Hairstyles with 2-Layer Depth Thumbnails */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.hairstyle')}
                     </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      ·{' '}
+                      {getOptionLabel(HAIRSTYLE_OPTIONS, modularAppearance.hairstyle, t)}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {NPC_HAIR_STYLES.map((style) => {
-                      const active = draft.palette.hairStyle === style;
+                  <div className="grid grid-cols-4 gap-2">
+                    {HAIRSTYLE_OPTIONS.map((opt) => {
+                      const active = modularAppearance.hairstyle === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
-                          key={style}
+                          key={opt.id}
                           type="button"
+                          title={label}
+                          aria-label={label}
                           aria-pressed={active}
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              palette: { ...draft.palette, hairStyle: style },
-                            })
-                          }
-                          className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl p-2.5 cursor-pointer ${
+                          data-testid={`npc-hairstyle-${opt.id}`}
+                          onClick={() => updateModularAppearance({ hairstyle: opt.id })}
+                          className={`relative aspect-square cursor-pointer overflow-visible rounded-xl p-1 ${
                             active ? 'creator-thumb-card-active' : 'creator-thumb-card'
                           }`}
                         >
+                          <div className="h-full w-full overflow-hidden rounded-lg">
+                            <HairstyleThumbnail
+                              id={opt.id}
+                              skinHex={activeSkin.primaryHex}
+                              skinShadeHex={activeSkin.shadeHex}
+                              hairHex={activeHair.primaryHex}
+                              hairShadeHex={activeHair.shadeHex}
+                              eyeHex={activeEye.primaryHex}
+                            />
+                          </div>
                           {active ? (
-                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#7fd62b] text-[#0c2108] shadow">
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
                               <Check
-                                className="h-3.5 w-3.5 stroke-[3]"
+                                className="h-3 w-3 stroke-[3.2]"
                                 aria-hidden="true"
                               />
                             </span>
                           ) : null}
-                          <NpcHairThumbnail hairStyle={style} palette={draft.palette} />
-                          <span className="text-[10.5px] font-bold text-[#14253e] leading-tight text-center">
-                            {t(`e29.hairStyles.${style}`)}
-                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                <ColorSwatchRow
-                  label={t('e29.fields.hairHex')}
-                  value={draft.palette.hairHex}
-                  swatches={NPC_HAIR_SWATCHES}
-                  onChange={(hairHex) =>
-                    setDraft({ ...draft, palette: { ...draft.palette, hairHex } })
-                  }
+                {/* Hair Colors */}
+                <ModularSwatchRow
+                  label={t('creator.sections.hairColor')}
+                  options={HAIR_COLOR_OPTIONS}
+                  selected={modularAppearance.hairColor}
+                  onSelect={(hairColor) => updateModularAppearance({ hairColor })}
+                  t={t}
                 />
 
-                <ColorSwatchRow
-                  label={t('e29.fields.skinHex')}
-                  value={draft.palette.skinHex}
-                  swatches={NPC_SKIN_SWATCHES}
-                  onChange={(skinHex) =>
-                    setDraft({ ...draft, palette: { ...draft.palette, skinHex } })
-                  }
-                />
+                {/* Improved Anatomical Height & Build (más alto / más gordo o flaco) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creatorStudio.bodyProportionsTitle')}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <BodyProportionsControls
+                    bodyHeight={draft.palette.bodyScale.height}
+                    bodyBuild={draft.palette.bodyScale.width}
+                    onChangeHeight={(h) =>
+                      updateBodyScale(h, draft.palette.bodyScale.width)
+                    }
+                    onChangeBuild={(w) =>
+                      updateBodyScale(draft.palette.bodyScale.height, w)
+                    }
+                    testIdPrefix="npc-body"
+                    t={t}
+                  />
+                </div>
 
-                {/* Eyewear Thumbnail Grid */}
-                <div className="space-y-2 pt-2 border-t border-white/10">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300 block">
-                    {t('e29.fields.eyewear')}
-                  </span>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {NPC_EYEWEAR_STYLES.map((style) => {
-                      const active = draft.palette.eyewear === style;
+                {/* Eyebrows */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.eyebrowStyle')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      ·{' '}
+                      {getOptionLabel(
+                        EYEBROW_STYLE_OPTIONS,
+                        modularAppearance.eyebrowStyle,
+                        t
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {EYEBROW_STYLE_OPTIONS.map((opt) => {
+                      const active = modularAppearance.eyebrowStyle === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
-                          key={style}
+                          key={opt.id}
                           type="button"
+                          title={label}
+                          aria-label={label}
                           aria-pressed={active}
                           onClick={() =>
-                            setDraft({
-                              ...draft,
-                              palette: { ...draft.palette, eyewear: style },
-                            })
+                            updateModularAppearance({ eyebrowStyle: opt.id })
                           }
-                          className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl p-2 cursor-pointer ${
+                          className={`relative aspect-[96/56] cursor-pointer overflow-visible rounded-xl p-1 ${
                             active ? 'creator-thumb-card-active' : 'creator-thumb-card'
                           }`}
                         >
+                          <div className="h-full w-full overflow-hidden rounded-lg">
+                            <EyebrowThumbnail
+                              id={opt.id}
+                              skinHex={activeSkin.primaryHex}
+                              skinShadeHex={activeSkin.shadeHex}
+                              hairShadeHex={activeHair.shadeHex}
+                              eyeHex={activeEye.primaryHex}
+                            />
+                          </div>
                           {active ? (
-                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#7fd62b] text-[#0c2108] shadow">
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
                               <Check
-                                className="h-3.5 w-3.5 stroke-[3]"
+                                className="h-3 w-3 stroke-[3.2]"
                                 aria-hidden="true"
                               />
                             </span>
                           ) : null}
-                          <NpcEyewearThumbnail eyewear={style} palette={draft.palette} />
-                          <span className="text-[10.5px] font-bold text-[#14253e] leading-tight text-center">
-                            {t(`e29.eyewearStyles.${style}`)}
-                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Earrings Chips */}
+                {/* Facial Features */}
                 <div className="space-y-2">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300 block">
-                    {t('e29.fields.earrings')}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.facialFeature')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      ·{' '}
+                      {getOptionLabel(
+                        FACIAL_FEATURE_OPTIONS,
+                        modularAppearance.facialFeature,
+                        t
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
-                    {NPC_EARRING_STYLES.map((style) => {
-                      const active = draft.palette.earrings === style;
+                    {FACIAL_FEATURE_OPTIONS.map((opt) => {
+                      const active = modularAppearance.facialFeature === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
-                          key={style}
+                          key={opt.id}
                           type="button"
+                          title={label}
                           aria-pressed={active}
                           onClick={() =>
-                            setDraft({
-                              ...draft,
-                              palette: { ...draft.palette, earrings: style },
-                            })
+                            updateModularAppearance({ facialFeature: opt.id })
                           }
-                          className={`min-h-[38px] rounded-xl px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
-                            active ? 'creator-chip-active' : 'creator-chip-idle'
+                          className={`relative flex cursor-pointer items-center gap-2 rounded-xl p-1.5 text-left ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
                           }`}
                         >
-                          {t(`e29.earringStyles.${style}`)}
+                          <div className="h-9 w-9 shrink-0 overflow-hidden rounded-lg">
+                            <FacialFeatureThumbnail
+                              id={opt.id}
+                              skinHex={activeSkin.primaryHex}
+                              skinShadeHex={activeSkin.shadeHex}
+                              hairHex={activeHair.primaryHex}
+                              hairShadeHex={activeHair.shadeHex}
+                              eyeHex={activeEye.primaryHex}
+                            />
+                          </div>
+                          <span className="line-clamp-2 text-[10.5px] leading-tight font-bold">
+                            {label}
+                          </span>
+                          {active ? (
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
+                              <Check
+                                className="h-3 w-3 stroke-[3.2]"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Eye Color & Skin Tone */}
+                <ModularSwatchRow
+                  label={t('creator.sections.eyeColor')}
+                  options={EYE_COLOR_OPTIONS}
+                  selected={modularAppearance.eyeColor}
+                  onSelect={(eyeColor) => updateModularAppearance({ eyeColor })}
+                  t={t}
+                />
+                <ModularSwatchRow
+                  label={t('creator.sections.skinTone')}
+                  options={SKIN_TONE_OPTIONS}
+                  selected={modularAppearance.skinTone}
+                  onSelect={(skinTone) => updateModularAppearance({ skinTone })}
+                  t={t}
+                />
+              </div>
+            ) : null}
+
+            {/* CATEGORY 4: CLOTHING, PATTERNS, PANTS & FOOTWEAR (Full Modular Parity) */}
+            {activeCategory === 'outfit' ? (
+              <div className="space-y-5">
+                {/* 12 Modular Outfits */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.outfit')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      · {getOptionLabel(OUTFIT_OPTIONS, modularAppearance.outfit, t)}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {OUTFIT_OPTIONS.map((opt) => {
+                      const active = modularAppearance.outfit === opt.id;
+                      const label = t(opt.labelKey);
+                      const palette = resolveOutfitPalette(
+                        opt.id,
+                        modularAppearance.outfitColor
+                      );
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={label}
+                          aria-pressed={active}
+                          data-testid={`npc-outfit-${opt.id}`}
+                          onClick={() => updateModularAppearance({ outfit: opt.id })}
+                          className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1.5 py-2 text-center ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
+                          }`}
+                        >
+                          <div className="h-12 w-12">
+                            <OutfitThumbnail
+                              id={opt.id}
+                              primaryHex={palette.primaryHex}
+                              shadeHex={palette.shadeHex}
+                              accentHex={palette.accentHex}
+                            />
+                          </div>
+                          <span className="line-clamp-2 text-[10.5px] leading-tight font-bold">
+                            {label}
+                          </span>
+                          {active ? (
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
+                              <Check
+                                className="h-3 w-3 stroke-[3.2]"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Outfit Dye */}
+                <ModularSwatchRow
+                  label={t('creator.sections.outfitColor')}
+                  options={OUTFIT_COLOR_OPTIONS}
+                  selected={modularAppearance.outfitColor}
+                  onSelect={(outfitColor) => updateModularAppearance({ outfitColor })}
+                  t={t}
+                />
+
+                {/* 8 Fabric Patterns */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.outfitPattern')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      ·{' '}
+                      {getOptionLabel(
+                        OUTFIT_PATTERN_OPTIONS,
+                        modularAppearance.outfitPattern,
+                        t
+                      )}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {OUTFIT_PATTERN_OPTIONS.map((opt) => {
+                      const active = modularAppearance.outfitPattern === opt.id;
+                      const label = t(opt.labelKey);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={label}
+                          aria-pressed={active}
+                          onClick={() =>
+                            updateModularAppearance({ outfitPattern: opt.id })
+                          }
+                          className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-xl p-1.5 text-center ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
+                          }`}
+                        >
+                          <div className="h-9 w-9 overflow-hidden rounded-lg">
+                            <PatternThumbnail
+                              id={opt.id}
+                              primaryHex={activeOutfitPalette.primaryHex}
+                              shadeHex={activeOutfitPalette.shadeHex}
+                              accentHex={activeOutfitPalette.accentHex}
+                            />
+                          </div>
+                          <span className="line-clamp-1 text-[10px] font-bold">
+                            {label}
+                          </span>
+                          {active ? (
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
+                              <Check
+                                className="h-3 w-3 stroke-[3.2]"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Pants Color */}
+                <ModularSwatchRow
+                  label={t('creator.sections.pantsColor')}
+                  options={PANTS_COLOR_OPTIONS}
+                  selected={modularAppearance.pantsColor}
+                  onSelect={(pantsColor) => updateModularAppearance({ pantsColor })}
+                  t={t}
+                />
+
+                {/* 6 Footwear */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.footwear')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      · {getOptionLabel(FOOTWEAR_OPTIONS, modularAppearance.footwear, t)}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {FOOTWEAR_OPTIONS.map((opt) => {
+                      const active = modularAppearance.footwear === opt.id;
+                      const label = t(opt.labelKey);
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={label}
+                          aria-pressed={active}
+                          onClick={() => updateModularAppearance({ footwear: opt.id })}
+                          className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-xl p-2 text-center ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
+                          }`}
+                        >
+                          <div className="h-11 w-11">
+                            <GearThumbnail
+                              kind="footwear"
+                              id={opt.id}
+                              primaryHex={opt.primaryHex}
+                              shadeHex={opt.shadeHex}
+                            />
+                          </div>
+                          <span className="line-clamp-2 text-[10.5px] leading-tight font-bold">
+                            {label}
+                          </span>
+                          {active ? (
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
+                              <Check
+                                className="h-3 w-3 stroke-[3.2]"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          ) : null}
                         </button>
                       );
                     })}
@@ -1100,189 +1560,153 @@ export function NpcStudio({
               </div>
             ) : null}
 
-            {/* CATEGORY 4: OUTFIT, PROPS, PROPORTIONS & CLOTHING COLORS */}
-            {activeCategory === 'outfit' ? (
+            {/* CATEGORY 5: GEAR, ACCESSORIES & MATERIAL FINISH */}
+            {activeCategory === 'gear' ? (
               <div className="space-y-5">
-                {/* Outfits Thumbnail Grid */}
+                {/* 7 Back Gear */}
                 <div className="space-y-2">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300 block">
-                    {t('e29.fields.outfitStyle')}
-                  </span>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {NPC_OUTFIT_STYLES.map((style) => {
-                      const active = draft.palette.outfitStyle === style;
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.backGear')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      · {getOptionLabel(BACK_GEAR_OPTIONS, modularAppearance.backGear, t)}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {BACK_GEAR_OPTIONS.map((opt) => {
+                      const active = modularAppearance.backGear === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
-                          key={style}
+                          key={opt.id}
                           type="button"
+                          title={label}
                           aria-pressed={active}
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              palette: { ...draft.palette, outfitStyle: style },
-                            })
-                          }
-                          className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl p-2.5 cursor-pointer ${
-                            active ? 'creator-thumb-card-active' : 'creator-thumb-card'
+                          onClick={() => updateModularAppearance({ backGear: opt.id })}
+                          className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-xl p-2 text-center ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
                           }`}
                         >
+                          <div className="h-11 w-11">
+                            <GearThumbnail
+                              kind="backGear"
+                              id={opt.id}
+                              accessoryPalette={activeAccessoryPalette}
+                            />
+                          </div>
+                          <span className="line-clamp-2 text-[10.5px] leading-tight font-bold">
+                            {label}
+                          </span>
                           {active ? (
-                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#7fd62b] text-[#0c2108] shadow">
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
                               <Check
-                                className="h-3.5 w-3.5 stroke-[3]"
+                                className="h-3 w-3 stroke-[3.2]"
                                 aria-hidden="true"
                               />
                             </span>
                           ) : null}
-                          <NpcOutfitThumbnail
-                            outfitStyle={style}
-                            palette={draft.palette}
-                          />
-                          <span className="text-[11px] font-bold text-[#14253e] text-center">
-                            {t(`e29.outfitStyles.${style}`)}
-                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Props Thumbnail Grid */}
+                {/* 10 Accessories */}
                 <div className="space-y-2">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-300 block">
-                    {t('e29.fields.propKind')}
-                  </span>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    {NPC_PROP_KINDS.map((prop) => {
-                      const active = draft.palette.propKind === prop;
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.accessory')}
+                    </span>
+                    <span className="truncate text-xs font-medium text-slate-200">
+                      ·{' '}
+                      {getOptionLabel(ACCESSORY_OPTIONS, modularAppearance.accessory, t)}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {ACCESSORY_OPTIONS.map((opt) => {
+                      const active = modularAppearance.accessory === opt.id;
+                      const label = t(opt.labelKey);
                       return (
                         <button
-                          key={prop}
+                          key={opt.id}
                           type="button"
+                          title={label}
                           aria-pressed={active}
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              palette: { ...draft.palette, propKind: prop },
-                            })
-                          }
-                          className={`relative flex flex-col items-center justify-center gap-1 rounded-2xl p-2 cursor-pointer ${
-                            active ? 'creator-thumb-card-active' : 'creator-thumb-card'
+                          onClick={() => updateModularAppearance({ accessory: opt.id })}
+                          className={`relative flex cursor-pointer flex-col items-center gap-1 rounded-xl p-2 text-center ${
+                            active
+                              ? 'creator-thumb-card-active text-[#0e2240]'
+                              : 'creator-thumb-card text-[#162944]'
                           }`}
                         >
+                          <div className="h-11 w-11">
+                            <GearThumbnail
+                              kind="accessory"
+                              id={opt.id}
+                              accessoryPalette={activeAccessoryPalette}
+                            />
+                          </div>
+                          <span className="line-clamp-2 text-[10.5px] leading-tight font-bold">
+                            {label}
+                          </span>
                           {active ? (
-                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#7fd62b] text-[#0c2108] shadow">
+                            <span className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#8be030] text-[#0c2106] shadow ring-2 ring-[#0c1d3a]">
                               <Check
-                                className="h-3.5 w-3.5 stroke-[3]"
+                                className="h-3 w-3 stroke-[3.2]"
                                 aria-hidden="true"
                               />
                             </span>
                           ) : null}
-                          <NpcPropThumbnail propKind={prop} palette={draft.palette} />
-                          <span className="text-[10.5px] font-bold text-[#14253e] text-center leading-tight">
-                            {t(`e29.propKinds.${prop}`)}
-                          </span>
                         </button>
                       );
                     })}
                   </div>
                 </div>
 
-                {/* Proportions */}
-                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-white/10">
-                  <label className="space-y-1 block">
-                    <div className="flex justify-between text-xs font-semibold text-slate-200">
-                      <span>{t('e29.fields.heightScale')}</span>
-                      <span className="tabular-nums text-sky-300">
-                        {Math.round(draft.palette.bodyScale.height * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.82}
-                      max={1.18}
-                      step={0.01}
-                      value={draft.palette.bodyScale.height}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          palette: {
-                            ...draft.palette,
-                            bodyScale: {
-                              ...draft.palette.bodyScale,
-                              height: Number(e.target.value),
-                            },
-                          },
-                        })
-                      }
-                      className="settings-range w-full"
-                    />
-                  </label>
+                {/* Accessory Color */}
+                <ModularSwatchRow
+                  label={t('creator.sections.accessoryColor')}
+                  options={ACCESSORY_COLOR_OPTIONS}
+                  selected={modularAppearance.accessoryColor}
+                  onSelect={(accessoryColor) =>
+                    updateModularAppearance({ accessoryColor })
+                  }
+                  t={t}
+                />
 
-                  <label className="space-y-1 block">
-                    <div className="flex justify-between text-xs font-semibold text-slate-200">
-                      <span>{t('e29.fields.widthScale')}</span>
-                      <span className="tabular-nums text-sky-300">
-                        {Math.round(draft.palette.bodyScale.width * 100)}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0.85}
-                      max={1.16}
-                      step={0.01}
-                      value={draft.palette.bodyScale.width}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          palette: {
-                            ...draft.palette,
-                            bodyScale: {
-                              ...draft.palette.bodyScale,
-                              width: Number(e.target.value),
-                            },
-                          },
-                        })
-                      }
-                      className="settings-range w-full"
-                    />
-                  </label>
-                </div>
-
-                {/* Clothing Color Swatches */}
-                <div className="space-y-4 pt-2 border-t border-white/10">
-                  <ColorSwatchRow
-                    label={t('e29.fields.tunicHex')}
-                    value={draft.palette.tunicHex}
-                    swatches={NPC_CLOTH_SWATCHES}
-                    onChange={(tunicHex) =>
-                      setDraft({ ...draft, palette: { ...draft.palette, tunicHex } })
-                    }
-                  />
-                  <ColorSwatchRow
-                    label={t('e29.fields.accentHex')}
-                    value={draft.palette.accentHex}
-                    swatches={NPC_CLOTH_SWATCHES}
-                    onChange={(accentHex) =>
-                      setDraft({ ...draft, palette: { ...draft.palette, accentHex } })
-                    }
-                  />
-                  <ColorSwatchRow
-                    label={t('e29.fields.trimHex')}
-                    value={draft.palette.trimHex}
-                    swatches={NPC_CLOTH_SWATCHES}
-                    onChange={(trimHex) =>
-                      setDraft({ ...draft, palette: { ...draft.palette, trimHex } })
-                    }
-                  />
-                  <ColorSwatchRow
-                    label={t('e29.fields.bootHex')}
-                    value={draft.palette.bootHex}
-                    swatches={NPC_HAIR_SWATCHES}
-                    onChange={(bootHex) =>
-                      setDraft({ ...draft, palette: { ...draft.palette, bootHex } })
-                    }
-                  />
+                {/* 7 Material Finishes */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creator.sections.materialFinish')}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {MATERIAL_FINISH_OPTIONS.map((opt) => {
+                      const active = modularAppearance.materialFinish === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            updateModularAppearance({ materialFinish: opt.id })
+                          }
+                          className={`min-h-[38px] cursor-pointer rounded-xl px-3 py-1.5 text-left text-xs font-semibold ${
+                            active ? 'creator-chip-active' : 'creator-chip-idle'
+                          }`}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             ) : null}

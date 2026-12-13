@@ -1,299 +1,116 @@
 import * as THREE from 'three';
+import {
+  DEFAULT_INTERIOR_VARIANT_SEED,
+  resolveCozyInteriorVariant,
+  type InteriorArchetypeId,
+} from '../../core/cozyInteriorThemes';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
+import {
+  addArmillaryOrbToBatch,
+  addBrassHourglassToBatch,
+  addCozyTrailingPlantToBatch,
+  addCozyWindowToBatch,
+  addCraftedBulletinBoardToBatch,
+  addCraftedDiningChairToBatch,
+  addCraftedDiningTableToBatch,
+  addCraftedHollowBookcaseToBatch,
+  addCraftedMapStandToBatch,
+  addCraftedNightstandToBatch,
+  addCraftedStudyDeskToBatch,
+  addCraftedTurnedStoolToBatch,
+  addCraftedWorkbenchToBatch,
+  addMacrameHangingPlantToBatch,
+  addMergedWindowSunbeamsToWall,
+  addPaintedCeramicPlanterToBatch,
+  addPitchedRaftersForNorthWall,
+  addPitchedRaftersForSideWall,
+  addPitchedRaftersForSouthWall,
+  addRug3DFringesToBatch,
+  addWovenFirewoodBasketToBatch,
+  CozyVertexColorBatch,
+  createCozyFireplaceFlameGroup,
+  createCozyHangingLantern,
+  createCozyInteriorLocalLightRig,
+  createCozyInteriorMaterialKit,
+  createMergedContactShadowsMesh,
+  type ContactShadowRectSpec,
+  type CozyBatchedMeshHandle,
+} from '../cozyInteriorCatalog';
 import { mergeStaticGeometries, type DioramaPaletteTheme } from '../dioramaProps';
 import type { WorldZoneInstance, ZoneBuildContext } from './types';
 
-function addBoxPart(
+function pushStaticBox(
   bucket: THREE.BufferGeometry[],
   w: number,
   h: number,
   d: number,
   x: number,
   y: number,
-  z: number,
-  rotY = 0,
-  rotX = 0,
-  rotZ = 0
+  z: number
 ): void {
   const geo = new THREE.BoxGeometry(w, h, d);
-  if (rotX !== 0) geo.rotateX(rotX);
-  if (rotY !== 0) geo.rotateY(rotY);
-  if (rotZ !== 0) geo.rotateZ(rotZ);
   geo.translate(x, y, z);
   bucket.push(geo);
 }
 
-function addCylinderPart(
-  bucket: THREE.BufferGeometry[],
-  rTop: number,
-  rBot: number,
-  h: number,
-  radialSegments: number,
-  x: number,
-  y: number,
-  z: number,
-  rotX = 0,
-  rotZ = 0
-): void {
-  const geo = new THREE.CylinderGeometry(rTop, rBot, h, radialSegments);
-  if (rotX !== 0) geo.rotateX(rotX);
-  if (rotZ !== 0) geo.rotateZ(rotZ);
-  geo.translate(x, y, z);
-  bucket.push(geo);
+interface CutawayWallBuckets {
+  readonly plaster: THREE.BufferGeometry[];
+  readonly glass: THREE.BufferGeometry[];
+  readonly vista: THREE.BufferGeometry[];
+  readonly solid: CozyVertexColorBatch;
 }
 
-function addDodecaPart(
-  bucket: THREE.BufferGeometry[],
-  radius: number,
-  x: number,
-  y: number,
-  z: number,
-  sx = 1,
-  sy = 1,
-  sz = 1
-): void {
-  const geo = new THREE.DodecahedronGeometry(radius, 0);
-  geo.scale(sx, sy, sz);
-  geo.translate(x, y, z);
-  bucket.push(geo);
-}
-
-interface WindowBuckets {
-  timber: THREE.BufferGeometry[];
-  shutter: THREE.BufferGeometry[];
-  glass: THREE.BufferGeometry[];
-  skyBackdrop: THREE.BufferGeometry[];
-  hillBackdrop: THREE.BufferGeometry[];
-  sill: THREE.BufferGeometry[];
-  herbPot: THREE.BufferGeometry[];
-  herbLeaf: THREE.BufferGeometry[];
-}
-
-function addWindowParts(
-  buckets: WindowBuckets,
-  width: number,
-  height: number,
-  worldPos: THREE.Vector3,
-  worldRotY: number,
-  withHerbPot: boolean
-): void {
-  const border = 0.14;
-  const depth = 0.34;
-  const mWorld = new THREE.Matrix4().compose(
-    worldPos,
-    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), worldRotY),
-    new THREE.Vector3(1, 1, 1)
-  );
-
-  const pushLocal = (
-    bucket: THREE.BufferGeometry[],
-    geo: THREE.BufferGeometry,
-    lx: number,
-    ly: number,
-    lz: number,
-    localRotY = 0,
-    scale: readonly [number, number, number] = [1, 1, 1]
-  ) => {
-    const mLocal = new THREE.Matrix4().compose(
-      new THREE.Vector3(lx, ly, lz),
-      new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), localRotY),
-      new THREE.Vector3(scale[0], scale[1], scale[2])
-    );
-    geo.applyMatrix4(mLocal);
-    geo.applyMatrix4(mWorld);
-    bucket.push(geo);
-  };
-
-  // Recessed timber frame
-  pushLocal(
-    buckets.timber,
-    new THREE.BoxGeometry(width + border * 2, border, depth),
-    0,
-    height / 2 + border / 2,
-    0
-  );
-  pushLocal(
-    buckets.timber,
-    new THREE.BoxGeometry(width + border * 2, border, depth),
-    0,
-    -height / 2 - border / 2,
-    0
-  );
-  pushLocal(
-    buckets.timber,
-    new THREE.BoxGeometry(border, height, depth),
-    -width / 2 - border / 2,
-    0,
-    0
-  );
-  pushLocal(
-    buckets.timber,
-    new THREE.BoxGeometry(border, height, depth),
-    width / 2 + border / 2,
-    0,
-    0
-  );
-
-  // Exterior shadow-box backing (sky + rolling green hills)
-  pushLocal(
-    buckets.skyBackdrop,
-    new THREE.BoxGeometry(width + 0.04, height + 0.04, 0.06),
-    0,
-    0,
-    -0.14
-  );
-  pushLocal(
-    buckets.hillBackdrop,
-    new THREE.BoxGeometry(width * 0.98, height * 0.36, 0.04),
-    0,
-    -height * 0.31,
-    -0.1
-  );
-  pushLocal(
-    buckets.hillBackdrop,
-    new THREE.ConeGeometry(width * 0.32, height * 0.32, 4),
-    width * 0.16,
-    -height * 0.14,
-    -0.09,
-    0,
-    [1.2, 1, 0.18]
-  );
-
-  // Translucent matte window glass
-  pushLocal(buckets.glass, new THREE.BoxGeometry(width, height, 0.025), 0, 0, 0.03);
-
-  // Cross-mullions
-  pushLocal(buckets.timber, new THREE.BoxGeometry(0.065, height, 0.08), 0, 0, 0.05);
-  pushLocal(buckets.timber, new THREE.BoxGeometry(width, 0.065, 0.08), 0, 0.02, 0.05);
-
-  // Deep interior windowsill
-  pushLocal(
-    buckets.sill,
-    new THREE.BoxGeometry(width + 0.36, 0.09, 0.44),
-    0,
-    -height / 2 - border + 0.02,
-    0.11
-  );
-
-  // Signature green louvered shutters
-  const shutterW = 0.46;
-  const shutterH = height + border * 1.4;
-  for (const side of [-1, 1]) {
-    const sx = side * (width / 2 + border + shutterW / 2 - 0.04);
-    const sRotY = side * -0.18;
-    pushLocal(
-      buckets.shutter,
-      new THREE.BoxGeometry(shutterW, shutterH, 0.075),
-      sx,
-      0,
-      0.16,
-      sRotY
-    );
-    pushLocal(
-      buckets.timber,
-      new THREE.BoxGeometry(shutterW * 0.78, 0.045, 0.09),
-      sx,
-      0,
-      0.16,
-      sRotY
-    );
-  }
-
-  if (withHerbPot) {
-    pushLocal(
-      buckets.herbPot,
-      new THREE.CylinderGeometry(0.095, 0.075, 0.15, 7),
-      -width * 0.28,
-      -height / 2 - border + 0.14,
-      0.22
-    );
-    pushLocal(
-      buckets.herbLeaf,
-      new THREE.DodecahedronGeometry(0.11, 0),
-      -width * 0.28,
-      -height / 2 - border + 0.26,
-      0.22,
-      0,
-      [1.15, 0.82, 1.0]
-    );
-  }
-}
-
-interface WallBucketSet {
-  plaster: THREE.BufferGeometry[];
-  timber: THREE.BufferGeometry[];
-  stone: THREE.BufferGeometry[];
-  shutter: THREE.BufferGeometry[];
-  glass: THREE.BufferGeometry[];
-  skyBackdrop: THREE.BufferGeometry[];
-  hillBackdrop: THREE.BufferGeometry[];
-  sill: THREE.BufferGeometry[];
-  herbPot: THREE.BufferGeometry[];
-  herbLeaf: THREE.BufferGeometry[];
-  parchment: THREE.BufferGeometry[];
-  brass: THREE.BufferGeometry[];
-}
-
-function createWallBucketSet(): WallBucketSet {
+function createCutawayWallBuckets(): CutawayWallBuckets {
   return {
     plaster: [],
-    timber: [],
-    stone: [],
-    shutter: [],
     glass: [],
-    skyBackdrop: [],
-    hillBackdrop: [],
-    sill: [],
-    herbPot: [],
-    herbLeaf: [],
-    parchment: [],
-    brass: [],
+    vista: [],
+    solid: new CozyVertexColorBatch(),
   };
 }
 
 /**
- * Zone 1 (Alpha P3 — Expanded Interior): Casa de Mito — Aldea Brisa.
- * 12.4 m × 10.6 m 100% procedural Low Poly timber home & wide veranda with
- * 5 detailed rooms/corners, automatic 360° camera wall cutaway, and per-material
- * geometry batching so total draw calls stay well under 90 DC.
+ * Zone 1 (Cozy Low Poly Standard): Casa de Mito — Aldea Brisa.
+ *
+ * Built on PERCEPTRON's reusable seeded + 5-archetype Cozy Low Poly interior kit
+ * (Vivienda / Laboratorio / Taller / Tienda / Biblioteca), preserving the exact
+ * 12.4 m × 10.7 m layout, collisions, NPC positions, and interactive triggers while
+ * delivering:
+ *   - Real localized non-shadow-casting hearth & lantern PointLights on Medium (2) &
+ *     High (3), seamlessly dropping to 0 PointLights + boosted warm shaders on Low/SW.
+ *   - Batched ambient-occlusion contact shadows beneath furniture & rugs (1 DC).
+ *   - Wider soft-seam floorboards, organic baked-AO plaster, scenic time/weather window
+ *     vistas, beveled furniture, volumetric textiles, 3D rug fringes, woven firewood
+ *     basket, embroidered mantel cloth, brass hourglass, armillary orb, painted ceramic
+ *     planters, and hanging macramé foliage — all within ~43 meshes (< 125 DC w/ Mito+NPC).
  */
 export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstance {
   const root = new THREE.Group();
   root.name = 'zone:aldea_brisa_casa';
 
   const { assetManager, scopeId, theme } = ctx;
+  const initialArchetype: InteriorArchetypeId = ctx.interiorArchetype ?? 'home';
+  const variantSeed = ctx.interiorVariantSeed ?? DEFAULT_INTERIOR_VARIANT_SEED;
+  const variant = resolveCozyInteriorVariant(initialArchetype, variantSeed);
 
-  // Materials (strict matte PBR compliance: roughness >= 0.74, metalness <= 0.12, 0 emissive)
-  const woodFloorMat = new THREE.MeshStandardMaterial({
-    color: '#b98756',
-    roughness: 0.82,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const plankAccentMat = new THREE.MeshStandardMaterial({
-    color: '#a37243',
-    roughness: 0.84,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const darkTimberMat = new THREE.MeshStandardMaterial({
-    color: '#634128',
-    roughness: 0.84,
-    metalness: 0.05,
-    flatShading: true,
-  });
-  const plasterWallMat = new THREE.MeshStandardMaterial({
-    color: '#efe5d0',
-    roughness: 0.9,
-    metalness: 0.01,
-    flatShading: true,
-  });
-  const stonePlinthMat = new THREE.MeshStandardMaterial({
-    color: '#7c8289',
-    roughness: 0.92,
-    metalness: 0.04,
-    flatShading: true,
-  });
+  const kit = createCozyInteriorMaterialKit(initialArchetype, variantSeed);
+  const initialTheme = kit.getTheme();
+
+  // Scalable real localized warm lights (High: 3, Medium: 2, Low/SW: 0 + shader halo boost)
+  const localLightRig = createCozyInteriorLocalLightRig(
+    initialTheme,
+    ctx.quality,
+    ctx.isSoftwareWebGL
+  );
+
+  let lastSunElevation = 0.52;
+  let lastGoldenFactor = 0.25;
+  let lastSkyHorizonHex: string | undefined;
+  let lastOvercastFactor = 0;
+
+  const batchedHandles: CozyBatchedMeshHandle[] = [];
+
+  // Exterior meadow & cliff strata materials (synced with diorama palette)
   const grassMat = new THREE.MeshStandardMaterial({
     color: theme.grassPrimary,
     roughness: 0.88,
@@ -306,101 +123,20 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     metalness: 0.02,
     flatShading: true,
   });
-  const rugMat = new THREE.MeshStandardMaterial({
-    color: theme.roofPrimary,
-    roughness: 0.95,
-    metalness: 0.0,
-    flatShading: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
-  const tealAccentMat = new THREE.MeshStandardMaterial({
-    color: theme.roofSecondary,
-    roughness: 0.84,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const brassMat = new THREE.MeshStandardMaterial({
-    color: '#d4b262',
-    roughness: 0.78,
-    metalness: 0.12,
-    flatShading: true,
-  });
-  const parchmentMat = new THREE.MeshStandardMaterial({
-    color: '#ebe4d2',
-    roughness: 0.9,
-    metalness: 0.0,
-    flatShading: true,
-  });
-  const signalCrystalMat = new THREE.MeshStandardMaterial({
-    color: '#4ab5aa',
-    roughness: 0.8,
-    metalness: 0.06,
-    flatShading: true,
-  });
-  const lanternGlowMat = new THREE.MeshStandardMaterial({
-    color: '#e2b758',
-    roughness: 0.82,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const hearthEmberMat = new THREE.MeshStandardMaterial({
-    color: '#d6743c',
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const windowGlassMat = new THREE.MeshStandardMaterial({
-    color: '#d8e6f0',
-    roughness: 0.78,
-    metalness: 0.04,
-    transparent: true,
-    opacity: 0.34,
-    flatShading: true,
-  });
-  const windowSkyMat = new THREE.MeshStandardMaterial({
-    color: theme.skyMid,
-    roughness: 0.92,
-    metalness: 0.0,
-    flatShading: true,
-  });
-  const windowHillMat = new THREE.MeshStandardMaterial({
-    color: theme.grassSecondary,
-    roughness: 0.9,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const herbPotMat = new THREE.MeshStandardMaterial({
-    color: '#b4623d',
-    roughness: 0.88,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const herbLeafMat = new THREE.MeshStandardMaterial({
-    color: '#4d9244',
-    roughness: 0.88,
-    metalness: 0.02,
-    flatShading: true,
-  });
 
   const houseGroup = new THREE.Group();
   houseGroup.name = 'casa_mito_structure';
+  houseGroup.add(localLightRig.group);
 
-  // Permanent floor, baseboard & furniture buckets (always visible in 360°)
   const woodFloorGeos: THREE.BufferGeometry[] = [];
-  const darkTimberGeos: THREE.BufferGeometry[] = [];
   const plasterBaseGeos: THREE.BufferGeometry[] = [];
-  const stoneGeos: THREE.BufferGeometry[] = [];
-  const tealAccentGeos: THREE.BufferGeometry[] = [];
-  const rugGeos: THREE.BufferGeometry[] = [];
-  const parchmentGeos: THREE.BufferGeometry[] = [];
-  const brassGeos: THREE.BufferGeometry[] = [];
-  const herbPotGeos: THREE.BufferGeometry[] = [];
-  const herbLeafGeos: THREE.BufferGeometry[] = [];
-  const emberGeos: THREE.BufferGeometry[] = [];
+  const staticLanternGlowGeos: THREE.BufferGeometry[] = [];
+  const mantelClothGeos: THREE.BufferGeometry[] = [];
+  const permanentSolid = new CozyVertexColorBatch();
 
-  // 1. Floating cliff meadow & rock plinth outside the expanded house
+  // ============================================================================
+  // 1. FLOATING CLIFF MEADOW, STONE PLINTH & WIDE SOFT-SEAM WOOD FLOORBOARDS
+  // ============================================================================
   const meadowMesh = new THREE.Mesh(
     new THREE.CylinderGeometry(11.8, 10.6, 0.52, 8),
     grassMat
@@ -414,203 +150,669 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   strataMesh.position.set(0, -3.45, 0.2);
   houseGroup.add(strataMesh);
 
-  // Foundation stone plinth + main wooden deck (12.4m x 10.7m)
-  addBoxPart(stoneGeos, 12.8, 0.34, 11.1, 0, -0.17, 0.25);
-  addBoxPart(woodFloorGeos, 12.4, 0.28, 10.7, 0, 0.0, 0.25);
+  // Foundation stone plinth + warm wooden sub-deck (exact 12.4 m × 10.7 m footprint)
+  permanentSolid.pushBox('stoneBase', 12.84, 0.34, 11.14, 0, -0.17, 0.25);
+  pushStaticBox(woodFloorGeos, 12.4, 0.28, 10.7, 0, 0.0, 0.25);
 
-  // Instanced floor planks (18 alternating subtle planks across 12m width)
-  const plankCount = 18;
-  const plankGeo = new THREE.BoxGeometry(0.62, 0.02, 10.35);
-  const plankInstanced = new THREE.InstancedMesh(plankGeo, plankAccentMat, plankCount);
+  // Strict zero-overlap floor vertical hierarchy:
+  //   sub-deck top: 0.140 -> planks: 0.140..0.152 -> contact AO: 0.158 ->
+  //   rugs & fringes: 0.160..0.184 -> hearth halo: 0.190 -> sun patches: 0.192
+  const FLOOR_TOP_Y = 0.152;
+  const plankCols = 12;
+  const plankRows = 3;
+  const plankCount = plankCols * plankRows;
+  const plankGeo = new THREE.BoxGeometry(0.99, 0.012, 3.48);
+  const plankInstanced = new THREE.InstancedMesh(
+    plankGeo,
+    kit.plankInstancedMat,
+    plankCount
+  );
   plankInstanced.receiveShadow = true;
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < plankCount; i += 1) {
-    const px = -5.75 + i * 0.675;
-    dummy.position.set(px, 0.142, 0.25);
-    dummy.rotation.set(0, 0, 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    plankInstanced.setMatrixAt(i, dummy.matrix);
+  const tintColor = new THREE.Color();
+
+  const applyPlankTints = () => {
+    const tints = kit.getTheme().woodFloorPlankTints;
+    for (let i = 0; i < plankCount; i += 1) {
+      const col = Math.floor(i / plankRows);
+      const row = i % plankRows;
+      tintColor
+        .set(tints[(col * 3 + row * 2) % tints.length])
+        .lerp(new THREE.Color('#ffffff'), 0.58);
+      plankInstanced.setColorAt(i, tintColor);
+    }
+    if (plankInstanced.instanceColor) {
+      plankInstanced.instanceColor.needsUpdate = true;
+    }
+  };
+
+  let plankIdx = 0;
+  for (let col = 0; col < plankCols; col += 1) {
+    const px = -5.62 + col * 1.02;
+    const zStagger = (col % 2) * 0.22 - 0.11;
+    for (let row = 0; row < plankRows; row += 1) {
+      const pz = -3.22 + row * 3.5 + zStagger;
+      dummy.position.set(px, 0.146, pz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 0.994);
+      dummy.updateMatrix();
+      plankInstanced.setMatrixAt(plankIdx, dummy.matrix);
+      plankIdx += 1;
+    }
   }
   plankInstanced.instanceMatrix.needsUpdate = true;
+  applyPlankTints();
   houseGroup.add(plankInstanced);
 
-  // 2. Permanent Low Baseboards (height 0.34m) around all 4 perimeter walls so floorplan always reads clearly
-  // North baseboard (z = -5.1)
-  addBoxPart(plasterBaseGeos, 12.4, 0.34, 0.26, 0, 0.31, -5.1);
-  addBoxPart(darkTimberGeos, 12.48, 0.1, 0.32, 0, 0.49, -5.1);
-  // West baseboard (x = -6.1)
-  addBoxPart(plasterBaseGeos, 0.26, 0.34, 8.75, -6.1, 0.31, -0.82);
-  addBoxPart(darkTimberGeos, 0.32, 0.1, 8.82, -6.1, 0.49, -0.82);
-  // East baseboard (x = +6.1)
-  addBoxPart(plasterBaseGeos, 0.26, 0.34, 8.75, 6.1, 0.31, -0.82);
-  addBoxPart(darkTimberGeos, 0.32, 0.1, 8.82, 6.1, 0.49, -0.82);
-  // South doorway pier baseboards (z = +3.45, leaving 4.4m center doorway open)
-  addBoxPart(plasterBaseGeos, 3.9, 0.34, 0.26, -4.15, 0.31, 3.45);
-  addBoxPart(darkTimberGeos, 3.96, 0.1, 0.32, -4.15, 0.49, 3.45);
-  addBoxPart(plasterBaseGeos, 3.9, 0.34, 0.26, 4.15, 0.31, 3.45);
-  addBoxPart(darkTimberGeos, 3.96, 0.1, 0.32, 4.15, 0.49, 3.45);
+  // ============================================================================
+  // 2. PERMANENT LOW BASEBOARDS & BEVELED WAINSCOT MOLDING (Always readable 360°)
+  // ============================================================================
+  pushStaticBox(plasterBaseGeos, 12.4, 0.34, 0.26, 0, 0.31, -5.1);
+  permanentSolid.pushBox('darkTimber', 12.52, 0.1, 0.36, 0, 0.5, -5.1);
+  permanentSolid.pushBox('sillWood', 12.48, 0.04, 0.32, 0, 0.56, -5.1);
+  permanentSolid.pushBox('darkTimber', 12.48, 0.08, 0.32, 0, 0.18, -5.06);
 
-  // 3. Four Independent Upper Wall Groups (for automatic 360° camera cutaway)
-  const northBuckets = createWallBucketSet();
-  const southBuckets = createWallBucketSet();
-  const eastBuckets = createWallBucketSet();
-  const westBuckets = createWallBucketSet();
+  pushStaticBox(plasterBaseGeos, 0.26, 0.34, 8.75, -6.1, 0.31, -0.82);
+  permanentSolid.pushBox('darkTimber', 0.36, 0.1, 8.86, -6.1, 0.5, -0.82);
+  permanentSolid.pushBox('sillWood', 0.32, 0.04, 8.82, -6.1, 0.56, -0.82);
+  permanentSolid.pushBox('darkTimber', 0.32, 0.08, 8.8, -6.06, 0.18, -0.82);
 
-  const wallUpperH = 3.16; // from y = 0.54 to y = 3.70
+  pushStaticBox(plasterBaseGeos, 0.26, 0.34, 8.75, 6.1, 0.31, -0.82);
+  permanentSolid.pushBox('darkTimber', 0.36, 0.1, 8.86, 6.1, 0.5, -0.82);
+  permanentSolid.pushBox('sillWood', 0.32, 0.04, 8.82, 6.1, 0.56, -0.82);
+  permanentSolid.pushBox('darkTimber', 0.32, 0.08, 8.8, 6.06, 0.18, -0.82);
+
+  for (const side of [-1, 1] as const) {
+    pushStaticBox(plasterBaseGeos, 3.9, 0.34, 0.26, side * 4.15, 0.31, 3.45);
+    permanentSolid.pushBox('darkTimber', 3.98, 0.1, 0.36, side * 4.15, 0.5, 3.45);
+    permanentSolid.pushBox('sillWood', 3.94, 0.04, 0.32, side * 4.15, 0.56, 3.45);
+    permanentSolid.pushBox('darkTimber', 3.94, 0.08, 0.32, side * 4.15, 0.18, 3.45);
+  }
+
+  // ============================================================================
+  // 3. FOUR INDEPENDENT UPPER WALL GROUPS + PITCHED RAFTERS & KNEE-BRACES (360°)
+  // ============================================================================
+  const northBuckets = createCutawayWallBuckets();
+  const southBuckets = createCutawayWallBuckets();
+  const eastBuckets = createCutawayWallBuckets();
+  const westBuckets = createCutawayWallBuckets();
+
+  const wallUpperH = 3.16;
   const wallUpperCenterY = 0.54 + wallUpperH / 2;
 
-  // --- NORTH WALL UPPER (z = -5.1) with 2 signature green-shutter windows ---
-  addBoxPart(northBuckets.plaster, 12.4, wallUpperH, 0.24, 0, wallUpperCenterY, -5.1);
-  addBoxPart(northBuckets.timber, 12.56, 0.22, 0.36, 0, 3.74, -5.1);
-  // Corner & mid timber pilasters
+  // --- NORTH WALL UPPER (z = -5.1) + Pitched Timber Rafters + 2 Signature Windows ---
+  pushStaticBox(northBuckets.plaster, 12.4, wallUpperH, 0.24, 0, wallUpperCenterY, -5.1);
+  northBuckets.solid.pushBox('darkTimber', 12.56, 0.24, 0.38, 0, 3.74, -5.1);
   for (const px of [-6.06, -1.8, 1.55, 6.06]) {
-    addBoxPart(
-      northBuckets.timber,
+    northBuckets.solid.pushBox(
+      'darkTimber',
       0.22,
-      wallUpperH + 0.1,
-      0.32,
+      wallUpperH + 0.12,
+      0.34,
       px,
       wallUpperCenterY,
-      -5.06
+      -5.05
     );
   }
-  addWindowParts(
-    northBuckets,
-    1.85,
-    1.28,
-    new THREE.Vector3(-3.85, 2.28, -4.96),
-    0,
-    true
-  );
-  addWindowParts(northBuckets, 2.1, 1.32, new THREE.Vector3(3.55, 2.28, -4.96), 0, true);
+  addPitchedRaftersForNorthWall(northBuckets.solid);
 
-  // --- WEST WALL UPPER (x = -6.1) with window & stone fireplace chimney breast ---
-  addBoxPart(westBuckets.plaster, 0.24, wallUpperH, 8.75, -6.1, wallUpperCenterY, -0.82);
-  addBoxPart(westBuckets.timber, 0.36, 0.22, 8.86, -6.1, 3.74, -0.82);
-  addBoxPart(
-    westBuckets.timber,
-    0.32,
-    wallUpperH + 0.1,
-    0.22,
-    -6.06,
+  addCozyWindowToBatch(northBuckets.solid, northBuckets.glass, northBuckets.vista, {
+    width: 1.86,
+    height: 1.32,
+    worldPos: new THREE.Vector3(-3.85, 2.28, -4.96),
+    worldRotY: 0,
+    withHerbPot: true,
+    withSillBooks: true,
+    withHangingVine: true,
+    withCurtains: true,
+    curtainTieHeight: variant.curtainTieHeight,
+  });
+  addCozyWindowToBatch(northBuckets.solid, northBuckets.glass, northBuckets.vista, {
+    width: 2.1,
+    height: 1.32,
+    worldPos: new THREE.Vector3(3.55, 2.28, -4.96),
+    worldRotY: 0,
+    withHerbPot: true,
+    withSillCrystal: true,
+    withHangingVine: true,
+    withCurtains: true,
+    curtainTieHeight: variant.curtainTieHeight,
+  });
+
+  if (variant.hasMacrameHangingPlant) {
+    addMacrameHangingPlantToBatch(northBuckets.solid, 1.48, 3.84, -4.18, 0.96);
+  }
+
+  // --- WEST WALL UPPER (x = -6.1) + Rafters + Window + Tapered Chimney & Banner ---
+  pushStaticBox(
+    westBuckets.plaster,
+    0.24,
+    wallUpperH,
+    8.75,
+    -6.1,
     wallUpperCenterY,
-    -1.4
+    -0.82
   );
-  // Upper stone chimney breast rising over the SW fireplace
-  addBoxPart(westBuckets.stone, 0.72, 2.25, 1.48, -5.66, 2.75, 0.75);
-  addBoxPart(westBuckets.stone, 0.52, 0.75, 1.12, -5.74, 4.18, 0.75);
-  addWindowParts(
-    westBuckets,
-    1.65,
-    1.22,
-    new THREE.Vector3(-5.96, 2.24, -3.25),
-    Math.PI / 2,
-    false
-  );
-
-  // --- EAST WALL UPPER (x = +6.1) with framed Archipelago Wall Map + Workshop window ---
-  addBoxPart(eastBuckets.plaster, 0.24, wallUpperH, 8.75, 6.1, wallUpperCenterY, -0.82);
-  addBoxPart(eastBuckets.timber, 0.36, 0.22, 8.86, 6.1, 3.74, -0.82);
-  addBoxPart(
-    eastBuckets.timber,
-    0.32,
-    wallUpperH + 0.1,
+  westBuckets.solid.pushBox('darkTimber', 0.38, 0.24, 8.86, -6.1, 3.74, -0.82);
+  westBuckets.solid.pushBox(
+    'darkTimber',
+    0.34,
+    wallUpperH + 0.12,
     0.22,
-    6.06,
+    -6.05,
+    wallUpperCenterY,
+    -1.45
+  );
+  addPitchedRaftersForSideWall(westBuckets.solid, -1, -6.08);
+
+  // Tapered cut-stone chimney breast + wooden banner dowel with brass finials
+  westBuckets.solid.pushBox('stoneBase', 0.82, 1.15, 1.66, -5.6, 2.46, 0.75);
+  westBuckets.solid.pushBox('stoneAccent', 0.86, 0.12, 1.72, -5.58, 3.04, 0.75);
+  westBuckets.solid.pushBox('stoneBase', 0.64, 1.15, 1.3, -5.69, 3.58, 0.75);
+  westBuckets.solid.pushBox('stoneAccent', 0.52, 0.56, 1.08, -5.75, 4.34, 0.75);
+  westBuckets.solid.pushCylinder(
+    'sillWood',
+    0.036,
+    0.036,
+    1.04,
+    6,
+    -5.13,
+    2.96,
+    0.75,
+    Math.PI / 2
+  );
+  westBuckets.solid.pushOcta('brass', 0.06, -5.13, 2.96, 0.2);
+  westBuckets.solid.pushOcta('brass', 0.06, -5.13, 2.96, 1.3);
+
+  addCozyWindowToBatch(westBuckets.solid, westBuckets.glass, westBuckets.vista, {
+    width: 1.68,
+    height: 1.24,
+    worldPos: new THREE.Vector3(-5.96, 2.24, -3.25),
+    worldRotY: Math.PI / 2,
+    withHerbPot: true,
+    withCurtains: true,
+    curtainTieHeight: variant.curtainTieHeight,
+  });
+
+  // --- EAST WALL UPPER (x = +6.1) + Rafters + Framed Wall Map + Workshop Window ---
+  pushStaticBox(
+    eastBuckets.plaster,
+    0.24,
+    wallUpperH,
+    8.75,
+    6.1,
+    wallUpperCenterY,
+    -0.82
+  );
+  eastBuckets.solid.pushBox('darkTimber', 0.38, 0.24, 8.86, 6.1, 3.74, -0.82);
+  eastBuckets.solid.pushBox(
+    'darkTimber',
+    0.34,
+    wallUpperH + 0.12,
+    0.22,
+    6.05,
     wallUpperCenterY,
     -0.2
   );
-  // Framed Archipelago Wall Map hanging above the chart stand (z = -1.65)
-  addBoxPart(eastBuckets.timber, 0.1, 1.45, 2.05, 5.95, 2.25, -1.65);
-  addBoxPart(eastBuckets.parchment, 0.06, 1.24, 1.84, 5.92, 2.25, -1.65);
-  addBoxPart(eastBuckets.brass, 0.08, 0.12, 0.12, 5.89, 2.48, -1.85);
-  addBoxPart(eastBuckets.brass, 0.08, 0.1, 0.1, 5.89, 2.08, -1.35);
-  addWindowParts(
-    eastBuckets,
-    1.55,
-    1.18,
-    new THREE.Vector3(5.96, 2.26, 1.2),
-    -Math.PI / 2,
-    true
-  );
+  addPitchedRaftersForSideWall(eastBuckets.solid, 1, 6.08);
 
-  // --- SOUTH DOORWAY WALL UPPER (z = +3.45) with wide 4.4m timber portal ---
-  addBoxPart(southBuckets.plaster, 3.9, wallUpperH, 0.24, -4.15, wallUpperCenterY, 3.45);
-  addBoxPart(southBuckets.plaster, 3.9, wallUpperH, 0.24, 4.15, wallUpperCenterY, 3.45);
-  // Overhead doorway lintel beam spanning x = -2.2..+2.2
-  addBoxPart(southBuckets.plaster, 4.4, 0.56, 0.24, 0, 3.42, 3.45);
-  addBoxPart(southBuckets.timber, 12.56, 0.22, 0.36, 0, 3.74, 3.45);
-  addBoxPart(southBuckets.timber, 4.76, 0.22, 0.36, 0, 3.12, 3.45);
-  // Door jambs
-  addBoxPart(southBuckets.timber, 0.24, 2.68, 0.34, -2.2, 1.88, 3.45);
-  addBoxPart(southBuckets.timber, 0.24, 2.68, 0.34, 2.2, 1.88, 3.45);
-  // Small decorative cottage windows flanking the front door
-  addWindowParts(
-    southBuckets,
-    1.25,
-    1.05,
-    new THREE.Vector3(-4.15, 2.18, 3.31),
-    Math.PI,
-    false
+  // Crafted 4-rail mitered bulletin board with recessed cork & proud pinned notes (0 z-fighting)
+  addCraftedBulletinBoardToBatch(eastBuckets.solid, 5.98, 2.26, -1.65, -1);
+
+  addCozyWindowToBatch(eastBuckets.solid, eastBuckets.glass, eastBuckets.vista, {
+    width: 1.56,
+    height: 1.18,
+    worldPos: new THREE.Vector3(5.96, 2.26, 1.2),
+    worldRotY: -Math.PI / 2,
+    withHerbPot: true,
+    withSillBooks: true,
+    withHangingVine: true,
+  });
+
+  // --- SOUTH DOORWAY WALL UPPER (z = +3.45) + Wide 4.4 m Portal + Flanking Windows ---
+  pushStaticBox(
+    southBuckets.plaster,
+    3.9,
+    wallUpperH,
+    0.24,
+    -4.15,
+    wallUpperCenterY,
+    3.45
   );
-  addWindowParts(
-    southBuckets,
-    1.25,
-    1.05,
-    new THREE.Vector3(4.15, 2.18, 3.31),
-    Math.PI,
-    false
+  pushStaticBox(
+    southBuckets.plaster,
+    3.9,
+    wallUpperH,
+    0.24,
+    4.15,
+    wallUpperCenterY,
+    3.45
   );
+  pushStaticBox(southBuckets.plaster, 4.4, 0.56, 0.24, 0, 3.42, 3.45);
+  southBuckets.solid.pushBox('darkTimber', 12.56, 0.24, 0.38, 0, 3.74, 3.45);
+  southBuckets.solid.pushBox('darkTimber', 4.78, 0.22, 0.4, 0, 3.12, 3.45);
+  southBuckets.solid.pushBox('darkTimber', 0.24, 2.68, 0.38, -2.2, 1.88, 3.45);
+  southBuckets.solid.pushBox('darkTimber', 0.24, 2.68, 0.38, 2.2, 1.88, 3.45);
+  addPitchedRaftersForSouthWall(southBuckets.solid);
+
+  addCozyWindowToBatch(southBuckets.solid, southBuckets.glass, southBuckets.vista, {
+    width: 1.25,
+    height: 1.05,
+    worldPos: new THREE.Vector3(-4.15, 2.18, 3.31),
+    worldRotY: Math.PI,
+    withCurtains: true,
+    curtainTieHeight: variant.curtainTieHeight,
+  });
+  addCozyWindowToBatch(southBuckets.solid, southBuckets.glass, southBuckets.vista, {
+    width: 1.25,
+    height: 1.05,
+    worldPos: new THREE.Vector3(4.15, 2.18, 3.31),
+    worldRotY: Math.PI,
+    withCurtains: true,
+    curtainTieHeight: variant.curtainTieHeight,
+  });
 
   // ============================================================================
-  // 4. FIVE DETAILED LOW POLY INTERIOR AREAS (always visible, merged by material)
+  // 4. FIVE CRAFTED COZY LOW POLY AREAS (Beveled Furniture + Parameterized Seed)
   // ============================================================================
 
-  // --- AREA A: DORMITORIO (Noroeste: bed + headboard + pillows + nightstand + bedside rug) ---
-  // Bed frame & carved headboard (x: -5.6..-3.2, z: -4.6..-2.4)
-  addBoxPart(darkTimberGeos, 2.48, 0.34, 2.26, -4.4, 0.31, -3.5);
-  addBoxPart(darkTimberGeos, 2.54, 1.18, 0.16, -4.4, 0.92, -4.58);
-  addBoxPart(darkTimberGeos, 2.52, 0.54, 0.14, -4.4, 0.52, -2.38);
-  // Corner bedposts with brass finials
-  for (const [bx, bz] of [
-    [-5.62, -4.58],
-    [-3.18, -4.58],
-    [-5.62, -2.38],
-    [-3.18, -2.38],
-  ]) {
-    addBoxPart(darkTimberGeos, 0.16, 1.28, 0.16, bx, 0.78, bz);
-    addBoxPart(brassGeos, 0.12, 0.12, 0.12, bx, 1.46, bz);
+  // --- AREA A: DORMITORIO (NW: x -5.6..-3.2, z -4.6..-2.4) ---
+  permanentSolid.pushBox('darkTimber', 2.48, 0.3, 2.26, -4.4, 0.34, -3.5);
+  permanentSolid.pushBox('sillWood', 2.42, 0.08, 2.2, -4.4, 0.5, -3.5);
+  // Variant headboard silhouette (arched_crest / paneled_crown / spindle_frame)
+  if (variant.headboardStyle === 'arched_crest') {
+    permanentSolid.pushBox('darkTimber', 2.54, 1.04, 0.16, -4.4, 0.86, -4.58);
+    permanentSolid.pushBox('darkTimber', 1.86, 0.26, 0.18, -4.4, 1.48, -4.58);
+    permanentSolid.pushBox('darkTimber', 1.18, 0.16, 0.18, -4.4, 1.66, -4.58);
+    permanentSolid.pushBox('sillWood', 1.72, 0.72, 0.07, -4.4, 1.08, -4.49);
+    permanentSolid.pushBox(
+      'brass',
+      0.18,
+      0.18,
+      0.07,
+      -4.4,
+      1.34,
+      -4.46,
+      0,
+      0,
+      Math.PI / 4
+    );
+  } else if (variant.headboardStyle === 'paneled_crown') {
+    permanentSolid.pushBox('darkTimber', 2.56, 1.16, 0.16, -4.4, 0.94, -4.58);
+    permanentSolid.pushBox('sillWood', 2.64, 0.11, 0.22, -4.4, 1.54, -4.58);
+    for (const px of [-5.14, -4.4, -3.66]) {
+      permanentSolid.pushBox('sillWood', 0.62, 0.74, 0.07, px, 1.04, -4.49);
+    }
+    permanentSolid.pushBox(
+      'brass',
+      0.14,
+      0.14,
+      0.07,
+      -4.4,
+      1.4,
+      -4.46,
+      0,
+      0,
+      Math.PI / 4
+    );
+  } else {
+    permanentSolid.pushBox('darkTimber', 2.54, 0.42, 0.16, -4.4, 0.62, -4.58);
+    permanentSolid.pushBox('darkTimber', 2.54, 0.15, 0.18, -4.4, 1.44, -4.58);
+    for (let s = 0; s < 7; s += 1) {
+      const sx = -5.3 + s * 0.3;
+      permanentSolid.pushCylinder('sillWood', 0.042, 0.046, 0.68, 6, sx, 1.12, -4.58);
+    }
+    permanentSolid.pushBox(
+      'brass',
+      0.15,
+      0.15,
+      0.07,
+      -4.4,
+      1.44,
+      -4.48,
+      0,
+      0,
+      Math.PI / 4
+    );
   }
-  // Mattress, teal quilt & folded ochre throw
-  addBoxPart(parchmentGeos, 2.28, 0.24, 2.04, -4.4, 0.56, -3.48);
-  addBoxPart(tealAccentGeos, 2.32, 0.16, 1.48, -4.4, 0.68, -3.2);
-  addBoxPart(rugGeos, 2.34, 0.08, 0.42, -4.4, 0.76, -2.62);
-  // Two plump pillows
-  addBoxPart(parchmentGeos, 0.88, 0.18, 0.46, -4.92, 0.75, -4.18, 0.06);
-  addBoxPart(parchmentGeos, 0.88, 0.18, 0.46, -3.88, 0.75, -4.18, -0.05);
-  // Warm bedside rug
-  addBoxPart(rugGeos, 1.45, 0.03, 1.85, -2.55, 0.155, -3.25);
-
-  // Nightstand with warm lantern & journal (x: -2.55, z: -4.35)
-  addBoxPart(darkTimberGeos, 0.76, 0.66, 0.68, -2.55, 0.47, -4.35);
-  addBoxPart(woodFloorGeos, 0.84, 0.07, 0.76, -2.55, 0.82, -4.35);
-  addBoxPart(brassGeos, 0.14, 0.05, 0.06, -2.55, 0.62, -3.99);
-  addCylinderPart(brassGeos, 0.11, 0.14, 0.08, 6, -2.64, 0.89, -4.36);
-  addCylinderPart(emberGeos, 0.09, 0.09, 0.22, 6, -2.64, 1.04, -4.36);
-  addCylinderPart(darkTimberGeos, 0.05, 0.14, 0.09, 6, -2.64, 1.19, -4.36);
-  addBoxPart(tealAccentGeos, 0.24, 0.05, 0.32, -2.35, 0.88, -4.24, 0.25);
-
-  // --- AREA B: ESTUDIO DE DARÍO (Noreste: tall bookshelf + expanded desk + stool + chart stand) ---
-  // Tall bookshelf along North wall (x: -1.35..+1.05, z: -4.8..-4.15)
-  addBoxPart(darkTimberGeos, 2.42, 2.38, 0.56, -0.15, 1.33, -4.55);
-  addBoxPart(woodFloorGeos, 2.52, 0.1, 0.64, -0.15, 2.55, -4.55);
-  for (const sy of [0.68, 1.22, 1.76, 2.26]) {
-    addBoxPart(woodFloorGeos, 2.24, 0.06, 0.5, -0.15, sy, -4.5);
+  // Footboard with inset wood panel & turned corner posts with brass finials
+  permanentSolid.pushBox('darkTimber', 2.52, 0.56, 0.14, -4.4, 0.52, -2.38);
+  permanentSolid.pushBox('sillWood', 2.12, 0.26, 0.07, -4.4, 0.54, -2.3);
+  for (const [bx, bz, postH] of [
+    [-5.62, -4.58, 1.44],
+    [-3.18, -4.58, 1.44],
+    [-5.62, -2.38, 1.12],
+    [-3.18, -2.38, 1.12],
+  ] as const) {
+    permanentSolid.pushBox('darkTimber', 0.18, postH, 0.18, bx, 0.14 + postH / 2, bz);
+    permanentSolid.pushBox('sillWood', 0.21, 0.07, 0.21, bx, 0.14 + postH - 0.06, bz);
+    permanentSolid.pushBox('brass', 0.14, 0.12, 0.14, bx, 0.14 + postH + 0.06, bz);
   }
-  // Instanced colorful books filling the bookshelf (24 books -> 1 draw call)
+  // Layered plush mattress, forest quilt, folded cream sheet & terracotta fringed throw
+  permanentSolid.pushBox('parchment', 2.28, 0.24, 2.04, -4.4, 0.58, -3.48);
+  permanentSolid.pushBox('accentPrimary', 2.34, 0.18, 1.54, -4.4, 0.72, -3.18);
+  permanentSolid.pushBox('parchment', 2.36, 0.085, 0.24, -4.4, 0.79, -3.86);
+  permanentSolid.pushBox('bedThrow', 2.38, 0.09, 0.56, -4.4, 0.81, -2.72);
+  permanentSolid.pushBox('bedThrow', 0.09, 0.44, 0.56, -3.21, 0.62, -2.72);
+  permanentSolid.pushBox(
+    'brass',
+    0.11,
+    0.11,
+    0.04,
+    -3.16,
+    0.66,
+    -2.72,
+    Math.PI / 2,
+    0,
+    Math.PI / 4
+  );
+  // Individual 3D braided fringe tassels along terracotta bed throw edge!
+  for (let i = 0; i < 6; i += 1) {
+    const fz = -2.96 + i * 0.095;
+    permanentSolid.pushBox('rugFringe', 0.04, 0.09, 0.036, -3.21, 0.37, fz);
+  }
+  // Volumetric puffed pillows with cleanly proud triangular gold corner embroidery
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.9,
+    0.2,
+    0.48,
+    -4.92,
+    0.78,
+    -4.16,
+    0.04,
+    0.06,
+    0.11
+  );
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.9,
+    0.2,
+    0.48,
+    -3.88,
+    0.78,
+    -4.16,
+    0.04,
+    -0.05,
+    0.11
+  );
+  permanentSolid.pushBeveledSlab(
+    'brass',
+    0.12,
+    0.024,
+    0.12,
+    -4.92,
+    0.896,
+    -4.12,
+    0.005,
+    Math.PI / 4,
+    0.11
+  );
+  permanentSolid.pushBeveledSlab(
+    'brass',
+    0.12,
+    0.024,
+    0.12,
+    -3.88,
+    0.896,
+    -4.12,
+    0.005,
+    Math.PI / 4,
+    0.11
+  );
+
+  // Crafted nightstand with beveled top, turned bun feet, lantern & stacked beveled books
+  addCraftedNightstandToBatch(permanentSolid, -2.55, FLOOR_TOP_Y, -4.35);
+  permanentSolid.pushCylinder('brass', 0.11, 0.14, 0.07, 6, -2.68, 0.907, -4.38);
+  permanentSolid.pushCone(
+    'darkTimber',
+    0.16,
+    0.11,
+    4,
+    -2.68,
+    1.215,
+    -4.38,
+    0,
+    Math.PI / 4
+  );
+  permanentSolid.pushBeveledSlab(
+    'accentPrimary',
+    0.25,
+    0.056,
+    0.34,
+    -2.34,
+    0.9,
+    -4.24,
+    0.008,
+    0.18
+  );
+  permanentSolid.pushBeveledSlab(
+    'accentSecondary',
+    0.22,
+    0.048,
+    0.3,
+    -2.34,
+    0.954,
+    -4.24,
+    0.008,
+    -0.08
+  );
+
+  // --- AREA B: ESTUDIO DE DARÍO (NE: hollow open-shelf bookcase + desk + stool + map stand) ---
+  addCraftedHollowBookcaseToBatch(permanentSolid, -0.15, FLOOR_TOP_Y, -4.56);
+
+  // Optional hanging embroidered mini-banner proud in front of upper bookcase crown (0 overlap!)
+  if (variant.hasBookcaseBanner) {
+    const miniBannerGeo = new THREE.PlaneGeometry(0.4, 0.52);
+    miniBannerGeo.translate(-1.02, 2.22, -4.16);
+    mantelClothGeos.push(miniBannerGeo);
+  }
+
+  // Open shelf top surfaces: shelf1 = 0.752, shelf2 = 1.292, shelf3 = 1.852, crownTop = 2.608
+  // Parameterized bookcase curiosities (`armillary_hourglass` / `crystals_scrolls` / `alchemical_vessels`)
+  if (variant.bookcaseCurioSet === 'armillary_hourglass') {
+    // Glowing brass armillary sphere clearly visible on open upper shelf (bay 3)
+    addArmillaryOrbToBatch(
+      permanentSolid,
+      staticLanternGlowGeos,
+      0.06,
+      1.852,
+      -4.48,
+      0.96
+    );
+    // Crafted brass hourglass clearly visible on open middle-right shelf (bay 2)
+    addBrassHourglassToBatch(permanentSolid, 0.68, 1.292, -4.48, 0.98);
+    // Woven storage basket with gold diamond + leather-strapped expedition chest on open shelf 1
+    permanentSolid.pushBeveledSlab(
+      'sillWood',
+      0.5,
+      0.27,
+      0.34,
+      -0.58,
+      0.888,
+      -4.48,
+      0.012
+    );
+    permanentSolid.pushBeveledSlab(
+      'accentPrimary',
+      0.52,
+      0.062,
+      0.36,
+      -0.58,
+      1.055,
+      -4.48,
+      0.01
+    );
+    permanentSolid.pushBeveledSlab(
+      'brass',
+      0.1,
+      0.1,
+      0.036,
+      -0.58,
+      0.89,
+      -4.298,
+      0.006,
+      0,
+      0,
+      Math.PI / 4
+    );
+    permanentSolid.pushBeveledSlab(
+      'darkTimber',
+      0.52,
+      0.28,
+      0.34,
+      0.54,
+      0.892,
+      -4.48,
+      0.012
+    );
+    permanentSolid.pushBeveledSlab(
+      'terracotta',
+      0.54,
+      0.088,
+      0.36,
+      0.54,
+      1.076,
+      -4.48,
+      0.014
+    );
+    permanentSolid.pushBeveledSlab(
+      'brass',
+      0.056,
+      0.34,
+      0.372,
+      0.37,
+      0.935,
+      -4.48,
+      0.008
+    );
+    permanentSolid.pushBeveledSlab(
+      'brass',
+      0.056,
+      0.34,
+      0.372,
+      0.71,
+      0.935,
+      -4.48,
+      0.008
+    );
+    permanentSolid.pushBeveledSlab(
+      'brass',
+      0.088,
+      0.088,
+      0.038,
+      0.54,
+      0.935,
+      -4.29,
+      0.006
+    );
+    // Top crown props sitting cleanly on crownTop (2.608)
+    addPaintedCeramicPlanterToBatch(permanentSolid, -0.96, 2.608, -4.52, 0.55);
+    permanentSolid.pushCone(
+      'sillWood',
+      0.14,
+      0.22,
+      4,
+      0.78,
+      2.718,
+      -4.52,
+      0,
+      Math.PI / 4
+    );
+    permanentSolid.pushOcta('foliageOlive', 0.11, 0.96, 2.758, -4.5, 0.9, 1.35, 0.9);
+  } else if (variant.bookcaseCurioSet === 'crystals_scrolls') {
+    permanentSolid.pushBeveledSlab(
+      'sillWood',
+      0.44,
+      0.27,
+      0.32,
+      0.05,
+      1.428,
+      -4.48,
+      0.01
+    );
+    permanentSolid.pushBeveledSlab('brass', 0.05, 0.29, 0.34, -0.09, 1.432, -4.48, 0.006);
+    permanentSolid.pushBeveledSlab('brass', 0.05, 0.29, 0.34, 0.19, 1.432, -4.48, 0.006);
+    permanentSolid.pushBeveledSlab('brass', 0.08, 0.08, 0.036, 0.05, 1.438, -4.3, 0.005);
+    permanentSolid.pushCylinder(
+      'parchment',
+      0.065,
+      0.065,
+      0.38,
+      7,
+      0.56,
+      0.818,
+      -4.46,
+      Math.PI / 2,
+      0,
+      0.18
+    );
+    permanentSolid.pushCylinder(
+      'parchment',
+      0.06,
+      0.06,
+      0.36,
+      7,
+      0.72,
+      0.814,
+      -4.47,
+      Math.PI / 2,
+      0,
+      -0.12
+    );
+    permanentSolid.pushOcta('crystal', 0.13, 0.12, 2.02, -4.48, 0.78, 1.4, 0.78, 0.3);
+    permanentSolid.pushOcta('crystal', 0.09, 0.0, 1.96, -4.47, 0.7, 1.15, 0.7, -0.4);
+    permanentSolid.pushOcta('crystal', 0.085, 0.24, 1.95, -4.49, 0.7, 1.1, 0.7, 0.5);
+    permanentSolid.pushCylinder('terracotta', 0.08, 0.13, 0.26, 7, -0.92, 2.738, -4.52);
+    permanentSolid.pushCylinder('terracotta', 0.065, 0.08, 0.1, 7, -0.92, 2.91, -4.52);
+    addCozyTrailingPlantToBatch(permanentSolid, 0.88, 2.608, -4.48, 0.35, 0.75, 0.96);
+  } else {
+    // Alchemical & scientific vessels resting cleanly on open shelves
+    addBrassHourglassToBatch(permanentSolid, -0.02, 1.852, -4.48, 0.95);
+    permanentSolid.pushCylinder('crystal', 0.085, 0.11, 0.24, 7, 0.48, 1.412, -4.48);
+    permanentSolid.pushCylinder('brass', 0.045, 0.055, 0.09, 6, 0.48, 1.572, -4.48);
+    permanentSolid.pushCylinder('terracotta', 0.095, 0.12, 0.26, 7, 0.72, 1.422, -4.48);
+    permanentSolid.pushCylinder('ceramicLight', 0.08, 0.11, 0.22, 7, -0.52, 0.862, -4.48);
+    permanentSolid.pushBeveledSlab(
+      'darkTimber',
+      0.56,
+      0.26,
+      0.34,
+      0.5,
+      0.882,
+      -4.48,
+      0.012
+    );
+    permanentSolid.pushBeveledSlab('brass', 0.14, 0.08, 0.036, 0.5, 0.892, -4.298, 0.006);
+    addCozyTrailingPlantToBatch(permanentSolid, 0.88, 2.608, -4.48, 0.35, 0.75, 0.92);
+    permanentSolid.pushCylinder('ceramicLight', 0.09, 0.13, 0.28, 7, -0.92, 2.748, -4.52);
+  }
+
+  // Framed landscape painting atop bookcase crown (y = 2.608)
+  permanentSolid.pushBeveledSlab(
+    'darkTimber',
+    0.6,
+    0.5,
+    0.07,
+    -0.12,
+    2.86,
+    -4.54,
+    0.012,
+    0,
+    -0.08
+  );
+  const bookcasePainting = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.46, 0.36),
+    kit.paintingMat
+  );
+  bookcasePainting.position.set(-0.12, 2.86, -4.496);
+  bookcasePainting.rotation.x = -0.08;
+  houseGroup.add(bookcasePainting);
+
+  // Instanced colorful books resting flush inside open hollow bookcase shelves (24 books -> 1 DC)
   const bookCount = 24;
-  const bookGeo = new THREE.BoxGeometry(0.11, 0.32, 0.26);
+  const bookBaseH = 0.33;
+  const bookGeo = new THREE.BoxGeometry(0.11, bookBaseH, 0.26);
   const bookMat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     roughness: 0.88,
@@ -618,231 +820,618 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     flatShading: true,
   });
   const bookInstanced = new THREE.InstancedMesh(bookGeo, bookMat, bookCount);
-  const bookPalette = ['#c95b42', '#357b76', '#d8a648', '#4d6f9e', '#7e5a8c', '#5b8a4e'];
-  const tintColor = new THREE.Color();
-  for (let i = 0; i < bookCount; i += 1) {
-    const shelfIdx = Math.floor(i / 8);
-    const colIdx = i % 8;
-    const bx = -1.06 + colIdx * 0.26 + ((i % 3) - 1) * 0.02;
-    const by = 0.87 + shelfIdx * 0.54;
-    const bz = -4.46;
-    const hScale = 0.82 + (i % 4) * 0.09;
-    dummy.position.set(bx, by + (hScale - 1) * 0.14, bz);
-    dummy.rotation.set(0, 0, i % 7 === 0 ? 0.12 : 0);
+  bookInstanced.castShadow = true;
+  bookInstanced.receiveShadow = true;
+  // [x, shelfTopY, heightScale] — each book sits mathematically flush on its beveled oak shelf!
+  const bookSlots: readonly [number, number, number][] = [
+    [-1.14, 0.752, 0.96],
+    [-1.01, 0.752, 0.84],
+    [-0.18, 0.752, 1.02],
+    [-0.05, 0.752, 0.88],
+    [0.08, 0.752, 0.92],
+    [-1.12, 1.292, 1.04],
+    [-0.99, 1.292, 0.9],
+    [-0.86, 1.292, 0.84],
+    [-0.73, 1.292, 0.96],
+    [-0.6, 1.292, 0.88],
+    [-0.47, 1.292, 0.94],
+    [-0.34, 1.292, 0.82],
+    [-0.18, 1.292, 0.96],
+    [-0.04, 1.292, 0.9],
+    [0.1, 1.292, 0.86],
+    [0.24, 1.292, 0.98],
+    [-0.78, 1.852, 0.94],
+    [-0.65, 1.852, 1.04],
+    [-0.52, 1.852, 0.86],
+    [-0.39, 1.852, 0.92],
+    [0.48, 1.852, 0.98],
+    [0.61, 1.852, 0.88],
+    [0.74, 1.852, 0.96],
+    [0.87, 1.852, 0.86],
+  ];
+  const applyBookColors = () => {
+    const pal = kit.getTheme().bookPalette;
+    for (let i = 0; i < bookCount; i += 1) {
+      tintColor.set(pal[i % pal.length]);
+      bookInstanced.setColorAt(i, tintColor);
+    }
+    if (bookInstanced.instanceColor) {
+      bookInstanced.instanceColor.needsUpdate = true;
+    }
+  };
+  bookSlots.forEach(([bx, shelfTopY, hScale], i) => {
+    const bookCenterY = shelfTopY + bookBaseH * hScale * 0.5;
+    dummy.position.set(bx, bookCenterY, -4.5);
+    dummy.rotation.set(0, 0, i % 7 === 0 ? 0.08 : 0);
     dummy.scale.set(1, hScale, 1);
     dummy.updateMatrix();
     bookInstanced.setMatrixAt(i, dummy.matrix);
-    tintColor.set(bookPalette[i % bookPalette.length]);
-    bookInstanced.setColorAt(i, tintColor);
-  }
+  });
   bookInstanced.instanceMatrix.needsUpdate = true;
-  if (bookInstanced.instanceColor) {
-    bookInstanced.instanceColor.needsUpdate = true;
-  }
+  applyBookColors();
   houseGroup.add(bookInstanced);
 
-  // Dario's Expanded Study Desk (x: 2.05..5.05, z: -4.6..-3.4)
-  addBoxPart(woodFloorGeos, 3.02, 0.12, 1.18, 3.55, 0.96, -4.02);
-  // Left & right drawer pedestals
-  addBoxPart(darkTimberGeos, 0.72, 0.82, 1.04, 2.44, 0.55, -4.02);
-  addBoxPart(darkTimberGeos, 0.72, 0.82, 1.04, 4.66, 0.55, -4.02);
-  // Brass drawer pulls
-  for (const dx of [2.44, 4.66]) {
-    addBoxPart(brassGeos, 0.22, 0.05, 0.06, dx, 0.72, -3.48);
-    addBoxPart(brassGeos, 0.22, 0.05, 0.06, dx, 0.44, -3.48);
-  }
-  // Open Dario's Notebook + rolled blueprint + brass compass + astrolabe pedestal on desk
-  addBoxPart(parchmentGeos, 0.68, 0.04, 0.48, 3.45, 1.04, -3.88, -0.08);
-  addBoxPart(tealAccentGeos, 0.72, 0.025, 0.52, 3.45, 1.028, -3.88, -0.08);
-  addCylinderPart(parchmentGeos, 0.06, 0.06, 0.62, 6, 2.55, 1.08, -4.16, 0, Math.PI / 2);
-  addCylinderPart(brassGeos, 0.18, 0.22, 0.08, 7, 4.55, 1.06, -4.05);
-  // Animated Signal Crystal hovering above Dario's astrolabe
+  // Crafted Dario's Double-Pedestal Study Desk (x: 2.05..5.05, z: -4.65..-3.39, topY = 1.020)
+  addCraftedStudyDeskToBatch(permanentSolid, 3.55, FLOOR_TOP_Y, -4.02);
+  // Beveled woven desk runner cleanly proud above desktop (1.020) & front edge (-3.39)
+  permanentSolid.pushBeveledSlab('brass', 0.46, 0.016, 1.28, 3.45, 1.032, -4.01, 0.004);
+  permanentSolid.pushBeveledSlab('brass', 0.46, 0.34, 0.02, 3.45, 0.862, -3.368, 0.005);
+  permanentSolid.pushBeveledSlab(
+    'accentPrimary',
+    0.74,
+    0.028,
+    0.52,
+    3.45,
+    1.054,
+    -3.88,
+    0.006,
+    -0.08
+  );
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.33,
+    0.032,
+    0.46,
+    3.28,
+    1.076,
+    -3.87,
+    0.006,
+    -0.08,
+    0,
+    0.04
+  );
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.33,
+    0.032,
+    0.46,
+    3.62,
+    1.076,
+    -3.89,
+    0.006,
+    -0.08,
+    0,
+    -0.04
+  );
+  permanentSolid.pushCylinder('waxRed', 0.042, 0.045, 0.018, 7, 3.63, 1.1, -3.84);
+  permanentSolid.pushCylinder('accentPrimary', 0.055, 0.075, 0.11, 7, 3.98, 1.078, -4.05);
+  permanentSolid.pushCone(
+    'parchment',
+    0.048,
+    0.34,
+    4,
+    4.04,
+    1.26,
+    -4.06,
+    0.12,
+    0.25,
+    -0.34
+  );
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.28,
+    0.022,
+    0.18,
+    2.92,
+    1.034,
+    -3.72,
+    0.005,
+    0.18
+  );
+  permanentSolid.pushCylinder('waxRed', 0.028, 0.028, 0.014, 6, 2.92, 1.052, -3.72);
+  permanentSolid.pushBeveledSlab(
+    'accentSecondary',
+    0.34,
+    0.075,
+    0.24,
+    4.14,
+    1.06,
+    -3.76,
+    0.01,
+    -0.1
+  );
+  permanentSolid.pushBeveledSlab(
+    'accentPrimary',
+    0.3,
+    0.07,
+    0.22,
+    4.12,
+    1.135,
+    -3.77,
+    0.01,
+    0.06
+  );
+  permanentSolid.pushCylinder(
+    'parchment',
+    0.06,
+    0.06,
+    0.62,
+    7,
+    2.55,
+    1.08,
+    -4.16,
+    0,
+    Math.PI / 2
+  );
+  permanentSolid.pushCylinder('brass', 0.18, 0.23, 0.08, 7, 4.55, 1.06, -4.05);
+  permanentSolid.pushCylinder('brass', 0.11, 0.14, 0.05, 7, 4.55, 1.12, -4.05);
+
   const signalShard = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.16, 0),
-    signalCrystalMat
+    kit.crystalMat
   );
   signalShard.position.set(4.55, 1.46, -4.05);
   signalShard.castShadow = true;
   houseGroup.add(signalShard);
 
-  // Turned Study Stool (x: 3.45, z: -2.95)
-  addCylinderPart(woodFloorGeos, 0.28, 0.26, 0.08, 8, 3.45, 0.58, -2.95);
-  addCylinderPart(darkTimberGeos, 0.07, 0.12, 0.44, 6, 3.45, 0.36, -2.95);
-  addCylinderPart(darkTimberGeos, 0.22, 0.24, 0.06, 8, 3.45, 0.17, -2.95);
+  // Crafted 4-Legged Turned Cottage Study Stool (x: 3.45, z: -2.95)
+  addCraftedTurnedStoolToBatch(permanentSolid, 3.45, FLOOR_TOP_Y, -2.95);
 
-  // Archipelago Map Chart Stand (x: 5.5, z: -1.65)
-  addBoxPart(darkTimberGeos, 0.68, 0.88, 1.42, 5.52, 0.58, -1.65);
-  addBoxPart(woodFloorGeos, 0.78, 0.08, 1.54, 5.5, 1.04, -1.65, 0, 0, 0.16);
-  addBoxPart(parchmentGeos, 0.62, 0.03, 1.34, 5.48, 1.09, -1.65, 0, 0, 0.16);
-  addCylinderPart(brassGeos, 0.07, 0.07, 0.06, 6, 5.42, 1.12, -1.95);
+  // Crafted Archipelago Map Lectern Stand (x: 5.52, z: -1.65)
+  addCraftedMapStandToBatch(permanentSolid, 5.52, FLOOR_TOP_Y, -1.65);
 
-  // --- AREA C: COMEDOR Y CHIMENEA (Suroeste: stone fireplace + dining table + 2 chairs + kettle) ---
-  // Stone Low Poly Fireplace hearth (x: -5.45, z: 0.75)
-  addBoxPart(stoneGeos, 1.12, 0.22, 2.24, -5.42, 0.25, 0.75);
-  addBoxPart(stoneGeos, 0.92, 1.38, 0.46, -5.52, 0.95, -0.1);
-  addBoxPart(stoneGeos, 0.92, 1.38, 0.46, -5.52, 0.95, 1.6);
-  addBoxPart(stoneGeos, 0.98, 0.24, 2.18, -5.48, 1.7, 0.75);
-  addBoxPart(darkTimberGeos, 1.06, 0.12, 2.34, -5.44, 1.86, 0.75);
-  // Firewood logs & matte glowing amber ember prism
-  addCylinderPart(
-    darkTimberGeos,
+  // --- AREA C: COMEDOR Y CHIMENEA (SW: stepped ashlar stone hearth + firewood + dining) ---
+  // Stepped hearth plinth + beveled cut-stone ashlar jambs (`sillares`)
+  permanentSolid.pushBox('stoneBase', 1.26, 0.24, 2.4, -5.38, 0.26, 0.75);
+  permanentSolid.pushBox('stoneAccent', 1.02, 0.1, 1.36, -5.42, 0.4, 0.75);
+  permanentSolid.pushBox('stoneBase', 0.96, 1.38, 0.5, -5.52, 0.97, -0.14);
+  permanentSolid.pushBox('stoneBase', 0.96, 1.38, 0.5, -5.52, 0.97, 1.64);
+  // Staggered protruding cut-stone ashlar quoins on both hearth piers (matching Image 2!)
+  for (const [qy, qDepth] of [
+    [0.54, 0.54],
+    [0.86, 0.58],
+    [1.18, 0.54],
+    [1.48, 0.6],
+  ] as const) {
+    permanentSolid.pushBox('stoneAccent', 0.24, 0.22, qDepth, -5.04, qy, -0.14);
+    permanentSolid.pushBox('stoneAccent', 0.24, 0.22, qDepth, -5.04, qy, 1.64);
+  }
+  // Stepped stone lintel arch + twin beveled corbels supporting heavy wood mantelpiece
+  permanentSolid.pushBox('stoneBase', 1.04, 0.28, 2.34, -5.45, 1.72, 0.75);
+  permanentSolid.pushBox('stoneAccent', 0.28, 0.26, 0.3, -4.98, 1.72, -0.18);
+  permanentSolid.pushBox('stoneAccent', 0.28, 0.26, 0.3, -4.98, 1.72, 1.68);
+  permanentSolid.pushBox('darkTimber', 1.18, 0.14, 2.58, -5.4, 1.9, 0.75);
+  permanentSolid.pushBox('sillWood', 1.24, 0.075, 2.66, -5.38, 1.99, 0.75);
+  permanentSolid.pushBox('stoneAccent', 0.18, 1.24, 1.24, -5.88, 0.98, 0.75);
+
+  // Embroidered cream Perceptrón mantel cloth cleanly proud of mantelpiece (0 z-fighting!)
+  if (variant.hasMantelRunner) {
+    const mantelTop = new THREE.PlaneGeometry(0.68, 0.52);
+    mantelTop.rotateX(-Math.PI / 2);
+    mantelTop.translate(-5.16, 2.04, 0.75);
+    const mantelDrop = new THREE.PlaneGeometry(0.52, 0.54);
+    mantelDrop.rotateY(Math.PI / 2);
+    mantelDrop.translate(-4.742, 1.76, 0.75);
+    mantelClothGeos.push(mantelTop, mantelDrop);
+  }
+
+  // Stacked hearth fire logs inside firebox
+  permanentSolid.pushCylinder(
+    'darkTimber',
+    0.085,
     0.09,
-    0.09,
-    0.86,
+    0.84,
     6,
-    -5.42,
-    0.46,
-    0.75,
+    -5.45,
+    0.5,
+    0.74,
     Math.PI / 2,
-    0.12
+    0.15
   );
-  addCylinderPart(
-    darkTimberGeos,
+  permanentSolid.pushCylinder(
+    'darkTimber',
     0.08,
-    0.08,
+    0.085,
     0.78,
     6,
-    -5.34,
-    0.54,
+    -5.36,
+    0.55,
     0.78,
     Math.PI / 2,
-    -0.2
+    -0.22
   );
-  addDodecaPart(emberGeos, 0.22, -5.36, 0.62, 0.75, 0.9, 1.25, 1.1);
-  // Decorative mantelpiece jars & candle
-  addCylinderPart(herbPotGeos, 0.09, 0.08, 0.22, 7, -5.34, 2.02, 0.25);
-  addCylinderPart(brassGeos, 0.07, 0.09, 0.18, 6, -5.34, 2.0, 1.22);
+  permanentSolid.pushCylinder(
+    'darkTimber',
+    0.07,
+    0.075,
+    0.66,
+    6,
+    -5.48,
+    0.58,
+    0.72,
+    1.32,
+    0.35
+  );
 
-  // Dining Table + 2 tucked chairs + teapot & mugs (x: -3.0, z: 1.05)
-  addBoxPart(woodFloorGeos, 1.66, 0.1, 1.12, -3.0, 0.88, 1.05);
-  for (const [lx, lz] of [
-    [-3.72, 0.58],
-    [-2.28, 0.58],
-    [-3.72, 1.52],
-    [-2.28, 1.52],
-  ]) {
-    addBoxPart(darkTimberGeos, 0.1, 0.74, 0.1, lx, 0.51, lz);
-  }
-  // Two tucked chairs (North & South sides of dining table)
-  for (const [cz, backOffset] of [
-    [0.44, -0.18],
-    [1.66, 0.18],
-  ] as const) {
-    addBoxPart(darkTimberGeos, 0.56, 0.08, 0.46, -3.0, 0.54, cz);
-    addBoxPart(darkTimberGeos, 0.56, 0.58, 0.08, -3.0, 0.84, cz + backOffset);
-    addBoxPart(darkTimberGeos, 0.07, 0.4, 0.07, -3.22, 0.34, cz - 0.16);
-    addBoxPart(darkTimberGeos, 0.07, 0.4, 0.07, -2.78, 0.34, cz - 0.16);
-    addBoxPart(darkTimberGeos, 0.07, 0.4, 0.07, -3.22, 0.34, cz + 0.16);
-    addBoxPart(darkTimberGeos, 0.07, 0.4, 0.07, -2.78, 0.34, cz + 0.16);
-  }
-  // Teapot, 2 ceramic mugs & woven table runner
-  addBoxPart(tealAccentGeos, 0.42, 0.02, 1.06, -3.0, 0.94, 1.05);
-  addDodecaPart(herbPotGeos, 0.14, -3.0, 1.05, 1.05, 1.0, 0.85, 1.0);
-  addCylinderPart(parchmentGeos, 0.06, 0.05, 0.11, 6, -3.35, 0.99, 0.86);
-  addCylinderPart(parchmentGeos, 0.06, 0.05, 0.11, 6, -2.66, 0.99, 1.24);
-
-  // --- AREA D: RINCÓN DE TALLER DOMÉSTICO (Sureste: workbench + tools + supply chest) ---
-  // Mito's Heavy Timber Workbench (x: 5.25, z: 1.1)
-  addBoxPart(woodFloorGeos, 1.12, 0.14, 1.92, 5.28, 0.94, 1.1);
-  addBoxPart(darkTimberGeos, 0.98, 0.78, 0.14, 5.28, 0.53, 0.24);
-  addBoxPart(darkTimberGeos, 0.98, 0.78, 0.14, 5.28, 0.53, 1.96);
-  addBoxPart(woodFloorGeos, 0.86, 0.08, 1.66, 5.28, 0.38, 1.1);
-  // Bench vise, brass caliper, schematic & raw crystal block on workbench
-  addBoxPart(stoneGeos, 0.24, 0.18, 0.28, 4.86, 1.08, 0.55);
-  addBoxPart(parchmentGeos, 0.46, 0.025, 0.64, 5.32, 1.02, 1.18, 0.08);
-  addBoxPart(brassGeos, 0.26, 0.08, 0.1, 5.18, 1.05, 1.66, -0.35);
-  addDodecaPart(tealAccentGeos, 0.15, 5.54, 1.12, 0.68, 0.85, 1.25, 0.85);
-
-  // Expedition Supply Chest (x: 3.4, z: 2.6)
-  addBoxPart(darkTimberGeos, 1.42, 0.62, 0.82, 3.4, 0.45, 2.6);
-  addBoxPart(woodFloorGeos, 1.46, 0.18, 0.86, 3.4, 0.84, 2.6);
-  addBoxPart(brassGeos, 0.12, 0.78, 0.88, 2.94, 0.53, 2.6);
-  addBoxPart(brassGeos, 0.12, 0.78, 0.88, 3.86, 0.53, 2.6);
-  addBoxPart(brassGeos, 0.18, 0.16, 0.1, 3.4, 0.74, 2.16);
-
-  // --- AREA E: SALÓN CENTRAL, PLANTAS Y TERRAZA FRONTAL ---
-  // Large artisan woven carpet in central lounge (x: 0.15, z: -0.55)
-  addBoxPart(rugGeos, 3.8, 0.03, 4.2, 0.15, 0.155, -0.55);
-  addBoxPart(parchmentGeos, 3.24, 0.036, 3.64, 0.15, 0.158, -0.55);
-  addBoxPart(tealAccentGeos, 2.65, 0.04, 3.05, 0.15, 0.16, -0.55);
-  addBoxPart(parchmentGeos, 1.9, 0.044, 2.3, 0.15, 0.162, -0.55);
-
-  // Cozy indoor potted plants in 3 corners (all tucked against furniture/walls)
-  for (const [px, pz, scale] of [
-    [-1.78, -4.45, 1.0],
-    [1.56, -4.45, 0.92],
-    [-4.35, 2.85, 1.05],
-  ] as const) {
-    addCylinderPart(
-      herbPotGeos,
-      0.24 * scale,
-      0.18 * scale,
-      0.36 * scale,
-      7,
-      px,
-      0.32 * scale,
-      pz
-    );
-    addDodecaPart(herbLeafGeos, 0.3 * scale, px, 0.68 * scale, pz, 1.0, 1.15, 1.0);
-    addDodecaPart(
-      herbLeafGeos,
-      0.22 * scale,
-      px + 0.12,
-      0.92 * scale,
-      pz - 0.06,
-      0.9,
-      1.1,
-      0.9
-    );
-  }
-
-  // Wide Front Veranda (z: 3.45..5.55) with timber posts, railings & flower boxes
-  for (const vx of [-6.05, -2.25, 2.25, 6.05]) {
-    addBoxPart(darkTimberGeos, 0.22, 1.18, 0.22, vx, 0.73, 5.42);
-    addBoxPart(brassGeos, 0.18, 0.08, 0.18, vx, 1.34, 5.42);
-  }
-  // Left & Right front veranda top/bottom rails (leaving wide 4.5m center opening for portal)
-  for (const side of [-1, 1]) {
-    addBoxPart(darkTimberGeos, 3.85, 0.1, 0.14, side * 4.15, 1.06, 5.42);
-    addBoxPart(darkTimberGeos, 3.85, 0.08, 0.1, side * 4.15, 0.34, 5.42);
-    // Side veranda rails (x = ±6.05, z = 3.5..5.42)
-    addBoxPart(darkTimberGeos, 0.14, 0.1, 1.95, side * 6.05, 1.06, 4.46);
-    // Flower planter box on front rail
-    addBoxPart(darkTimberGeos, 1.85, 0.26, 0.34, side * 4.15, 1.2, 5.42);
-    for (const fx of [-0.6, 0, 0.6]) {
-      addDodecaPart(herbLeafGeos, 0.22, side * 4.15 + fx, 1.4, 5.42, 1.05, 0.78, 1.0);
+  // Parameterized firewood storage (`woven_basket` vs `timber_rack`) beside fireplace jamb
+  if (variant.hearthStorageStyle === 'woven_basket') {
+    addWovenFirewoodBasketToBatch(permanentSolid, -5.42, FLOOR_TOP_Y, 2.22);
+  } else {
+    permanentSolid.pushBox('darkTimber', 0.56, 0.07, 0.62, -5.42, 0.2, 2.22);
+    for (const [rx, rz] of [
+      [-5.66, 1.96],
+      [-5.18, 1.96],
+      [-5.66, 2.48],
+      [-5.18, 2.48],
+    ] as const) {
+      permanentSolid.pushBox('darkTimber', 0.07, 0.62, 0.07, rx, 0.48, rz);
+    }
+    permanentSolid.pushBox('darkTimber', 0.56, 0.06, 0.06, -5.42, 0.66, 1.96);
+    permanentSolid.pushBox('darkTimber', 0.56, 0.06, 0.06, -5.42, 0.66, 2.48);
+    for (const [ly, lz] of [
+      [0.3, 2.08],
+      [0.3, 2.24],
+      [0.3, 2.38],
+      [0.44, 2.14],
+      [0.44, 2.3],
+      [0.57, 2.22],
+    ] as const) {
+      permanentSolid.pushCylinder(
+        'sillWood',
+        0.072,
+        0.075,
+        0.54,
+        6,
+        -5.42,
+        ly,
+        lz,
+        0,
+        Math.PI / 2
+      );
     }
   }
-  // Veranda balusters (instanced -> 1 draw call)
+
+  // Mantelpiece props: lush trailing vine, upright books, crystal & mantel brass lantern
+  addCozyTrailingPlantToBatch(permanentSolid, -5.3, 2.02, 1.62, 0.85, 0.15, 0.96);
+  permanentSolid.pushBox('accentPrimary', 0.24, 0.34, 0.075, -5.3, 2.2, 1.24, 0.04);
+  permanentSolid.pushBox('accentSecondary', 0.22, 0.3, 0.07, -5.3, 2.18, 1.15, -0.05);
+  permanentSolid.pushBox('terracotta', 0.22, 0.28, 0.07, -5.3, 2.17, 1.06, 0.03);
+  permanentSolid.pushOcta('crystal', 0.13, -5.3, 2.17, 0.4, 0.78, 1.44, 0.78, 0.35);
+  permanentSolid.pushBox('darkTimber', 0.24, 0.055, 0.24, -5.28, 2.05, -0.06);
+  permanentSolid.pushCone('darkTimber', 0.2, 0.14, 4, -5.28, 2.43, -0.06, 0, Math.PI / 4);
+
+  // Merge static warm lantern glass cores + armillary core into ONE draw call!
+  const bedsideGlassGeo = new THREE.CylinderGeometry(0.088, 0.088, 0.22, 4);
+  bedsideGlassGeo.rotateY(Math.PI / 4);
+  bedsideGlassGeo.translate(-2.68, 1.05, -4.38);
+  staticLanternGlowGeos.push(bedsideGlassGeo);
+  const mantelGlassGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.28, 4);
+  mantelGlassGeo.rotateY(Math.PI / 4);
+  mantelGlassGeo.translate(-5.28, 2.21, -0.06);
+  staticLanternGlowGeos.push(mantelGlassGeo);
+
+  // Animated Low Poly Fireplace Flames + Warm Hearth Glow Halo (2 draw calls total)
+  const fireplaceFlames = createCozyFireplaceFlameGroup(
+    kit.flameMat,
+    kit.hearthHaloMat,
+    -5.4,
+    0.46,
+    0.75
+  );
+  houseGroup.add(fireplaceFlames);
+
+  // Crafted Dining Table + 2 Turned-Leg Chairs + Embroidered Fringed Runner + Centerpiece
+  addCraftedDiningTableToBatch(permanentSolid, -3.0, FLOOR_TOP_Y, 1.05);
+  addCraftedDiningChairToBatch(
+    permanentSolid,
+    -3.0,
+    FLOOR_TOP_Y,
+    0.42,
+    -1,
+    variant.hasCushionedChairs
+  );
+  addCraftedDiningChairToBatch(
+    permanentSolid,
+    -3.0,
+    FLOOR_TOP_Y,
+    1.68,
+    1,
+    variant.hasCushionedChairs
+  );
+
+  // Patterned woven table runner cleanly proud of beveled tabletop (0.945) & edges (0.45 / 1.65)
+  const runnerTopGeo = new THREE.PlaneGeometry(0.46, 1.22);
+  runnerTopGeo.rotateX(-Math.PI / 2);
+  runnerTopGeo.translate(-3.0, 0.956, 1.05);
+  const runnerFrontGeo = new THREE.PlaneGeometry(0.46, 0.34);
+  runnerFrontGeo.translate(-3.0, 0.785, 1.666);
+  const runnerBackGeo = new THREE.PlaneGeometry(0.46, 0.34);
+  runnerBackGeo.rotateY(Math.PI);
+  runnerBackGeo.translate(-3.0, 0.785, 0.434);
+  houseGroup.add(
+    new THREE.Mesh(
+      mergeStaticGeometries([runnerTopGeo, runnerFrontGeo, runnerBackGeo]),
+      kit.tableRunnerMat
+    )
+  );
+  for (let t = 0; t < 5; t += 1) {
+    const tx = -3.18 + t * 0.09;
+    permanentSolid.pushBox('brass', 0.032, 0.065, 0.025, tx, 0.59, 1.672);
+    permanentSolid.pushBox('brass', 0.032, 0.065, 0.025, tx, 0.59, 0.428);
+  }
+
+  // Parameterized dining table centerpiece (`daisy_vase` / `lantern_books` / `ceramic_tea`)
+  if (variant.tableCenterpiece === 'daisy_vase') {
+    permanentSolid.pushCylinder('terracotta', 0.1, 0.125, 0.22, 8, -3.0, 1.066, 1.05);
+    permanentSolid.pushCylinder('terracotta', 0.115, 0.095, 0.05, 8, -3.0, 1.186, 1.05);
+    permanentSolid.pushOcta('brass', 0.04, -3.0, 1.076, 1.16, 1, 1, 0.4);
+    for (const [fx, fy, fz] of [
+      [-3.0, 1.356, 1.05],
+      [-3.12, 1.316, 1.1],
+      [-2.88, 1.326, 1.01],
+      [-3.05, 1.296, 0.96],
+      [-2.94, 1.286, 1.12],
+    ] as const) {
+      permanentSolid.pushCylinder('foliage', 0.014, 0.014, 0.18, 4, fx, fy - 0.08, fz);
+      permanentSolid.pushDodeca('daisyWhite', 0.056, fx, fy, fz, 1.15, 0.45, 1.15);
+      permanentSolid.pushOcta('brass', 0.026, fx, fy + 0.02, fz);
+    }
+    permanentSolid.pushBeveledSlab(
+      'accentPrimary',
+      0.34,
+      0.064,
+      0.26,
+      -2.56,
+      0.988,
+      1.24,
+      0.01,
+      0.24
+    );
+    permanentSolid.pushCylinder(
+      'ceramicLight',
+      0.064,
+      0.056,
+      0.12,
+      7,
+      -2.74,
+      1.016,
+      0.86
+    );
+    permanentSolid.pushCylinder('parchment', 0.072, 0.088, 0.16, 7, -3.42, 1.036, 0.88);
+  } else if (variant.tableCenterpiece === 'lantern_books') {
+    permanentSolid.pushBeveledSlab(
+      'darkTimber',
+      0.22,
+      0.05,
+      0.22,
+      -3.0,
+      0.982,
+      1.05,
+      0.008
+    );
+    permanentSolid.pushCone(
+      'darkTimber',
+      0.18,
+      0.13,
+      4,
+      -3.0,
+      1.345,
+      1.05,
+      0,
+      Math.PI / 4
+    );
+    const tblLanternGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.24, 4);
+    tblLanternGeo.rotateY(Math.PI / 4);
+    tblLanternGeo.translate(-3.0, 1.135, 1.05);
+    staticLanternGlowGeos.push(tblLanternGeo);
+    permanentSolid.pushBeveledSlab(
+      'accentPrimary',
+      0.34,
+      0.068,
+      0.24,
+      -2.56,
+      0.99,
+      1.2,
+      0.01,
+      -0.18
+    );
+    permanentSolid.pushBeveledSlab(
+      'accentSecondary',
+      0.3,
+      0.06,
+      0.22,
+      -2.58,
+      1.054,
+      1.2,
+      0.01,
+      0.12
+    );
+    permanentSolid.pushCylinder('terracotta', 0.06, 0.052, 0.11, 7, -3.38, 1.01, 0.92);
+  } else {
+    permanentSolid.pushCylinder('ceramicLight', 0.1, 0.13, 0.18, 8, -3.0, 1.05, 1.05);
+    permanentSolid.pushCylinder('terracotta', 0.065, 0.08, 0.05, 8, -3.0, 1.16, 1.05);
+    permanentSolid.pushCylinder('terracotta', 0.056, 0.048, 0.1, 7, -2.68, 1.01, 1.16);
+    permanentSolid.pushCylinder('ceramicLight', 0.056, 0.048, 0.1, 7, -3.32, 1.01, 0.94);
+    permanentSolid.pushBeveledSlab(
+      'sillWood',
+      0.44,
+      0.032,
+      0.32,
+      -3.0,
+      0.972,
+      1.05,
+      0.008
+    );
+  }
+
+  // --- AREA D: RINCÓN DE TALLER DOMÉSTICO (SE: crafted workbench + tools + beveled chest) ---
+  addCraftedWorkbenchToBatch(permanentSolid, 5.28, FLOOR_TOP_Y, 1.1);
+  permanentSolid.pushBeveledSlab(
+    'stoneAccent',
+    0.24,
+    0.18,
+    0.28,
+    4.86,
+    1.095,
+    0.55,
+    0.016
+  );
+  permanentSolid.pushBeveledSlab(
+    'parchment',
+    0.48,
+    0.022,
+    0.66,
+    5.32,
+    1.022,
+    1.18,
+    0.005,
+    0.08
+  );
+  permanentSolid.pushBeveledSlab(
+    'brass',
+    0.28,
+    0.06,
+    0.09,
+    5.18,
+    1.045,
+    1.66,
+    0.01,
+    -0.35
+  );
+  permanentSolid.pushOcta('crystal', 0.15, 5.54, 1.14, 0.68, 0.82, 1.32, 0.82, 0.2);
+
+  // Crafted Beveled Expedition Supply Chest (x: 3.4, z: 2.6)
+  permanentSolid.pushBeveledSlab('darkTimber', 1.44, 0.61, 0.82, 3.4, 0.457, 2.6, 0.018);
+  permanentSolid.pushBeveledSlab('sillWood', 1.48, 0.18, 0.86, 3.4, 0.848, 2.6, 0.024);
+  permanentSolid.pushBeveledSlab('sillWood', 1.42, 0.084, 0.66, 3.4, 0.968, 2.6, 0.018);
+  permanentSolid.pushBeveledSlab('brass', 0.12, 0.82, 0.89, 2.94, 0.562, 2.6, 0.012);
+  permanentSolid.pushBeveledSlab('brass', 0.12, 0.82, 0.89, 3.86, 0.562, 2.6, 0.012);
+  permanentSolid.pushBeveledSlab('brass', 0.18, 0.16, 0.08, 3.4, 0.745, 2.155, 0.012);
+
+  // --- AREA E: SALÓN CENTRAL (ZERO-OVERLAP RUGS + 3D FRINGES, PAINTED PLANTERS) & VERANDA ---
+  // Rugs span strictly y = 0.160 .. 0.184 (+8 mm clear of floorboards 0.152, +2 mm above AO 0.158!)
+  const mainRugMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(3.75, 0.024, 4.1),
+    kit.mainRugMat
+  );
+  mainRugMesh.position.set(0.15, 0.172, -0.55);
+  mainRugMesh.receiveShadow = true;
+  houseGroup.add(mainRugMesh);
+  addRug3DFringesToBatch(permanentSolid, 0.15, 0.16, -0.55, 3.75, 4.1, 20);
+
+  const bedsideRugGeo = new THREE.BoxGeometry(1.48, 0.024, 1.88);
+  bedsideRugGeo.translate(-2.55, 0.172, -3.25);
+  const welcomeRugGeo = new THREE.BoxGeometry(2.35, 0.024, 1.25);
+  welcomeRugGeo.translate(0, 0.172, 4.55);
+  const smallRugsMesh = new THREE.Mesh(
+    mergeStaticGeometries([bedsideRugGeo, welcomeRugGeo]),
+    kit.smallRugMat
+  );
+  smallRugsMesh.receiveShadow = true;
+  houseGroup.add(smallRugsMesh);
+  addRug3DFringesToBatch(permanentSolid, -2.55, 0.16, -3.25, 1.48, 1.88, 9);
+  addRug3DFringesToBatch(permanentSolid, 0, 0.16, 4.55, 2.35, 1.25, 13);
+
+  // Painted cream-and-terracotta ceramic floor planters resting flush on FLOOR_TOP_Y
+  addPaintedCeramicPlanterToBatch(permanentSolid, -1.78, FLOOR_TOP_Y, -4.45, 0.98);
+  addPaintedCeramicPlanterToBatch(permanentSolid, 1.56, FLOOR_TOP_Y, -4.45, 0.94);
+  addPaintedCeramicPlanterToBatch(permanentSolid, -4.55, FLOOR_TOP_Y, 2.88, 1.02);
+
+  // Wide Front Veranda (z: 3.45..5.55) with timber posts, brass caps, railings & flower boxes
+  for (const vx of [-6.05, -2.25, 2.25, 6.05]) {
+    permanentSolid.pushBox('darkTimber', 0.24, 1.18, 0.24, vx, 0.73, 5.42);
+    permanentSolid.pushBox('brass', 0.2, 0.1, 0.2, vx, 1.36, 5.42);
+  }
+  for (const side of [-1, 1] as const) {
+    permanentSolid.pushBox('darkTimber', 3.85, 0.11, 0.16, side * 4.15, 1.06, 5.42);
+    permanentSolid.pushBox('darkTimber', 3.85, 0.08, 0.11, side * 4.15, 0.34, 5.42);
+    permanentSolid.pushBox('darkTimber', 0.16, 0.11, 1.95, side * 6.05, 1.06, 4.46);
+    permanentSolid.pushBox('darkTimber', 1.85, 0.26, 0.34, side * 4.15, 1.2, 5.42);
+    for (const fx of [-0.6, 0, 0.6]) {
+      permanentSolid.pushDodeca(
+        'foliage',
+        0.21,
+        side * 4.15 + fx,
+        1.4,
+        5.42,
+        1.08,
+        0.76,
+        1.0
+      );
+    }
+  }
   const balusterCount = 12;
   const balusterGeo = new THREE.BoxGeometry(0.08, 0.68, 0.08);
   const balusterInstanced = new THREE.InstancedMesh(
     balusterGeo,
-    darkTimberMat,
+    kit.darkTimberMat,
     balusterCount
   );
   for (let i = 0; i < 6; i += 1) {
-    const lx = -5.55 + i * 0.56;
-    dummy.position.set(lx, 0.7, 5.42);
+    dummy.position.set(-5.55 + i * 0.56, 0.7, 5.42);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     balusterInstanced.setMatrixAt(i, dummy.matrix);
 
-    const rx = 2.75 + i * 0.56;
-    dummy.position.set(rx, 0.7, 5.42);
+    dummy.position.set(2.75 + i * 0.56, 0.7, 5.42);
     dummy.updateMatrix();
     balusterInstanced.setMatrixAt(6 + i, dummy.matrix);
   }
   balusterInstanced.instanceMatrix.needsUpdate = true;
   houseGroup.add(balusterInstanced);
 
-  // Welcome mat on veranda before exit portal
-  addBoxPart(rugGeos, 2.2, 0.03, 1.15, 0, 0.155, 4.55);
-  addBoxPart(brassGeos, 1.9, 0.036, 0.9, 0, 0.158, 4.55);
+  // ============================================================================
+  // 5. BATCHED CONTACT AO SHADOWS (1 DC) + MERGED STATIC & 360° CUTAWAY WALLS
+  // ============================================================================
+  const contactShadowSpecs: ContactShadowRectSpec[] = [
+    { x: -4.4, z: -3.5, w: 2.95, d: 2.7 }, // Bed
+    { x: -2.55, z: -4.35, w: 1.05, d: 0.96 }, // Nightstand
+    { x: -0.15, z: -4.52, w: 2.86, d: 0.92 }, // Tall bookcase
+    { x: 3.55, z: -4.02, w: 3.4, d: 1.56 }, // Dario's desk
+    { x: 3.45, z: -2.95, w: 0.72, d: 0.72 }, // Study stool
+    { x: 5.5, z: -1.65, w: 1.04, d: 1.8 }, // Map stand
+    { x: -5.36, z: 0.75, w: 1.58, d: 2.78 }, // Fireplace plinth
+    { x: -5.42, z: 2.22, w: 0.88, d: 0.88 }, // Firewood basket/rack
+    { x: -3.0, z: 1.05, w: 2.15, d: 1.65 }, // Dining table
+    { x: -3.0, z: 0.42, w: 0.82, d: 0.72 }, // North dining chair
+    { x: -3.0, z: 1.68, w: 0.82, d: 0.72 }, // South dining chair
+    { x: 5.28, z: 1.1, w: 1.52, d: 2.34 }, // Workshop bench
+    { x: 3.4, z: 2.6, w: 1.76, d: 1.14 }, // Supply chest
+    { x: -1.78, z: -4.45, w: 0.68, d: 0.68 }, // Planter NW
+    { x: 1.56, z: -4.45, w: 0.66, d: 0.66 }, // Planter NE
+    { x: -4.55, z: 2.88, w: 0.72, d: 0.72 }, // Planter SW
+    { x: 0.15, z: -0.55, w: 4.02, d: 4.38, y: 0.158 }, // Main rug edge AO (strictly clear of planks 0.152 & rug 0.160)
+  ];
+  houseGroup.add(
+    createMergedContactShadowsMesh(contactShadowSpecs, kit.contactShadowMat)
+  );
 
-  // Helper to merge buckets into a target group (1 draw call per material)
-  const addMergedTo = (
+  // Merge all static warm lantern & armillary glow cores into ONE mesh (1 DC)
+  if (staticLanternGlowGeos.length > 0) {
+    houseGroup.add(
+      new THREE.Mesh(mergeStaticGeometries(staticLanternGlowGeos), kit.lanternGlowMat)
+    );
+  }
+
+  // Merge mantel embroidered cloth & bookcase mini-banner into ONE mesh (1 DC)
+  if (mantelClothGeos.length > 0) {
+    houseGroup.add(
+      new THREE.Mesh(mergeStaticGeometries(mantelClothGeos), kit.mantelClothMat)
+    );
+  }
+
+  const addMergedStatic = (
     target: THREE.Group,
     geos: THREE.BufferGeometry[],
     mat: THREE.MeshStandardMaterial,
@@ -858,35 +1447,29 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     target.add(mesh);
   };
 
-  // Merge permanent floor, baseboards & furniture into houseGroup
-  addMergedTo(houseGroup, woodFloorGeos, woodFloorMat, true, true);
-  addMergedTo(houseGroup, darkTimberGeos, darkTimberMat, true, true);
-  addMergedTo(houseGroup, plasterBaseGeos, plasterWallMat, false, true);
-  addMergedTo(houseGroup, stoneGeos, stonePlinthMat, true, true);
-  addMergedTo(houseGroup, tealAccentGeos, tealAccentMat, true, false);
-  addMergedTo(houseGroup, rugGeos, rugMat, false, true);
-  addMergedTo(houseGroup, parchmentGeos, parchmentMat, false, true);
-  addMergedTo(houseGroup, brassGeos, brassMat, false, false);
-  addMergedTo(houseGroup, herbPotGeos, herbPotMat, false, false);
-  addMergedTo(houseGroup, herbLeafGeos, herbLeafMat, false, false);
-  addMergedTo(houseGroup, emberGeos, hearthEmberMat, false, false);
+  addMergedStatic(houseGroup, woodFloorGeos, kit.woodFloorMat, true, true);
+  addMergedStatic(houseGroup, plasterBaseGeos, kit.plasterWallMat, false, true);
+  const permHandle = permanentSolid.build(kit.matteVertexMat, initialTheme, true, true);
+  if (permHandle) {
+    permHandle.mesh.matrixAutoUpdate = false;
+    permHandle.mesh.updateMatrix();
+    houseGroup.add(permHandle.mesh);
+    batchedHandles.push(permHandle);
+  }
 
-  // Build each of the 4 independent cutaway upper wall groups
-  const buildCutawayWallGroup = (name: string, b: WallBucketSet): THREE.Group => {
+  const buildCutawayWallGroup = (name: string, b: CutawayWallBuckets): THREE.Group => {
     const g = new THREE.Group();
     g.name = name;
-    addMergedTo(g, b.plaster, plasterWallMat, true, true);
-    addMergedTo(g, b.timber, darkTimberMat, true, true);
-    addMergedTo(g, b.stone, stonePlinthMat, true, true);
-    addMergedTo(g, b.shutter, tealAccentMat, true, false);
-    addMergedTo(g, b.sill, woodFloorMat, false, true);
-    addMergedTo(g, b.skyBackdrop, windowSkyMat, false, false);
-    addMergedTo(g, b.hillBackdrop, windowHillMat, false, false);
-    addMergedTo(g, b.glass, windowGlassMat, false, false);
-    addMergedTo(g, b.herbPot, herbPotMat, false, false);
-    addMergedTo(g, b.herbLeaf, herbLeafMat, false, false);
-    addMergedTo(g, b.parchment, parchmentMat, false, false);
-    addMergedTo(g, b.brass, brassMat, false, false);
+    addMergedStatic(g, b.plaster, kit.plasterWallMat, true, true);
+    const solidHandle = b.solid.build(kit.matteVertexMat, initialTheme, true, true);
+    if (solidHandle) {
+      solidHandle.mesh.matrixAutoUpdate = false;
+      solidHandle.mesh.updateMatrix();
+      g.add(solidHandle.mesh);
+      batchedHandles.push(solidHandle);
+    }
+    addMergedStatic(g, b.vista, kit.windowVistaMat, false, false);
+    addMergedStatic(g, b.glass, kit.windowGlassMat, false, false);
     houseGroup.add(g);
     return g;
   };
@@ -896,32 +1479,56 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   const eastWallUpper = buildCutawayWallGroup('casa_wall_east_upper', eastBuckets);
   const westWallUpper = buildCutawayWallGroup('casa_wall_west_upper', westBuckets);
 
-  // 5. Gently swaying hanging central lantern (merged static lantern parts)
-  const lanternPivot = new THREE.Group();
-  lanternPivot.position.set(0.15, 3.85, -0.55);
-  const lanternChain = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.025, 0.55, 6),
-    brassMat
+  // Heraldic Perceptrón Tapestry Banner hung cleanly proud (+6 cm) of West chimney breast (-5.19)
+  const chimneyBanner = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.08), kit.bannerMat);
+  chimneyBanner.rotation.y = Math.PI / 2;
+  chimneyBanner.position.set(-5.13, 2.42, 0.75);
+  westWallUpper.add(chimneyBanner);
+
+  // Soft diagonal window sunlight shafts + window-grid floor light pools (merged per wall!)
+  addMergedWindowSunbeamsToWall(northWallUpper, kit.sunbeamMat, kit.floorSunPatchMat, [
+    {
+      windowPos: new THREE.Vector3(-3.85, 2.28, -4.82),
+      inwardDir: new THREE.Vector3(0.22, 0, 1),
+      width: 1.75,
+    },
+    {
+      windowPos: new THREE.Vector3(3.55, 2.28, -4.82),
+      inwardDir: new THREE.Vector3(-0.18, 0, 1),
+      width: 1.95,
+    },
+  ]);
+  addMergedWindowSunbeamsToWall(westWallUpper, kit.sunbeamMat, kit.floorSunPatchMat, [
+    {
+      windowPos: new THREE.Vector3(-5.82, 2.24, -3.25),
+      inwardDir: new THREE.Vector3(1, 0, 0.16),
+      width: 1.55,
+    },
+  ]);
+
+  // Gently swaying Cozy Hanging Central Lantern (3 draw calls total)
+  const hangingLantern = createCozyHangingLantern(
+    kit.matteVertexMat,
+    initialTheme,
+    kit.lanternGlowMat,
+    kit.hearthHaloMat,
+    0.15,
+    4.02,
+    -0.55
   );
-  lanternChain.position.y = -0.28;
-  lanternPivot.add(lanternChain);
-  const lanternCap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.2, 6), darkTimberMat);
-  lanternCap.position.y = -0.58;
-  lanternPivot.add(lanternCap);
-  const lanternBulb = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.16, 0.13, 0.3, 6),
-    lanternGlowMat
-  );
-  lanternBulb.position.y = -0.78;
-  lanternPivot.add(lanternBulb);
-  houseGroup.add(lanternPivot);
+  if (hangingLantern.frameHandle) {
+    batchedHandles.push(hangingLantern.frameHandle);
+  }
+  houseGroup.add(hangingLantern.pivot);
 
   const resolvedHouse = assetManager.resolveSlot('diorama.cottage', () => houseGroup, {
     scopeId,
   });
   root.add(resolvedHouse.object);
 
-  // 6. Exterior pines placed cleanly clear of the expanded 12.4m x 10.7m cottage
+  // ============================================================================
+  // 6. EXTERIOR PINES FRAMING THE COTTAGE (Instanced -> 1 draw call)
+  // ============================================================================
   const treeCount = 8;
   const pineCanopyGeo = new THREE.ConeGeometry(0.82, 2.05, 6);
   const pineCanopyMat = new THREE.MeshStandardMaterial({
@@ -958,6 +1565,29 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   assetManager.trackInScope(scopeId, pineInstances);
   root.add(pineInstances);
 
+  const recolorAllBatches = () => {
+    const activeThemeCfg = kit.getTheme();
+    for (const h of batchedHandles) {
+      h.recolor(activeThemeCfg);
+    }
+  };
+
+  const syncAtmosphereAndLocalLights = () => {
+    const haloBoost = localLightRig.getProfile().shaderHaloBoost;
+    kit.updateSolarAtmosphere(
+      lastSunElevation,
+      lastGoldenFactor,
+      haloBoost,
+      lastSkyHorizonHex,
+      lastOvercastFactor
+    );
+    localLightRig.updateSolar(lastSunElevation, lastGoldenFactor);
+  };
+
+  syncAtmosphereAndLocalLights();
+
+  const skyScratch = new THREE.Color();
+
   return {
     zoneId: 'aldea_brisa_casa',
     root,
@@ -968,15 +1598,16 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
       return -0.23;
     },
     update(_dt: number, elapsed: number, reducedMotion: boolean): void {
+      kit.updateAnimation(elapsed, reducedMotion);
+      localLightRig.updateAnimation(elapsed, reducedMotion);
       if (reducedMotion) {
         return;
       }
       signalShard.rotation.y = elapsed * 1.15;
       signalShard.position.y = 1.46 + Math.sin(elapsed * 2.2) * 0.06;
-      lanternPivot.rotation.z = Math.sin(elapsed * 1.3) * 0.04;
+      hangingLantern.pivot.rotation.z = Math.sin(elapsed * 1.25) * 0.036;
     },
     updateCameraView(cameraPosition: THREE.Vector3, targetPosition: THREE.Vector3): void {
-      // Automatic 360° wall cutaway: hide any upper wall positioned between camera and Mito
       northWallUpper.visible = !(
         cameraPosition.z < -4.35 ||
         (cameraPosition.z < targetPosition.z - 1.1 && cameraPosition.z < -2.4)
@@ -991,23 +1622,60 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
       );
       southWallUpper.visible = !(cameraPosition.z > 2.75 && targetPosition.z < 3.45);
     },
+    updateSolarLighting(
+      sunDirection: THREE.Vector3,
+      _sunColor: THREE.Color,
+      skyBottomColor: THREE.Color,
+      _fogColor: THREE.Color,
+      goldenFactor: number,
+      overcastFactor = 0
+    ): void {
+      lastSunElevation = sunDirection.y;
+      lastGoldenFactor = goldenFactor;
+      lastOvercastFactor = overcastFactor;
+      skyScratch
+        .copy(skyBottomColor)
+        .lerp(new THREE.Color('#f7e4bc'), 0.35 + goldenFactor * 0.25);
+      lastSkyHorizonHex = `#${skyScratch.getHexString()}`;
+      syncAtmosphereAndLocalLights();
+    },
+    setInteriorArchetype(archetype: InteriorArchetypeId): void {
+      const nextTheme = kit.applyArchetype(archetype, variantSeed);
+      localLightRig.applyTheme(nextTheme);
+      recolorAllBatches();
+      applyPlankTints();
+      applyBookColors();
+    },
+    getInteriorArchetype(): InteriorArchetypeId {
+      return kit.archetype;
+    },
+    getInteriorVariantSeed(): number {
+      return variantSeed;
+    },
+    getLocalPointLightCount(): number {
+      return localLightRig.getActivePointLightCount();
+    },
+    getInteriorLightingBias() {
+      const t = kit.getTheme();
+      return {
+        sunTint: t.interiorSunTint,
+        bounceGround: t.interiorBounceGround,
+      };
+    },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
       grassMat.color.set(nextTheme.grassPrimary);
       strataMat.color.set(nextTheme.strataColors[0]);
-      rugMat.color.set(nextTheme.roofPrimary);
-      tealAccentMat.color.set(nextTheme.roofSecondary);
       pineCanopyMat.color.set(nextTheme.foliageTints[0]);
-      windowSkyMat.color.set(nextTheme.skyMid);
-      windowHillMat.color.set(nextTheme.grassSecondary);
     },
-    applyQuality(_quality: RenderQualityPreset): void {
-      // Interior poly count stays well under low-tier budget on every preset
+    applyQuality(quality: RenderQualityPreset): void {
+      localLightRig.applyQuality(quality, ctx.isSoftwareWebGL);
+      syncAtmosphereAndLocalLights();
     },
     getInstanceCount(): number {
       return treeCount + plankCount + bookCount + balusterCount;
     },
     dispose(): void {
-      // Geometry/material cleanup handled deterministically by WorldSceneManager + disposeScope
+      kit.disposeTextures();
     },
   };
 }

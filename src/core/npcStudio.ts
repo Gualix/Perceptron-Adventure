@@ -9,8 +9,24 @@
 import {
   CustomNpcDefinitionSchema,
   type CustomNpcDefinition,
+  type CustomNpcPalette,
   type CustomNpcStoryChapter,
 } from '../../packages/contracts/src/index';
+import {
+  HAIR_COLOR_OPTIONS,
+  OUTFIT_COLOR_OPTIONS,
+  SKIN_TONE_OPTIONS,
+  type AccessoryId,
+  type AvatarAppearance,
+  type HairstyleId,
+  type OutfitId,
+} from '../content/avatarCatalog';
+import {
+  clampBodyBuild,
+  clampBodyHeight,
+  createRandomizedAppearance,
+  sanitizeAppearance,
+} from './avatar';
 import { LITERAL_TEXT_PREFIX } from './i18n';
 import type {
   DialogueChoiceDef,
@@ -144,6 +160,102 @@ function literalKey(text: string): string {
   return `${LITERAL_TEXT_PREFIX}${text}`;
 }
 
+function hexToRgbTuple(hex: string): readonly [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return [128, 128, 128];
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return [
+    Number.isFinite(r) ? r : 128,
+    Number.isFinite(g) ? g : 128,
+    Number.isFinite(b) ? b : 128,
+  ];
+}
+
+function findNearestOptionId<TId extends string>(
+  hex: string,
+  options: readonly { readonly id: TId; readonly primaryHex: string }[],
+  fallback: TId
+): TId {
+  const [r, g, b] = hexToRgbTuple(hex);
+  let bestId = fallback;
+  let bestDist = Infinity;
+  for (const opt of options) {
+    if (!opt.primaryHex || !opt.primaryHex.startsWith('#')) continue;
+    const [or, og, ob] = hexToRgbTuple(opt.primaryHex);
+    const dist = (r - or) ** 2 + (g - og) ** 2 + (b - ob) ** 2;
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestId = opt.id;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * Derives a complete modular AvatarAppearance from an NPC's palette, preserving
+ * existing modularAppearance when present or mapping legacy NPC fields seamlessly.
+ */
+export function resolveNpcModularAppearance(palette: CustomNpcPalette): AvatarAppearance {
+  if (palette.modularAppearance) {
+    return sanitizeAppearance({
+      ...palette.modularAppearance,
+      bodyHeight: palette.bodyScale.height,
+      bodyBuild: palette.bodyScale.width,
+    });
+  }
+
+  const hairstyleMap: Record<NpcHairStyle, HairstyleId> = {
+    bun: 'half-up-braid',
+    bob: 'side-part-bob',
+    short_silver_crop: 'cropped-fade',
+    braid: 'twin-braids',
+    spiky: 'mito-spiky',
+  };
+  const outfitMap: Record<NpcOutfitStyle, OutfitId> = {
+    artisan_tunic: 'cartographer-tunic',
+    cardigan_blouse: 'scholar-robe',
+    coat: 'guardian-coat',
+    vest: 'sky-vest',
+  };
+  const accessory: AccessoryId =
+    palette.eyewear === 'half_rim_glasses' || palette.eyewear === 'round_glasses'
+      ? 'scholar-glasses'
+      : palette.earrings === 'gold_hoops' || palette.earrings === 'studs'
+        ? 'crystal-earrings'
+        : 'none';
+
+  return sanitizeAppearance({
+    hairstyle: hairstyleMap[palette.hairStyle] ?? 'mito-spiky',
+    hairColor: findNearestOptionId(palette.hairHex, HAIR_COLOR_OPTIONS, 'dark-espresso'),
+    eyebrowStyle: 'classic',
+    facialFeature: 'none',
+    eyeColor: 'breeze-green',
+    skinTone: findNearestOptionId(palette.skinHex, SKIN_TONE_OPTIONS, 'warm-peach'),
+    outfit: outfitMap[palette.outfitStyle] ?? 'cartographer-tunic',
+    outfitColor: findNearestOptionId(
+      palette.tunicHex,
+      OUTFIT_COLOR_OPTIONS.filter((o) => o.id !== 'default'),
+      'default'
+    ),
+    outfitPattern: 'solid',
+    pantsColor: 'slate-denim',
+    backGear:
+      palette.propKind === 'lantern_charm'
+        ? 'lantern-camp-pack'
+        : palette.propKind === 'archivist_tablet'
+          ? 'cartographer-scroll-pack'
+          : 'none',
+    footwear: 'trail-boots',
+    accessory,
+    accessoryColor: 'default',
+    materialFinish: 'matte-cloth',
+    bodyHeight: clampBodyHeight(palette.bodyScale.height),
+    bodyBuild: clampBodyBuild(palette.bodyScale.width),
+  });
+}
+
 export function sanitizeNpcIdSlug(raw: string): string {
   const cleaned = raw
     .toLowerCase()
@@ -190,6 +302,11 @@ export function createBlankCustomNpc(
       earrings: NPC_EARRING_STYLES[s % NPC_EARRING_STYLES.length]!,
       propKind: NPC_PROP_KINDS[s % NPC_PROP_KINDS.length]!,
       bodyScale: { height: 1.0, width: 1.0 },
+      modularAppearance: {
+        ...createRandomizedAppearance(s),
+        bodyHeight: 1.0,
+        bodyBuild: 1.0,
+      },
     },
     dialogue: {
       greeting:
@@ -220,8 +337,9 @@ export function randomizeCustomNpcAppearance(
   const s = Math.abs(Math.floor(seed)) || 7;
   const pick = <T>(arr: readonly T[], offset: number): T =>
     arr[(s + offset * 17) % arr.length]!;
-  const height = Number((0.92 + (s % 19) / 100).toFixed(2));
-  const width = Number((0.93 + ((s >> 3) % 15) / 100).toFixed(2));
+  const height = clampBodyHeight(0.86 + (s % 33) / 100);
+  const width = clampBodyBuild(0.84 + ((s >> 3) % 37) / 100);
+  const randomizedModular = createRandomizedAppearance(s);
 
   return CustomNpcDefinitionSchema.parse({
     ...npc,
@@ -240,6 +358,11 @@ export function randomizeCustomNpcAppearance(
       earrings: pick(NPC_EARRING_STYLES, 10),
       propKind: pick(NPC_PROP_KINDS, 11),
       bodyScale: { height, width },
+      modularAppearance: {
+        ...randomizedModular,
+        bodyHeight: height,
+        bodyBuild: width,
+      },
     },
   });
 }
@@ -321,6 +444,13 @@ export function customNpcToRuntimeNpcDef(def: CustomNpcDefinition): NpcDef {
       bodyScale: def.palette.bodyScale,
       personality: def.personality,
       propKind: def.palette.propKind,
+      modularAppearance: def.palette.modularAppearance
+        ? sanitizeAppearance({
+            ...def.palette.modularAppearance,
+            bodyHeight: def.palette.bodyScale.height,
+            bodyBuild: def.palette.bodyScale.width,
+          })
+        : undefined,
     },
   };
 }

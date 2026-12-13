@@ -18,6 +18,7 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Terminal,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -633,6 +634,38 @@ export function SettingsScreen({
                       inlineContent
                     >
                       {renderAudioSliders()}
+                    </SettingsCard>
+
+                    <SettingsCard
+                      id="settings-devmode-heading"
+                      icon={<Terminal className="h-4.5 w-4.5" aria-hidden="true" />}
+                      title={t('developerMode.title')}
+                      description={t('developerMode.desc')}
+                      inlineContent
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span
+                            id="developer-mode-label"
+                            className="block text-xs sm:text-sm font-semibold text-[var(--settings-ink)]"
+                          >
+                            {t('developerMode.switchLabel')}
+                          </span>
+                          <span className="block text-[11px] text-[var(--settings-ink-muted)] mt-0.5">
+                            {t('developerMode.shortcutHint')}
+                          </span>
+                        </div>
+                        <ToggleSwitch
+                          checked={settings.developerMode}
+                          ariaLabelledBy="developer-mode-label"
+                          testId="settings-developer-mode-switch"
+                          onToggle={() =>
+                            onUpdateSettings({
+                              developerMode: !settings.developerMode,
+                            })
+                          }
+                        />
+                      </div>
                     </SettingsCard>
                   </>
                 ) : null}

@@ -29,6 +29,7 @@ export interface AppSettings {
   readonly sfxVolume: number;
   readonly audioMuted: boolean;
   readonly telemetryConsent: boolean;
+  readonly developerMode: boolean;
 }
 
 export const VALID_PALETTES: readonly DioramaPalette[] = [
@@ -57,6 +58,7 @@ export function createDefaultSettings(prefersReducedMotion = false): AppSettings
     sfxVolume: 80,
     audioMuted: false,
     telemetryConsent: false,
+    developerMode: false,
   };
 }
 
@@ -135,5 +137,9 @@ export function sanitizeSettings(
       typeof record.telemetryConsent === 'boolean'
         ? record.telemetryConsent
         : defaults.telemetryConsent,
+    developerMode:
+      typeof record.developerMode === 'boolean'
+        ? record.developerMode
+        : defaults.developerMode,
   };
 }

@@ -28,9 +28,10 @@ import type {
   BlueprintPreviewController,
   BlueprintPreviewTelemetry,
   CameraAxisProjection2D,
+  WorldStudioInteriorPreviewConfig,
 } from '../../engine/worldBlueprintPreviewScene';
 
-export type { BlueprintPreviewTelemetry };
+export type { BlueprintPreviewTelemetry, WorldStudioInteriorPreviewConfig };
 
 interface WorldBlueprintViewport3DProps {
   readonly blueprint: WorldMapBlueprint;
@@ -47,6 +48,7 @@ interface WorldBlueprintViewport3DProps {
   readonly sculptBrushRadius?: number;
   readonly sculptBrushIntensity?: number;
   readonly onSculptStamp?: (stamp: WorldReliefStamp) => void;
+  readonly interiorPreview?: WorldStudioInteriorPreviewConfig;
   readonly reducedMotion?: boolean;
   readonly onTelemetry?: (telemetry: BlueprintPreviewTelemetry) => void;
   readonly onInspectPoint?: (point: WorldStudioTerrainInspection | null) => void;
@@ -85,6 +87,7 @@ export function WorldBlueprintViewport3D({
   sculptBrushRadius = 4.8,
   sculptBrushIntensity = 0.55,
   onSculptStamp,
+  interiorPreview,
   reducedMotion = false,
   onTelemetry,
   onInspectPoint,
@@ -107,6 +110,7 @@ export function WorldBlueprintViewport3D({
     radiusMeters: sculptBrushRadius,
     intensity: sculptBrushIntensity,
   });
+  const initialInteriorPreviewRef = useRef(interiorPreview);
   const initialReducedRef = useRef(reducedMotion);
   const onTelemetryRef = useRef(onTelemetry);
   const onInspectPointRef = useRef(onInspectPoint);
@@ -148,6 +152,7 @@ export function WorldBlueprintViewport3D({
           initialReticleVisible: initialReticleVisibleRef.current,
           initialReticleRadius: initialReticleRadiusRef.current,
           initialSculptConfig: initialSculptConfigRef.current,
+          initialInteriorPreview: initialInteriorPreviewRef.current,
           reducedMotion: initialReducedRef.current,
           onTelemetry: (next) => {
             if (!cancelled) {
@@ -221,6 +226,12 @@ export function WorldBlueprintViewport3D({
       intensity: sculptBrushIntensity,
     });
   }, [sculptEnabled, sculptBrushMode, sculptBrushRadius, sculptBrushIntensity]);
+
+  useEffect(() => {
+    if (interiorPreview) {
+      controllerRef.current?.setInteriorPreview(interiorPreview);
+    }
+  }, [interiorPreview]);
 
   const handleCameraModeChange = (nextMode: WorldStudioCameraMode) => {
     setCameraMode(nextMode);
@@ -305,7 +316,16 @@ export function WorldBlueprintViewport3D({
           />
         </div>
 
-        {sculptEnabled && navMode === 'select' ? (
+        {interiorPreview?.enabled ? (
+          <div
+            data-testid="world-gen-interior-badge"
+            className="rounded-lg border border-amber-400/40 bg-[#2b1f15]/90 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 shadow-md"
+          >
+            {t('worldStudioInterior.interiorMode')} ·{' '}
+            {t(`developerMode.interiorThemes.${interiorPreview.archetype}`)} · #
+            {interiorPreview.seed}
+          </div>
+        ) : sculptEnabled && navMode === 'select' ? (
           <div
             data-testid="world-gen-sculpt-hint"
             className="rounded-lg border border-[#3d6488] bg-[#142334]/92 px-2.5 py-1.5 text-[11px] font-semibold text-[#bde0fe] shadow-md"
@@ -358,7 +378,7 @@ export function WorldBlueprintViewport3D({
       </div>
 
       {/* Subtle Terrain Inspection Coordinates Pill (Bottom-Left) */}
-      {hoverPoint ? (
+      {hoverPoint && !interiorPreview?.enabled ? (
         <div className="pointer-events-none absolute bottom-16 sm:bottom-4 left-3 z-10 rounded-lg border border-[#2c435a] bg-[#142231]/92 px-2.5 py-1 text-[11px] font-medium text-slate-200 tabular-nums shadow-md">
           X {hoverPoint.x.toFixed(1)} · Y {hoverPoint.y.toFixed(2)} m · Z{' '}
           {hoverPoint.z.toFixed(1)} ·{' '}

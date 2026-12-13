@@ -81,6 +81,7 @@ import {
 } from '../content/avatarCatalog';
 import { DEFAULT_PROTAGONIST } from '../content/prototypeData';
 import { ProtagonistStudio3D } from '../components/avatar/ProtagonistStudio3D';
+import { BodyProportionsControls } from '../components/avatar/BodyProportionsControls';
 import {
   EyebrowThumbnail,
   FacialFeatureThumbnail,
@@ -182,11 +183,13 @@ export function CharacterCreatorScreen({
   const [randomCount, setRandomCount] = useState(1);
   const [touchedName, setTouchedName] = useState(false);
   const [presetsOpen, setPresetsOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [draftToast, setDraftToast] = useState<DraftToastState | null>(() =>
     initialDraft ? { kind: 'restored', visible: true, nonce: 1 } : null
   );
   const nameInputRef = useRef<HTMLInputElement | null>(null);
   const panelScrollRef = useRef<HTMLDivElement | null>(null);
+  const actionsDockRef = useRef<HTMLDivElement | null>(null);
   const skipNextAutosaveRef = useRef(true);
   const confirmedOrDiscardedRef = useRef(false);
   const autosaveTimerRef = useRef<number | null>(null);
@@ -433,6 +436,31 @@ export function CharacterCreatorScreen({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [canUndo, handleUndo]);
+
+  // Dismiss stage poses & gestures popover on outside click or Escape
+  useEffect(() => {
+    if (!actionsMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        actionsDockRef.current &&
+        event.target instanceof Node &&
+        !actionsDockRef.current.contains(event.target)
+      ) {
+        setActionsMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActionsMenuOpen(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [actionsMenuOpen]);
 
   const getValidationMessage = (code: NameValidationErrorCode | null): string | null => {
     if (!code) return null;
@@ -681,6 +709,7 @@ export function CharacterCreatorScreen({
         return [
           { id: 'hairstyle', label: t('creator.sections.hairstyle') },
           { id: 'hairColor', label: t('creator.sections.hairColor') },
+          { id: 'proportions', label: t('creatorStudio.bodyProportionsTitle') },
           { id: 'eyebrowStyle', label: t('creator.sections.eyebrowStyle') },
           { id: 'facialFeature', label: t('creator.sections.facialFeature') },
           { id: 'eyeColor', label: t('creator.sections.eyeColor') },
@@ -895,14 +924,117 @@ export function CharacterCreatorScreen({
           {/* Spacer keeping bottom controls cleanly below the floating island */}
           <div className="flex-1" />
 
-          {/* Bottom Floating Camera Angle, Pose, and Live Emote Controls (Never Clipped) */}
-          <div className="pointer-events-auto relative z-20 flex w-full max-w-full flex-col items-center gap-2 px-3 pb-3 sm:pb-4">
-            <div className="flex max-w-full flex-wrap items-center justify-center gap-2">
-              {/* Angle Segmented Control: Frontal | 3/4 | Espalda */}
+          {/* Single Compact Bottom Stage Dock (Camera Angles + Collapsible Poses & Gestures Popover) */}
+          <div
+            ref={actionsDockRef}
+            data-testid="creator-stage-dock"
+            className="pointer-events-auto relative z-20 flex w-full max-w-full flex-col items-center gap-1.5 px-3 pb-3 sm:pb-4"
+          >
+            {actionsMenuOpen ? (
+              <div
+                data-testid="creator-actions-popover"
+                role="region"
+                aria-label={t('creatorStudio.actionsMenuAria')}
+                className="creator-stage-pill mb-1 flex w-full max-w-[440px] flex-col gap-2.5 rounded-2xl p-3 shadow-[0_14px_34px_rgba(4,12,28,0.55)]"
+              >
+                {/* Pose Row */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[10.5px] font-bold tracking-[0.12em] text-[#8bc2f5] uppercase">
+                    {t('creatorStudio.viewPoseTitle')}
+                  </span>
+                  <div
+                    role="group"
+                    aria-label={t('creatorStudio.viewPoseTitle')}
+                    className="inline-flex flex-wrap items-center gap-1"
+                  >
+                    {POSES.map((item) => {
+                      const isActive = pose === item;
+                      const Icon =
+                        item === 'idle' ? Play : item === 'walk' ? Footprints : Wind;
+                      return (
+                        <button
+                          key={item}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => handleSelectPose(item)}
+                          className={`inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                            isActive
+                              ? 'creator-stage-seg-active'
+                              : 'text-slate-200 hover:bg-white/10 hover:text-white'
+                          }`}
+                        >
+                          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t(`creator.poses.${item}`)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div aria-hidden="true" className="h-px bg-white/12" />
+
+                {/* Emotes & Loop Row */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold tracking-[0.12em] text-[#8bc2f5] uppercase">
+                      {t('creatorStudio.emotesTitle')}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={reducedMotion}
+                      aria-pressed={loopEmote && !reducedMotion}
+                      aria-label={t('creatorStudio.emoteLoopAria')}
+                      onClick={handleToggleEmoteLoop}
+                      data-testid="creator-emote-loop"
+                      className={`inline-flex min-h-[28px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                        loopEmote && !reducedMotion
+                          ? 'bg-[#f0c46c]/24 text-[#fbe09b] ring-1 ring-[#f0c46c]/65'
+                          : 'bg-white/6 text-slate-300 hover:bg-white/12 hover:text-white'
+                      }`}
+                    >
+                      <Repeat className="h-3 w-3" aria-hidden="true" />
+                      <span>{t('creatorStudio.emoteLoopToggle')}</span>
+                    </button>
+                  </div>
+
+                  <div
+                    role="group"
+                    aria-label={t('creatorStudio.emotesTitle')}
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {EMOTES.map((emoteId) => {
+                      const isLoopingThis =
+                        loopEmote && !reducedMotion && activeLoopAction === emoteId;
+                      return (
+                        <button
+                          key={emoteId}
+                          type="button"
+                          disabled={reducedMotion}
+                          aria-pressed={isLoopingThis}
+                          onClick={() => handleTriggerEmote(emoteId)}
+                          data-testid={`creator-emote-${emoteId}`}
+                          className={`inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
+                            isLoopingThis
+                              ? 'creator-stage-seg-active'
+                              : 'bg-white/6 text-slate-200 hover:bg-white/14 hover:text-white'
+                          }`}
+                        >
+                          {getEmoteIcon(emoteId)}
+                          <span>{t(`creatorStudio.emotes.${emoteId}`)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : null}
+
+            {/* Unified Compact Single Bar: Camera Angles + Poses & Gestures Trigger */}
+            <div className="creator-stage-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full p-1">
               <div
                 role="group"
                 aria-label={t('creatorStudio.viewCameraTitle')}
-                className="creator-stage-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full p-1"
+                className="inline-flex items-center gap-1"
               >
                 {ANGLES.map((item) => {
                   const isActive = angle === item;
@@ -912,7 +1044,7 @@ export function CharacterCreatorScreen({
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => setAngle(item)}
-                      className={`min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-4 ${
+                      className={`min-h-[34px] shrink-0 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors sm:px-3.5 ${
                         isActive
                           ? 'creator-stage-seg-active'
                           : 'text-slate-200 hover:text-white'
@@ -924,91 +1056,40 @@ export function CharacterCreatorScreen({
                 })}
               </div>
 
-              {/* Pose Segmented Control: Reposo | Caminar | Correr */}
-              <div
-                role="group"
-                aria-label={t('creatorStudio.viewPoseTitle')}
-                className="creator-stage-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full p-1"
-              >
-                {POSES.map((item) => {
-                  const isActive = pose === item;
-                  const Icon =
-                    item === 'idle' ? Play : item === 'walk' ? Footprints : Wind;
-                  return (
-                    <button
-                      key={item}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => handleSelectPose(item)}
-                      className={`inline-flex min-h-[36px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors sm:px-4 ${
-                        isActive
-                          ? 'creator-stage-seg-active'
-                          : 'text-slate-200 hover:text-white'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{t(`creator.poses.${item}`)}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Live Emote, Jump & Continuous Loop Action Row */}
-            <div
-              role="group"
-              aria-label={t('creatorStudio.emotesTitle')}
-              className="creator-stage-pill inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-full p-1"
-            >
-              {EMOTES.map((emoteId) => {
-                const isLoopingThis =
-                  loopEmote && !reducedMotion && activeLoopAction === emoteId;
-                return (
-                  <button
-                    key={emoteId}
-                    type="button"
-                    disabled={reducedMotion}
-                    aria-pressed={isLoopingThis}
-                    onClick={() => handleTriggerEmote(emoteId)}
-                    data-testid={`creator-emote-${emoteId}`}
-                    className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                      isLoopingThis
-                        ? 'creator-stage-seg-active'
-                        : 'text-slate-200 hover:bg-white/12 hover:text-white'
-                    }`}
-                  >
-                    {getEmoteIcon(emoteId)}
-                    <span>{t(`creatorStudio.emotes.${emoteId}`)}</span>
-                  </button>
-                );
-              })}
-
-              <span
-                aria-hidden="true"
-                className="mx-0.5 hidden h-5 w-px bg-white/18 sm:inline-block"
-              />
+              <span aria-hidden="true" className="mx-0.5 h-5 w-px bg-white/18" />
 
               <button
                 type="button"
-                disabled={reducedMotion}
-                aria-pressed={loopEmote && !reducedMotion}
-                aria-label={t('creatorStudio.emoteLoopAria')}
-                onClick={handleToggleEmoteLoop}
-                data-testid="creator-emote-loop"
-                className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-45 ${
-                  loopEmote && !reducedMotion
-                    ? 'bg-[#f0c46c]/24 text-[#fbe09b] ring-1 ring-[#f0c46c]/65'
-                    : 'text-slate-300 hover:bg-white/12 hover:text-white'
+                aria-expanded={actionsMenuOpen}
+                aria-label={t('creatorStudio.actionsMenuAria')}
+                data-testid="creator-actions-toggle"
+                onClick={() => setActionsMenuOpen((open) => !open)}
+                className={`inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  actionsMenuOpen
+                    ? 'creator-stage-seg-active'
+                    : 'text-slate-100 hover:bg-white/12 hover:text-white'
                 }`}
               >
-                <Repeat className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{t('creatorStudio.emoteLoopToggle')}</span>
+                <Sparkles className="h-3.5 w-3.5 text-[#f0c46c]" aria-hidden="true" />
+                <span>{t('creatorStudio.actionsMenuButton')}</span>
+                {pose !== 'idle' || (loopEmote && activeLoopAction) ? (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[#8be030]"
+                  />
+                ) : null}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                    actionsMenuOpen ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
             </div>
 
             {/* Subtle interaction hint */}
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-white/90 drop-shadow-[0_1px_6px_rgba(4,14,34,0.8)]">
-              <Mouse className="h-3.5 w-3.5" aria-hidden="true" />
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-white/85 drop-shadow-[0_1px_6px_rgba(4,14,34,0.8)]">
+              <Mouse className="h-3 w-3" aria-hidden="true" />
               <span>{t('creatorStudio.dragAndZoomHint')}</span>
             </p>
           </div>
@@ -1233,6 +1314,22 @@ export function CharacterCreatorScreen({
                     appearance.hairColor,
                     (id) => updateAppearance('hairColor', id)
                   )}
+                </div>
+
+                {/* ALTURA Y COMPLEXIÓN (Estatura y silueta anatómica) */}
+                <div data-creator-section="proportions" className="space-y-2.5">
+                  {renderSectionHeader(
+                    t('creatorStudio.bodyProportionsTitle'),
+                    `${Math.round((appearance.bodyHeight ?? 1) * 100)}% · ${Math.round((appearance.bodyBuild ?? 1) * 100)}%`
+                  )}
+                  <BodyProportionsControls
+                    bodyHeight={appearance.bodyHeight}
+                    bodyBuild={appearance.bodyBuild}
+                    onChangeHeight={(h) => updateAppearance('bodyHeight', h)}
+                    onChangeBuild={(b) => updateAppearance('bodyBuild', b)}
+                    testIdPrefix="creator-body"
+                    t={t}
+                  />
                 </div>
 
                 {/* CEJAS Close-Up Visual Cards */}

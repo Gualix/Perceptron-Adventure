@@ -11,6 +11,7 @@ import { E29_NPC_STUDIO_LOCALE_ADDITIONS } from './e29NpcStudio';
 import { E31_AUDIO_LOCALE_ADDITIONS } from './e31Audio';
 import { WEATHER_LOCALE_ADDITIONS } from './weatherLocales';
 import { TITLE_MENU_LOCALE_ADDITIONS } from './titleMenuLocales';
+import { HUD_DEV_LOCALE_ADDITIONS } from './hudDevLocales';
 import { enCatalog } from './en';
 import { esCatalog } from './es';
 import { hiCatalog } from './hi';
@@ -57,7 +58,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E29_NPC_STUDIO_LOCALE_ADDITIONS.es,
     E31_AUDIO_LOCALE_ADDITIONS.es,
     WEATHER_LOCALE_ADDITIONS.es,
-    TITLE_MENU_LOCALE_ADDITIONS.es
+    TITLE_MENU_LOCALE_ADDITIONS.es,
+    HUD_DEV_LOCALE_ADDITIONS.es
   ),
   en: mergeAll(
     enCatalog,
@@ -72,7 +74,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E29_NPC_STUDIO_LOCALE_ADDITIONS.en,
     E31_AUDIO_LOCALE_ADDITIONS.en,
     WEATHER_LOCALE_ADDITIONS.en,
-    TITLE_MENU_LOCALE_ADDITIONS.en
+    TITLE_MENU_LOCALE_ADDITIONS.en,
+    HUD_DEV_LOCALE_ADDITIONS.en
   ),
   'pt-BR': mergeAll(
     ptBrCatalog,
@@ -87,7 +90,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E29_NPC_STUDIO_LOCALE_ADDITIONS['pt-BR'],
     E31_AUDIO_LOCALE_ADDITIONS['pt-BR'],
     WEATHER_LOCALE_ADDITIONS['pt-BR'],
-    TITLE_MENU_LOCALE_ADDITIONS['pt-BR']
+    TITLE_MENU_LOCALE_ADDITIONS['pt-BR'],
+    HUD_DEV_LOCALE_ADDITIONS['pt-BR']
   ),
   ja: mergeAll(
     jaCatalog,
@@ -102,7 +106,8 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E29_NPC_STUDIO_LOCALE_ADDITIONS.ja,
     E31_AUDIO_LOCALE_ADDITIONS.ja,
     WEATHER_LOCALE_ADDITIONS.ja,
-    TITLE_MENU_LOCALE_ADDITIONS.ja
+    TITLE_MENU_LOCALE_ADDITIONS.ja,
+    HUD_DEV_LOCALE_ADDITIONS.ja
   ),
   hi: mergeAll(
     hiCatalog,
@@ -117,6 +122,7 @@ export const LOCALE_CATALOGS: Readonly<Record<LocaleCode, TranslationCatalog>> =
     E29_NPC_STUDIO_LOCALE_ADDITIONS.hi,
     E31_AUDIO_LOCALE_ADDITIONS.hi,
     WEATHER_LOCALE_ADDITIONS.hi,
-    TITLE_MENU_LOCALE_ADDITIONS.hi
+    TITLE_MENU_LOCALE_ADDITIONS.hi,
+    HUD_DEV_LOCALE_ADDITIONS.hi
   ),
 };

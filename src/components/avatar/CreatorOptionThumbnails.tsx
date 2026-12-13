@@ -11,7 +11,7 @@ import type {
   ResolvedAccessoryPalette,
 } from '../../content/avatarCatalog';
 
-function LowPolyHairShape({
+function LowPolyHairBackLayer({
   id,
   hairHex,
   shadeHex,
@@ -24,181 +24,364 @@ function LowPolyHairShape({
     case 'mito-spiky':
       return (
         <g>
-          <polygon
-            points="19,33 21,21 26,17 31,18 35,14 43,14 48,17 55,16 60,21 62,31 57,35 23,35"
-            fill={hairHex}
-          />
-          <polygon
-            points="23,29 29,21 38,23 47,19 57,24 56,32 24,32"
-            fill={shadeHex}
-            opacity="0.44"
-          />
-          <polygon points="27,27 34,19 42,22 50,19 55,26 54,30 28,30" fill={hairHex} />
+          <polygon points="18,38 22,22 58,22 62,38 56,44 24,44" fill={shadeHex} />
+          <polygon points="15,28 24,18 28,28" fill={shadeHex} />
+          <polygon points="65,28 56,18 52,28" fill={shadeHex} />
         </g>
       );
     case 'short-curly':
       return (
         <g>
-          <polygon points="21,28 24,18 33,16 36,26 28,32" fill={hairHex} />
-          <polygon points="31,22 40,12 49,22 46,30 34,30" fill={hairHex} />
-          <polygon points="44,26 47,16 56,18 59,28 52,32" fill={shadeHex} />
-          <polygon points="22,26 30,22 39,27 48,22 58,26 55,33 25,33" fill={hairHex} />
-          <polygon points="29,21 38,16 44,23 36,26" fill={shadeHex} opacity="0.38" />
+          <polygon
+            points="16,35 19,21 29,15 51,15 61,21 64,35 58,43 22,43"
+            fill={shadeHex}
+          />
         </g>
       );
     case 'wavy-shoulder':
       return (
         <g>
+          {/* Flowing shoulder-length rear waves behind neck & ears */}
           <polygon
-            points="18,62 17,28 24,14 40,11 56,14 63,28 62,62 53,58 54,32 40,26 26,32 27,58"
-            fill={hairHex}
-          />
-          <polygon
-            points="21,30 34,20 40,25 46,20 59,30 55,35 40,29 25,35"
+            points="14,66 17,44 16,26 25,13 55,13 64,26 63,44 66,66 54,68 48,60 32,60 26,68"
             fill={shadeHex}
-            opacity="0.45"
           />
-          <polygon points="54,34 62,34 62,62 53,58" fill={shadeHex} opacity="0.35" />
+          <polygon points="14,66 19,48 25,52 24,67" fill={hairHex} opacity="0.65" />
+          <polygon points="66,66 61,48 55,52 56,67" fill={hairHex} opacity="0.55" />
         </g>
       );
     case 'braided-crown':
       return (
         <g>
-          {/* Halo braid segments */}
-          <polygon
-            points="21,28 28,15 40,12 52,15 59,28 54,28 40,20 26,28"
-            fill={shadeHex}
-          />
-          <polygon points="24,25 32,16 40,15 48,16 56,25 52,30 28,30" fill={hairHex} />
-          <circle cx="29" cy="20" r="3.2" fill={hairHex} />
-          <circle cx="40" cy="17" r="3.4" fill={shadeHex} />
-          <circle cx="51" cy="20" r="3.2" fill={hairHex} />
-          {/* Side wisps */}
-          <polygon points="22,28 27,28 25,38 21,36" fill={shadeHex} />
-          <polygon points="53,28 58,28 59,36 55,38" fill={shadeHex} />
+          <polygon points="20,42 22,22 58,22 60,42 54,48 26,48" fill={shadeHex} />
         </g>
       );
     case 'cropped-fade':
       return (
         <g>
-          <polygon points="23,31 24,18 40,14 56,18 57,31 53,27 27,27" fill={hairHex} />
-          <polygon
-            points="26,20 34,15 41,20 48,15 54,20 54,28 26,28"
-            fill={shadeHex}
-            opacity="0.48"
-          />
+          <polygon points="22,38 24,20 56,20 58,38 55,42 25,42" fill={shadeHex} />
         </g>
       );
     case 'high-ponytail':
       return (
         <g>
-          <polygon points="48,14 64,20 68,42 57,44 53,24" fill={shadeHex} />
-          <polygon points="51,18 62,24 64,38 56,37" fill={hairHex} opacity="0.7" />
-          <polygon points="22,33 23,18 40,14 57,18 58,33 53,29 27,29" fill={hairHex} />
-          <circle cx="48" cy="15" r="4" fill="#e6b84c" />
+          {/* High arched ponytail cascading cleanly behind the right side */}
+          <polygon
+            points="44,11 58,10 68,22 69,46 61,56 54,49 57,30 48,20"
+            fill={shadeHex}
+          />
+          <polygon
+            points="48,14 58,15 64,26 64,43 58,48 58,28"
+            fill={hairHex}
+            opacity="0.72"
+          />
+          {/* Gold ribbon tie */}
+          <polygon points="45,10 53,12 51,18 43,16" fill="#e6b84c" />
         </g>
       );
     case 'side-part-bob':
       return (
         <g>
+          {/* Sleek chin-length angled bob behind jaw */}
           <polygon
-            points="19,50 19,25 26,13 42,12 56,15 61,26 60,50 53,48 54,30 33,26 26,33 27,48"
-            fill={hairHex}
+            points="17,55 18,26 26,13 54,13 62,26 63,55 54,58 26,58"
+            fill={shadeHex}
           />
-          <polygon points="24,25 44,17 58,28 54,33 24,31" fill={shadeHex} opacity="0.4" />
+          <polygon points="17,55 21,36 26,38 25,57" fill={hairHex} opacity="0.55" />
+          <polygon points="63,55 59,36 54,38 55,57" fill={hairHex} opacity="0.45" />
         </g>
       );
     case 'twin-buns':
       return (
         <g>
-          <polygon points="14,19 20,12 27,17 25,26 16,26" fill={hairHex} />
-          <polygon points="53,17 60,12 66,19 64,26 55,26" fill={shadeHex} />
-          <circle cx="23" cy="23" r="3" fill="#e6b84c" />
-          <circle cx="57" cy="23" r="3" fill="#e6b84c" />
+          {/* Left & right high faceted buns with golden ties */}
+          <polygon points="10,21 17,11 26,14 26,25 17,28 11,25" fill={hairHex} />
           <polygon
-            points="22,33 24,18 40,16 56,18 58,33 53,29 40,26 27,29"
-            fill={hairHex}
+            points="11,25 17,28 26,25 22,19 13,20"
+            fill={shadeHex}
+            opacity="0.45"
           />
+          <polygon points="70,21 63,11 54,14 54,25 63,28 69,25" fill={hairHex} />
+          <polygon
+            points="69,25 63,28 54,25 58,19 67,20"
+            fill={shadeHex}
+            opacity="0.55"
+          />
+          <rect x="20" y="21" width="6" height="4" rx="1.5" fill="#e6b84c" />
+          <rect x="54" y="21" width="6" height="4" rx="1.5" fill="#e6b84c" />
+          <polygon points="21,40 23,20 57,20 59,40 54,44 26,44" fill={shadeHex} />
         </g>
       );
     case 'layered-wolf':
       return (
         <g>
-          {/* Back feathered nape */}
-          <polygon points="15,58 20,38 60,38 65,58 55,54 40,60 25,54" fill={shadeHex} />
-          {/* Crown + choppy fringe + cheek flares */}
+          {/* Feathered flared wolf-cut nape & mullet layers strictly BEHIND neck & jaw */}
           <polygon
-            points="16,44 20,24 28,12 40,15 52,12 60,24 64,44 54,42 54,30 46,34 40,27 34,34 26,30 26,42"
+            points="11,62 18,46 15,34 22,16 58,16 65,34 62,46 69,62 56,64 51,58 29,58 24,64"
+            fill={shadeHex}
+          />
+          {/* Subtle flared outer feather tips */}
+          <polygon points="11,62 17,48 24,54 20,63" fill={hairHex} opacity="0.65" />
+          <polygon points="69,62 63,48 56,54 60,63" fill={hairHex} opacity="0.55" />
+        </g>
+      );
+    case 'twin-braids':
+      return (
+        <g>
+          {/* Back cap + twin woven side braids behind shoulders */}
+          <polygon points="20,42 23,18 57,18 60,42" fill={shadeHex} />
+          {/* Left braid */}
+          <polygon points="16,38 24,38 22,68 15,66" fill={shadeHex} />
+          <polygon points="16,42 23,40 23,46 16,48" fill={hairHex} />
+          <polygon points="16,50 23,48 22,54 15,56" fill={hairHex} />
+          <polygon points="15,58 22,56 21,62 15,63" fill={hairHex} opacity="0.85" />
+          <rect x="15.5" y="61.5" width="6.5" height="3" rx="1" fill="#e6b84c" />
+          {/* Right braid */}
+          <polygon points="56,38 64,38 65,66 58,68" fill={shadeHex} />
+          <polygon points="57,40 64,42 64,48 57,46" fill={hairHex} />
+          <polygon points="57,48 64,50 65,56 58,54" fill={hairHex} />
+          <polygon points="58,56 65,58 65,63 59,62" fill={hairHex} opacity="0.85" />
+          <rect x="58" y="61.5" width="6.5" height="3" rx="1" fill="#e6b84c" />
+        </g>
+      );
+    case 'curtain-bangs':
+      return (
+        <g>
+          <polygon points="18,45 21,18 59,18 62,45 55,49 25,49" fill={shadeHex} />
+        </g>
+      );
+    case 'explorer-locs':
+      return (
+        <g>
+          {/* Bundled shoulder-length locs behind jaw & shoulders */}
+          <rect x="13" y="28" width="6.5" height="37" rx="3" fill={shadeHex} />
+          <rect x="19" y="25" width="6.5" height="36" rx="3" fill={hairHex} />
+          <rect x="60.5" y="28" width="6.5" height="37" rx="3" fill={shadeHex} />
+          <rect x="54.5" y="25" width="6.5" height="36" rx="3" fill={hairHex} />
+          {/* Golden loc bead cuffs */}
+          <rect x="13" y="49" width="6.5" height="3.5" rx="1" fill="#e6b84c" />
+          <rect x="19" y="53" width="6.5" height="3.2" rx="1" fill="#e6b84c" />
+          <rect x="60.5" y="49" width="6.5" height="3.5" rx="1" fill="#e6b84c" />
+          <rect x="54.5" y="53" width="6.5" height="3.2" rx="1" fill="#e6b84c" />
+        </g>
+      );
+    case 'half-up-braid':
+      return (
+        <g>
+          {/* Loose lower shoulder hair flowing cleanly behind shoulders */}
+          <polygon
+            points="16,64 19,30 61,30 64,64 53,66 49,58 31,58 27,66"
+            fill={shadeHex}
+          />
+          <polygon points="16,64 21,42 26,44 25,65" fill={hairHex} opacity="0.52" />
+          <polygon points="64,64 59,42 54,44 55,65" fill={hairHex} opacity="0.44" />
+        </g>
+      );
+    case 'windswept-waves':
+      return (
+        <g>
+          {/* Dramatic wind-swept trailing waves flowing right behind head */}
+          <polygon
+            points="22,38 24,14 55,12 71,22 68,36 72,49 58,52 54,38"
+            fill={shadeHex}
+          />
+          <polygon points="54,22 69,24 66,35 55,34" fill={hairHex} opacity="0.7" />
+          <polygon points="55,37 70,39 66,49 56,47" fill={hairHex} opacity="0.55" />
+        </g>
+      );
+  }
+}
+
+function LowPolyHairFrontLayer({
+  id,
+  hairHex,
+  shadeHex,
+}: {
+  readonly id: HairstyleId;
+  readonly hairHex: string;
+  readonly shadeHex: string;
+}) {
+  switch (id) {
+    case 'mito-spiky':
+      return (
+        <g>
+          {/* Sculpted beveled adventurer crest — organic facets, zero sharp needles */}
+          <polygon
+            points="19,34 20,21 28,13 38,10 50,12 59,19 61,34 55,33 53,27 46,31 39,26 32,31 26,27 24,33"
             fill={hairHex}
           />
           <polygon
-            points="22,26 32,18 40,24 48,18 58,26 54,31 26,31"
+            points="26,21 38,13 51,16 56,24 46,27 38,23 30,27"
             fill={shadeHex}
-            opacity="0.4"
+            opacity="0.34"
+          />
+          <polygon points="29,19 39,12 48,16 42,22 33,21" fill="#ffffff" opacity="0.16" />
+        </g>
+      );
+    case 'short-curly':
+      return (
+        <g>
+          {/* Layered faceted curly puffs framing crown & temples */}
+          <polygon points="18,32 20,20 29,15 35,23 28,31" fill={hairHex} />
+          <polygon points="28,22 36,11 46,11 52,22 45,29 35,29" fill={hairHex} />
+          <polygon points="45,23 51,15 60,20 62,32 52,31" fill={hairHex} />
+          <polygon
+            points="22,29 30,23 40,28 50,23 58,29 55,33 48,30 40,33 32,30 25,33"
+            fill={shadeHex}
+            opacity="0.42"
+          />
+          <polygon points="34,16 40,12 46,16 43,21 37,21" fill="#ffffff" opacity="0.16" />
+        </g>
+      );
+    case 'wavy-shoulder':
+      return (
+        <g>
+          {/* Soft parted crown + gentle cheek-framing waves */}
+          <polygon
+            points="18,46 19,24 27,13 40,11 53,13 61,24 62,46 56,43 55,29 45,24 40,21 35,24 25,29 24,43"
+            fill={hairHex}
+          />
+          <polygon
+            points="25,23 40,14 55,23 52,28 40,20 28,28"
+            fill={shadeHex}
+            opacity="0.32"
+          />
+        </g>
+      );
+    case 'braided-crown':
+      return (
+        <g>
+          {/* Distinct woven halo crown braid across forehead */}
+          <polygon points="21,32 23,18 40,14 57,18 59,32 54,29 26,29" fill={hairHex} />
+          {/* Woven crown braid links */}
+          <polygon points="20,26 26,18 32,20 27,28" fill={shadeHex} />
+          <polygon
+            points="28,20 35,14 42,17 35,23"
+            fill={hairHex}
+            stroke={shadeHex}
+            strokeWidth="1"
+          />
+          <polygon points="38,16 45,14 52,20 45,23" fill={shadeHex} />
+          <polygon
+            points="48,20 54,18 60,26 53,28"
+            fill={hairHex}
+            stroke={shadeHex}
+            strokeWidth="1"
+          />
+          {/* Golden pin accent */}
+          <circle cx="51" cy="21" r="2.6" fill="#e6b84c" />
+          {/* Delicate temple wisps */}
+          <polygon points="21,31 25,30 23,41 19,38" fill={hairHex} />
+          <polygon points="59,31 55,30 57,41 61,38" fill={hairHex} />
+        </g>
+      );
+    case 'cropped-fade':
+      return (
+        <g>
+          {/* Short faded temple taper + crisp flat-topped cropped deck */}
+          <polygon points="22,34 23,24 27,25 26,34" fill={shadeHex} opacity="0.55" />
+          <polygon points="58,34 57,24 53,25 54,34" fill={shadeHex} opacity="0.55" />
+          <polygon points="24,27 25,16 40,13 55,16 56,27 52,26 28,26" fill={hairHex} />
+          <polygon points="27,19 40,15 53,19 51,24 29,24" fill="#ffffff" opacity="0.14" />
+        </g>
+      );
+    case 'high-ponytail':
+      return (
+        <g>
+          {/* Neat pulled-back crown hairline */}
+          <polygon
+            points="21,34 23,18 40,13 57,18 59,34 54,29 40,26 26,29"
+            fill={hairHex}
+          />
+          <polygon
+            points="27,20 40,15 53,20 49,25 31,25"
+            fill={shadeHex}
+            opacity="0.28"
+          />
+        </g>
+      );
+    case 'side-part-bob':
+      return (
+        <g>
+          {/* Asymmetric 70/30 swept bob crown + cheek tuck */}
+          <polygon
+            points="19,44 20,23 27,13 42,12 55,15 61,25 60,44 55,42 54,29 36,24 26,32 25,42"
+            fill={hairHex}
+          />
+          {/* Deep side-part sweep */}
+          <polygon
+            points="24,28 32,16 55,21 53,28 35,24"
+            fill={shadeHex}
+            opacity="0.34"
+          />
+        </g>
+      );
+    case 'twin-buns':
+      return (
+        <g>
+          {/* Center-parted neat fringe framing brow */}
+          <polygon
+            points="21,34 23,18 40,15 57,18 59,34 54,29 41,25 39,25 26,29"
+            fill={hairHex}
+          />
+          <line x1="40" y1="15" x2="40" y2="25" stroke={shadeHex} strokeWidth="1.6" />
+        </g>
+      );
+    case 'layered-wolf':
+      return (
+        <g>
+          {/* Choppy textured crown + wispy cheek-framing bangs — face stays 100% clear */}
+          <polygon
+            points="18,41 20,22 29,12 40,14 51,12 60,22 62,41 56,39 54,28 47,31 40,25 33,31 26,28 24,39"
+            fill={hairHex}
+          />
+          <polygon
+            points="24,23 33,16 40,21 47,16 56,23 52,27 40,23 28,27"
+            fill={shadeHex}
+            opacity="0.34"
           />
         </g>
       );
     case 'twin-braids':
       return (
         <g>
-          {/* Twin braided side tails */}
-          <polygon points="17,34 24,34 23,64 16,62" fill={shadeHex} />
-          <polygon points="56,34 63,34 64,62 57,64" fill={shadeHex} />
-          <circle cx="20" cy="42" r="3.4" fill={hairHex} />
-          <circle cx="20" cy="51" r="3.2" fill={hairHex} />
-          <circle cx="60" cy="42" r="3.4" fill={hairHex} />
-          <circle cx="60" cy="51" r="3.2" fill={hairHex} />
-          <rect x="17" y="57" width="6" height="3" rx="1" fill="#e6b84c" />
-          <rect x="57" y="57" width="6" height="3" rx="1" fill="#e6b84c" />
-          {/* Parted crown */}
+          {/* Tidy center-parted crown hairline */}
           <polygon
-            points="22,34 24,16 40,14 56,16 58,34 53,29 40,25 27,29"
+            points="21,35 23,17 40,14 57,17 59,35 54,29 41,25 39,25 26,29"
             fill={hairHex}
           />
+          <line x1="40" y1="14" x2="40" y2="25" stroke={shadeHex} strokeWidth="1.6" />
         </g>
       );
     case 'curtain-bangs':
       return (
         <g>
-          {/* Soft voluminous crown */}
-          <polygon points="20,34 23,16 40,12 57,16 60,34 54,32 26,32" fill={hairHex} />
-          {/* Iconic parted 60/40 swept curtain fringes */}
-          <polygon points="20,28 38,16 39,24 29,36 21,38" fill={shadeHex} />
-          <polygon points="60,28 42,16 41,24 51,36 59,38" fill={hairHex} />
-          <polygon points="24,22 39,14 40,21 26,28" fill={hairHex} opacity="0.7" />
+          {/* Voluminous crown + iconic curved 50/50 parted curtain fringes */}
+          <polygon points="20,33 23,15 40,12 57,15 60,33 54,28 26,28" fill={hairHex} />
+          <polygon points="19,37 22,22 39,14 39,22 28,33 22,39" fill={shadeHex} />
+          <polygon points="61,37 58,22 41,14 41,22 52,33 58,39" fill={hairHex} />
+          <polygon points="22,34 25,23 38,16 37,22 27,31" fill={hairHex} opacity="0.85" />
         </g>
       );
     case 'explorer-locs':
       return (
         <g>
-          {/* Shoulder-length bundled locs */}
-          <rect x="16" y="26" width="6" height="34" rx="2.5" fill={shadeHex} />
-          <rect x="22" y="24" width="5.5" height="32" rx="2.5" fill={hairHex} />
-          <rect x="58" y="26" width="6" height="34" rx="2.5" fill={shadeHex} />
-          <rect x="52.5" y="24" width="5.5" height="32" rx="2.5" fill={hairHex} />
-          {/* Golden bead cuffs */}
-          <rect x="16" y="45" width="6" height="3.5" rx="1" fill="#e6b84c" />
-          <rect x="58" y="45" width="6" height="3.5" rx="1" fill="#e6b84c" />
-          {/* Top swept locs */}
-          <polygon points="22,30 25,14 40,12 55,14 58,30 52,27 28,27" fill={hairHex} />
-          <line x1="32" y1="15" x2="31" y2="27" stroke={shadeHex} strokeWidth="2.2" />
-          <line x1="40" y1="13" x2="40" y2="27" stroke={shadeHex} strokeWidth="2.2" />
-          <line x1="48" y1="15" x2="49" y2="27" stroke={shadeHex} strokeWidth="2.2" />
+          {/* Sculpted loc crown ridges */}
+          <polygon points="21,31 24,15 40,12 56,15 59,31 53,27 27,27" fill={hairHex} />
+          <line x1="30" y1="15" x2="29" y2="27" stroke={shadeHex} strokeWidth="2.2" />
+          <line x1="40" y1="13" x2="40" y2="26" stroke={shadeHex} strokeWidth="2.2" />
+          <line x1="50" y1="15" x2="51" y2="27" stroke={shadeHex} strokeWidth="2.2" />
         </g>
       );
     case 'half-up-braid':
       return (
         <g>
-          {/* Loose lower shoulder hair */}
+          {/* Distinct sculpted top-knot bun + golden band + swept hairline */}
+          <polygon points="31,14 36,6 44,6 49,14 46,19 34,19" fill={hairHex} />
+          <polygon points="36,7 44,7 47,13 38,13" fill="#ffffff" opacity="0.16" />
+          <rect x="33" y="16" width="14" height="3.5" rx="1.5" fill="#e6b84c" />
           <polygon
-            points="18,58 19,28 61,28 62,58 54,56 54,32 26,32 26,56"
-            fill={shadeHex}
-          />
-          {/* Gathered top crown bun + golden clasp */}
-          <polygon points="32,14 40,7 48,14 46,20 34,20" fill={hairHex} />
-          <rect x="34" y="17" width="12" height="3.5" rx="1.5" fill="#e6b84c" />
-          <polygon
-            points="22,33 24,18 40,16 56,18 58,33 53,29 40,26 27,29"
+            points="21,34 23,18 40,16 57,18 59,34 54,29 40,26 26,29"
             fill={hairHex}
           />
         </g>
@@ -206,17 +389,16 @@ function LowPolyHairShape({
     case 'windswept-waves':
       return (
         <g>
-          {/* Wind-blown heroic sweep to the right */}
+          {/* Dynamic wind-lifted forehead wave sweeping cleanly right */}
           <polygon
-            points="19,35 20,18 35,11 55,11 67,19 63,31 66,44 55,44 55,30 30,27 23,35"
+            points="19,35 20,20 34,11 54,11 64,20 58,28 45,25 32,27 24,34"
             fill={hairHex}
           />
           <polygon
-            points="24,25 42,15 62,21 57,29 30,28"
+            points="25,23 41,14 58,19 54,25 31,26"
             fill={shadeHex}
-            opacity="0.45"
+            opacity="0.34"
           />
-          <polygon points="56,28 67,29 64,45 55,41" fill={shadeHex} opacity="0.5" />
         </g>
       );
   }
@@ -239,27 +421,37 @@ export function HairstyleThumbnail({
 }) {
   return (
     <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
-      {/* Shoulders & neck */}
-      <polygon points="22,78 28,62 52,62 58,78" fill="#325882" />
+      {/* 1. Rear hair volume (strictly BEHIND shoulders, neck, ears & face) */}
+      <LowPolyHairBackLayer id={id} hairHex={hairHex} shadeHex={hairShadeHex} />
+      {/* 2. Shoulders & neck */}
+      <polygon points="21,78 27,62 53,62 59,78" fill="#325882" />
+      <polygon points="34,62 40,68 46,62" fill="#234162" />
       <rect x="34" y="55" width="12" height="10" rx="2" fill={skinShadeHex} />
-      {/* Low poly head */}
-      <rect x="24" y="25" width="32" height="33" rx="6" fill={skinHex} />
-      <polygon points="48,25 56,25 56,58 48,58" fill={skinShadeHex} opacity="0.35" />
-      {/* Ears */}
-      <rect x="21" y="38" width="4" height="8" rx="1.5" fill={skinShadeHex} />
-      <rect x="55" y="38" width="4" height="8" rx="1.5" fill={skinShadeHex} />
-      {/* Eyes & brows */}
-      <rect x="30" y="39" width="5" height="6" rx="1.2" fill="#182230" />
-      <rect x="45" y="39" width="5" height="6" rx="1.2" fill="#182230" />
-      <rect x="31" y="40" width="2.2" height="2.4" rx="0.5" fill={eyeHex} />
-      <rect x="46" y="40" width="2.2" height="2.4" rx="0.5" fill={eyeHex} />
-      <rect x="29" y="35" width="8" height="2.6" rx="1" fill={hairShadeHex} />
-      <rect x="43" y="35" width="8" height="2.6" rx="1" fill={hairShadeHex} />
-      {/* Nose & calm mouth */}
-      <rect x="38.5" y="44" width="3" height="4" rx="1" fill={skinShadeHex} />
-      <rect x="36" y="51" width="8" height="2" rx="1" fill="#7a4c38" opacity="0.7" />
-      {/* Hair silhouette */}
-      <LowPolyHairShape id={id} hairHex={hairHex} shadeHex={hairShadeHex} />
+      {/* 3. Ears */}
+      <polygon points="21,39 25,38 25,47 21,46" fill={skinShadeHex} />
+      <polygon points="59,39 55,38 55,47 59,46" fill={skinShadeHex} />
+      {/* 4. Faceted chamfered Low Poly head */}
+      <polygon points="24,27 29,23 51,23 56,27 56,51 50,58 30,58 24,51" fill={skinHex} />
+      <polygon
+        points="47,23 51,23 56,27 56,51 50,58 46,58"
+        fill={skinShadeHex}
+        opacity="0.28"
+      />
+      {/* 5. Expressive eyes, brows, nose & gentle mouth */}
+      <rect x="29.5" y="38.5" width="6" height="6" rx="1.2" fill="#f6f7f5" />
+      <rect x="44.5" y="38.5" width="6" height="6" rx="1.2" fill="#f6f7f5" />
+      <rect x="31" y="39.2" width="4" height="5" rx="0.9" fill={eyeHex} />
+      <rect x="45" y="39.2" width="4" height="5" rx="0.9" fill={eyeHex} />
+      <rect x="32.2" y="40.4" width="2" height="2.8" rx="0.5" fill="#182230" />
+      <rect x="46.2" y="40.4" width="2" height="2.8" rx="0.5" fill="#182230" />
+      <rect x="33.4" y="39.8" width="1.1" height="1.1" rx="0.3" fill="#ffffff" />
+      <rect x="47.4" y="39.8" width="1.1" height="1.1" rx="0.3" fill="#ffffff" />
+      <rect x="29" y="35" width="7.5" height="2.4" rx="1" fill={hairShadeHex} />
+      <rect x="43.5" y="35" width="7.5" height="2.4" rx="1" fill={hairShadeHex} />
+      <polygon points="38.5,44 41.5,44 42,48 38,48" fill={skinShadeHex} />
+      <rect x="36" y="51.5" width="8" height="2" rx="1" fill="#8b5542" opacity="0.72" />
+      {/* 6. Front hair crown, bangs & temple accents */}
+      <LowPolyHairFrontLayer id={id} hairHex={hairHex} shadeHex={hairShadeHex} />
     </svg>
   );
 }

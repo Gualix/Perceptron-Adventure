@@ -95,6 +95,18 @@ export interface ZoneTrigger {
   readonly targetSpawnPointId?: string;
   readonly inspectTitleKey?: string;
   readonly inspectBodyKey?: string;
+  /** Optional doorway/passage heading in Three.js radians (0 = +Z) for subtle ground thresholds & directional chevrons. */
+  readonly facingYaw?: number;
+  /** Optional vertical offset (meters above ground) for the subtle proximity cue & projected screen tag. */
+  readonly anchorHeight?: number;
+}
+
+export interface ProjectedTriggerAnchor {
+  readonly triggerId: string;
+  readonly visible: boolean;
+  readonly xPx: number;
+  readonly yPx: number;
+  readonly clamped: boolean;
 }
 
 export interface CameraWallBlocker {
@@ -343,6 +355,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.exitToPlaza.action',
         targetZoneId: 'aldea_brisa_plaza',
         targetSpawnPointId: 'from_casa',
+        facingYaw: 0,
+        anchorHeight: 1.25,
       },
       {
         id: 'inspect_dario_desk',
@@ -355,6 +369,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.darioDesk.action',
         inspectTitleKey: 'interaction.inspect.darioDesk.title',
         inspectBodyKey: 'interaction.inspect.darioDesk.body',
+        anchorHeight: 1.25,
       },
       {
         id: 'inspect_home_map',
@@ -367,6 +382,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.homeMap.action',
         inspectTitleKey: 'interaction.inspect.homeMap.title',
         inspectBodyKey: 'interaction.inspect.homeMap.body',
+        anchorHeight: 1.45,
       },
       {
         id: 'inspect_home_workbench',
@@ -379,6 +395,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.homeWorkbench.action',
         inspectTitleKey: 'interaction.inspect.homeWorkbench.title',
         inspectBodyKey: 'interaction.inspect.homeWorkbench.body',
+        anchorHeight: 1.2,
       },
       {
         id: 'inspect_home_bed',
@@ -391,6 +408,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.homeBed.action',
         inspectTitleKey: 'interaction.inspect.homeBed.title',
         inspectBodyKey: 'interaction.inspect.homeBed.body',
+        anchorHeight: 1.05,
       },
       {
         id: 'inspect_home_chest',
@@ -403,6 +421,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.homeChest.action',
         inspectTitleKey: 'interaction.inspect.homeChest.title',
         inspectBodyKey: 'interaction.inspect.homeChest.body',
+        anchorHeight: 1.05,
       },
     ],
   },
@@ -522,6 +541,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.enterCasa.action',
         targetZoneId: 'aldea_brisa_casa',
         targetSpawnPointId: 'from_plaza',
+        facingYaw: -1.76,
+        anchorHeight: 1.5,
       },
       {
         id: 'portal_plaza_to_sendero',
@@ -534,6 +555,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.goToSendero.action',
         targetZoneId: 'sendero_cristales',
         targetSpawnPointId: 'trailhead',
+        facingYaw: -2.4,
+        anchorHeight: 1.65,
       },
       {
         id: 'inspect_plaza_beacon',
@@ -546,6 +569,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.plazaBeacon.action',
         inspectTitleKey: 'interaction.inspect.plazaBeacon.title',
         inspectBodyKey: 'interaction.inspect.plazaBeacon.body',
+        anchorHeight: 1.55,
       },
       {
         id: 'inspect_windmill_terrace',
@@ -558,6 +582,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.windmillTerrace.action',
         inspectTitleKey: 'interaction.inspect.windmillTerrace.title',
         inspectBodyKey: 'interaction.inspect.windmillTerrace.body',
+        anchorHeight: 1.45,
       },
       {
         id: 'inspect_islet_lookout',
@@ -570,6 +595,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.isletLookout.action',
         inspectTitleKey: 'interaction.inspect.isletLookout.title',
         inspectBodyKey: 'interaction.inspect.isletLookout.body',
+        anchorHeight: 1.45,
       },
       {
         id: 'portal_plaza_to_ciencia',
@@ -582,6 +608,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'e24.world.goToPlazaCiencia.action',
         targetZoneId: 'plaza_ciencia',
         targetSpawnPointId: 'island_entry',
+        facingYaw: 0.35,
+        anchorHeight: 1.55,
       },
     ],
   },
@@ -607,6 +635,17 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
       { id: 'sendero_stream_n', kind: 'circle', cx: 7.0, cz: 1.2, radius: 1.45 },
       { id: 'sendero_stream_s1', kind: 'circle', cx: 8.2, cz: 11.4, radius: 1.95 },
       { id: 'sendero_stream_s2', kind: 'circle', cx: 9.8, cz: 15.6, radius: 1.95 },
+      // Four panoramic overlook faceted stone benches (miradores)
+      {
+        id: 'sendero_bench_estacion_nw',
+        kind: 'circle',
+        cx: -11.4,
+        cz: -2.1,
+        radius: 0.72,
+      },
+      { id: 'sendero_bench_ceiba_n', kind: 'circle', cx: -2.4, cz: -11.2, radius: 0.72 },
+      { id: 'sendero_bench_cueva_ne', kind: 'circle', cx: 12.2, cz: -3.1, radius: 0.72 },
+      { id: 'sendero_bench_puente_se', kind: 'circle', cx: 2.6, cz: 8.6, radius: 0.72 },
     ],
     triggers: [
       {
@@ -620,6 +659,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.returnToPlaza.action',
         targetZoneId: 'aldea_brisa_plaza',
         targetSpawnPointId: 'from_sendero',
+        facingYaw: 0,
+        anchorHeight: 1.65,
       },
       {
         id: 'inspect_relay_arch',
@@ -632,6 +673,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.relayArch.action',
         inspectTitleKey: 'interaction.inspect.relayArch.title',
         inspectBodyKey: 'interaction.inspect.relayArch.body',
+        anchorHeight: 1.45,
       },
       {
         id: 'inspect_station_console',
@@ -644,6 +686,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'interaction.triggers.stationConsole.action',
         inspectTitleKey: 'interaction.inspect.stationConsole.title',
         inspectBodyKey: 'interaction.inspect.stationConsole.body',
+        anchorHeight: 1.35,
       },
       {
         id: 'portal_sendero_to_bosque',
@@ -656,6 +699,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'e22.world.triggers.goToBosqueDatos.action',
         targetZoneId: 'bosque_datos',
         targetSpawnPointId: 'data_trailhead',
+        facingYaw: -1.57,
+        anchorHeight: 1.65,
       },
     ],
   },
@@ -690,6 +735,8 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'e22.world.triggers.returnToSendero.action',
         targetZoneId: 'sendero_cristales',
         targetSpawnPointId: 'from_bosque_datos',
+        facingYaw: 0,
+        anchorHeight: 1.65,
       },
       {
         id: 'inspect_perception_ring',
@@ -702,6 +749,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'e22.world.triggers.perceptionRing.action',
         inspectTitleKey: 'e22.world.inspect.perceptionRing.title',
         inspectBodyKey: 'e22.world.inspect.perceptionRing.body',
+        anchorHeight: 1.5,
       },
       {
         id: 'inspect_pattern_terminal',
@@ -714,6 +762,7 @@ const BASE_ZONE_NAVIGATION_LAYOUTS: Readonly<
         actionKey: 'e22.world.triggers.patternTerminal.action',
         inspectTitleKey: 'e22.world.inspect.patternTerminal.title',
         inspectBodyKey: 'e22.world.inspect.patternTerminal.body',
+        anchorHeight: 1.4,
       },
     ],
   },
@@ -1335,5 +1384,82 @@ export function stepCharacterMovement(
     collidedObstacle: resolved.collidedObstacle,
     clampedToBounds: resolved.clampedToBounds,
     activeTrigger: findNearestActiveTrigger(zoneId, resolved.x, resolved.z),
+  };
+}
+
+/**
+ * Resolves the world-space vertical offset (meters above ground) where the subtle
+ * proximity cue and projected floating label should anchor above an active trigger.
+ */
+export function resolveTriggerAnchorHeight(
+  trigger: ZoneTrigger,
+  npcEffectiveHeight?: number
+): number {
+  if (typeof trigger.anchorHeight === 'number' && Number.isFinite(trigger.anchorHeight)) {
+    return trigger.anchorHeight;
+  }
+  if (trigger.kind === 'npc') {
+    const baseHeight =
+      typeof npcEffectiveHeight === 'number' && Number.isFinite(npcEffectiveHeight)
+        ? npcEffectiveHeight
+        : 1.62;
+    return Number((baseHeight + 0.34).toFixed(3));
+  }
+  if (trigger.kind === 'portal') {
+    return 1.5;
+  }
+  return 1.2;
+}
+
+/**
+ * Pure viewport clamping for projected 3D -> 2D world-space interaction tags.
+ * Keeps the discreet label within safe screen margins so it never clips off-edge
+ * or collides with top HUD / bottom interaction dock.
+ */
+export function clampProjectedTriggerAnchor(
+  triggerId: string,
+  ndcX: number,
+  ndcY: number,
+  ndcZ: number,
+  viewportWidth: number,
+  viewportHeight: number
+): ProjectedTriggerAnchor {
+  if (
+    viewportWidth <= 0 ||
+    viewportHeight <= 0 ||
+    !Number.isFinite(ndcX) ||
+    !Number.isFinite(ndcY) ||
+    !Number.isFinite(ndcZ) ||
+    ndcZ > 1 ||
+    ndcZ < -1
+  ) {
+    return {
+      triggerId,
+      visible: false,
+      xPx: 0,
+      yPx: 0,
+      clamped: false,
+    };
+  }
+
+  const rawX = (ndcX * 0.5 + 0.5) * viewportWidth;
+  const rawY = (-ndcY * 0.5 + 0.5) * viewportHeight;
+
+  const padX = Math.min(110, Math.max(24, viewportWidth * 0.1));
+  const minX = padX;
+  const maxX = Math.max(minX, viewportWidth - padX);
+  const minY = 68;
+  const maxY = Math.max(minY, viewportHeight - 148);
+
+  const clampedX = Math.max(minX, Math.min(maxX, rawX));
+  const clampedY = Math.max(minY, Math.min(maxY, rawY));
+  const clamped = Math.abs(clampedX - rawX) > 0.5 || Math.abs(clampedY - rawY) > 0.5;
+
+  return {
+    triggerId,
+    visible: true,
+    xPx: Math.round(clampedX),
+    yPx: Math.round(clampedY),
+    clamped,
   };
 }

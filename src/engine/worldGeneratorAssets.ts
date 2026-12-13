@@ -39,7 +39,31 @@ import type {
 } from '../core/worldGenerator';
 import { buildAnimatedLowPolyCowHerd, type AnimatedCowHerdHandle } from './aldeaCowHerd';
 import {
+  createCozyAquaticEcosystemMesh,
+  type CozyAquaticEcosystemHandle,
+  type CozyAquaticPlacementPoint,
+} from './cozyAquaticCatalog';
+import {
+  buildCozyBroadleafCanopyGeometry,
+  buildCozyBroadleafTrunkGeometry,
+  buildCozyPineCanopyGeometry,
+  buildCozyPineTrunkGeometry,
+  buildCozyRockArchetype,
+  buildCozyRockComposition,
+  buildCozyWoodArchetype,
+  mergeCozyColoredParts,
+  type CozyWoodArchetype,
+} from './cozyNatureCatalog';
+import {
+  createCozyWaterfallSplashMesh,
+  createCozyWaterMaterial,
+  type CozyWaterfallSplashHandle,
+  type CozyWaterfallSplashRibbonSpec,
+  type CozyWaterMaterialHandle,
+} from './cozyWaterSystem';
+import {
   appendLowPolyPalmTree,
+  DIORAMA_PALETTE_THEMES,
   mergeStaticGeometries,
   type DioramaPaletteTheme,
   type LowPolyCowSpec,
@@ -2199,156 +2223,298 @@ export interface GeneratedRiversHandle {
   readonly waterGroup: THREE.Group;
   readonly bridgesGroup: THREE.Group;
   update(elapsed: number, reducedMotion: boolean): void;
+  applyPalette(theme: DioramaPaletteTheme): void;
+  updateSolarLighting(
+    sunDirection: THREE.Vector3,
+    sunColor: THREE.Color,
+    skyBottomColor: THREE.Color,
+    fogColor: THREE.Color,
+    goldenFactor: number
+  ): void;
 }
 
 /**
- * Builds carved water surface ribbons, cliff waterfall plunges, smooth shoreline river
- * stones (`waterGroup`), and arched stone/timber bridges (`bridgesGroup`) in ~5 draw calls.
+ * Builds Cozy Low Poly animated river ribbons with Voronoi caustics, depth clarity &
+ * Fresnel reflections (`GeneratedCozyWaterRibbon`, 1 DC), translucent waterfall splash
+ * curtains (`GeneratedWaterfallSplash`, 1 DC), shoreline aquatic ecosystem with submerged
+ * river pebbles, faceted river stones, cattails & floating lotus lily pads
+ * (`GeneratedAquaticEcosystem`, 1 DC), plus arched stone/timber bridges (`bridgesGroup`).
  */
 export function buildGeneratedRiversGroup(
   rivers: readonly RiverBranchLayout[],
   bridges: readonly BridgePlacement[],
-  colors: BiomeAssetColors
+  colors: BiomeAssetColors,
+  theme: DioramaPaletteTheme = DIORAMA_PALETTE_THEMES.adventure,
+  biome?: WorldBiomeKind
 ): GeneratedRiversHandle {
   const waterGroup = new THREE.Group();
   waterGroup.name = 'GeneratedRiversWater';
   const bridgesGroup = new THREE.Group();
   bridgesGroup.name = 'GeneratedRiversBridges';
 
-  const waterVerts: number[] = [];
-  const waterfallVerts: number[] = [];
-  const bankStoneGeos: THREE.BufferGeometry[] = [];
-  const foamAnchors: { x: number; y: number; z: number; phase: number }[] = [];
+  const cols = 6;
+  const wPos: number[] = [];
+  const wDepth: number[] = [];
+  const wBank: number[] = [];
+  const wFlow: number[] = [];
+  const wCasc: number[] = [];
+  const wIdx: number[] = [];
 
-  for (const branch of rivers) {
+  const splashSpecs: CozyWaterfallSplashRibbonSpec[] = [];
+  const pebbleSpots: CozyAquaticPlacementPoint[] = [];
+  const riverStoneSpots: CozyAquaticPlacementPoint[] = [];
+  const cattailSpots: CozyAquaticPlacementPoint[] = [];
+  const lilyPadSpots: (CozyAquaticPlacementPoint & { hasLotus?: boolean })[] = [];
+
+  const supportsAquaticFlora = biome !== 'thermo_forge';
+  const supportsLilyPads = biome !== 'thermo_forge' && biome !== 'silence_citadel';
+
+  const appendSubdividedRibbon = (
+    rows: readonly {
+      x: number;
+      y: number;
+      z: number;
+      nx: number;
+      nz: number;
+      halfW: number;
+      flowDist: number;
+      cascade: number;
+      centerDepth: number;
+    }[]
+  ) => {
+    if (rows.length < 2) return;
+    const baseVertex = wPos.length / 3;
+    for (let r = 0; r < rows.length; r += 1) {
+      const row = rows[r];
+      for (let c = 0; c <= cols; c += 1) {
+        const u = c / cols;
+        const offset = (u * 2 - 1) * row.halfW;
+        const bankEdge = 1 - Math.abs(u * 2 - 1);
+        const depth = Math.pow(Math.max(0, bankEdge), 0.72) * row.centerDepth;
+        wPos.push(row.x + row.nx * offset, row.y, row.z + row.nz * offset);
+        wDepth.push(depth);
+        wBank.push(bankEdge);
+        wFlow.push(row.flowDist, u);
+        wCasc.push(row.cascade);
+      }
+      if (r > 0) {
+        const rowA = baseVertex + (r - 1) * (cols + 1);
+        const rowB = baseVertex + r * (cols + 1);
+        for (let c = 0; c < cols; c += 1) {
+          wIdx.push(rowA + c, rowB + c, rowA + c + 1);
+          wIdx.push(rowA + c + 1, rowB + c, rowB + c + 1);
+        }
+      }
+    }
+  };
+
+  for (let bIdx = 0; bIdx < rivers.length; bIdx += 1) {
+    const branch = rivers[bIdx];
     const pts = branch.points;
     if (pts.length < 2) continue;
 
-    for (let i = 0; i < pts.length - 1; i += 1) {
+    const rows: {
+      x: number;
+      y: number;
+      z: number;
+      nx: number;
+      nz: number;
+      halfW: number;
+      flowDist: number;
+      cascade: number;
+      centerDepth: number;
+    }[] = [];
+
+    let flowAccum = 0;
+    for (let i = 0; i < pts.length; i += 1) {
       const a = pts[i];
-      const b = pts[i + 1];
+      if (i > 0) {
+        const prev = pts[i - 1];
+        flowAccum += Math.hypot(a.x - prev.x, a.z - prev.z) * 0.42;
+      }
       const anx = -a.tangentZ;
       const anz = a.tangentX;
-      const bnx = -b.tangentZ;
-      const bnz = b.tangentX;
-      const ahw = a.width * 0.52;
-      const bhw = b.width * 0.52;
+      const ahw = a.width * 0.54;
+      const centerDepth = Math.min(0.84, 0.36 + a.width * 0.11);
 
-      const alx = a.x - anx * ahw;
-      const alz = a.z - anz * ahw;
-      const arx = a.x + anx * ahw;
-      const arz = a.z + anz * ahw;
+      rows.push({
+        x: a.x,
+        y: a.waterY,
+        z: a.z,
+        nx: anx,
+        nz: anz,
+        halfW: ahw,
+        flowDist: flowAccum,
+        cascade: 0,
+        centerDepth,
+      });
 
-      const blx = b.x - bnx * bhw;
-      const blz = b.z - bnz * bhw;
-      const brx = b.x + bnx * bhw;
-      const brz = b.z + bnz * bhw;
-
-      waterVerts.push(alx, a.waterY, alz, blx, b.waterY, blz, arx, a.waterY, arz);
-      waterVerts.push(arx, a.waterY, arz, blx, b.waterY, blz, brx, b.waterY, brz);
-
-      // Shoreline river boulders along riverbanks (avoiding bridge abutments)
-      if (i % 2 === 1 && i > 0 && i < pts.length - 2) {
+      if (i > 0 && i < pts.length - 1) {
         const nearBridge = bridges.some(
           (br) => Math.hypot(a.x - br.x, a.z - br.z) < br.spanLength * 0.72
         );
         if (!nearBridge) {
-          const side = i % 4 === 1 ? 1 : -1;
-          const rockX = a.x + anx * side * (ahw + 0.36);
-          const rockZ = a.z + anz * side * (ahw + 0.36);
-          const rock = new THREE.DodecahedronGeometry(0.32 + (i % 3) * 0.08, 0);
-          rock.scale(1.2, 0.65, 1.0);
-          rock.rotateY(i * 1.1);
-          rock.translate(rockX, a.waterY + 0.06, rockZ);
-          bankStoneGeos.push(rock);
+          // Submerged smooth river pebbles visible through clear shallow turquoise edges
+          if (i % 2 === 0 && pebbleSpots.length < 28) {
+            const lat = (((i + bIdx) % 3) - 1) * ahw * 0.48;
+            pebbleSpots.push({
+              x: a.x + anx * lat,
+              y: a.waterY - 0.24,
+              z: a.z + anz * lat,
+              scale: 0.78 + ((i + bIdx) % 4) * 0.1,
+              rotY: i * 1.37 + bIdx * 0.7,
+            });
+          }
+
+          // Faceted river boulders along alternating shorelines
+          if (i % 2 === 1 && riverStoneSpots.length < 24) {
+            const side = i % 4 === 1 ? 1 : -1;
+            riverStoneSpots.push({
+              x: a.x + anx * side * (ahw + 0.32),
+              y: a.waterY - 0.08,
+              z: a.z + anz * side * (ahw + 0.32),
+              scale: 0.74 + (i % 3) * 0.16,
+              rotY: i * 1.15 + bIdx,
+            });
+          }
+
+          // Lush shoreline reeds & brown-tipped cattails
+          if (supportsAquaticFlora && i % 2 === 0 && cattailSpots.length < 24) {
+            const side = (i + bIdx) % 4 === 0 ? -1 : 1;
+            cattailSpots.push({
+              x: a.x + anx * side * (ahw + 0.22),
+              y: a.waterY - 0.12,
+              z: a.z + anz * side * (ahw + 0.22),
+              scale: 0.8 + (i % 3) * 0.12,
+              rotY: i * 0.92 + bIdx * 1.3,
+            });
+          }
+
+          // Floating notched lily pads & pink lotus blossoms in calm bends
+          if (
+            supportsLilyPads &&
+            i % 4 === 2 &&
+            i < pts.length - 3 &&
+            a.width >= 1.9 &&
+            lilyPadSpots.length < 10
+          ) {
+            const side = (i + bIdx) % 8 === 2 ? 0.38 : -0.38;
+            lilyPadSpots.push({
+              x: a.x + anx * ahw * side,
+              y: a.waterY + 0.015,
+              z: a.z + anz * ahw * side,
+              scale: 0.84 + (lilyPadSpots.length % 3) * 0.1,
+              rotY: i * 1.48 + bIdx,
+              hasLotus: lilyPadSpots.length % 2 === 0,
+            });
+          }
         }
       }
     }
 
+    // Parabolic multi-step cliff waterfall curtain connected seamlessly to the river crest
     if (branch.hasWaterfall && pts.length >= 2) {
       const end = pts[pts.length - 1];
       const enx = -end.tangentZ;
       const enz = end.tangentX;
-      const hw = end.width * 0.5;
-      const dropSteps = 5;
-      const dropDepth = 7.4;
+      const hw = end.width * 0.52;
+      const dropSteps = 6;
+      const dropDepth = 7.6;
 
-      for (let s = 0; s < dropSteps; s += 1) {
-        const t0 = s / dropSteps;
-        const t1 = (s + 1) / dropSteps;
-        const out0 = t0 * 0.95;
-        const out1 = t1 * 0.95;
-        const y0 = end.waterY - t0 * t0 * dropDepth;
-        const y1 = end.waterY - t1 * t1 * dropDepth;
-
-        const cx0 = end.x + end.tangentX * out0;
-        const cz0 = end.z + end.tangentZ * out0;
-        const cx1 = end.x + end.tangentX * out1;
-        const cz1 = end.z + end.tangentZ * out1;
-
-        const l0x = cx0 - enx * hw;
-        const l0z = cz0 - enz * hw;
-        const r0x = cx0 + enx * hw;
-        const r0z = cz0 + enz * hw;
-
-        const l1x = cx1 - enx * (hw * 1.12);
-        const l1z = cz1 - enz * (hw * 1.12);
-        const r1x = cx1 + enx * (hw * 1.12);
-        const r1z = cz1 + enz * (hw * 1.12);
-
-        waterfallVerts.push(l0x, y0, l0z, l1x, y1, l1z, r0x, y0, r0z);
-        waterfallVerts.push(r0x, y0, r0z, l1x, y1, l1z, r1x, y1, r1z);
-      }
-
-      for (let f = 0; f < 14; f += 1) {
-        const side = ((f % 5) / 4 - 0.5) * end.width * 0.9;
-        foamAnchors.push({
-          x: end.x + end.tangentX * 0.35 + enx * side,
-          y: end.waterY,
-          z: end.z + end.tangentZ * 0.35 + enz * side,
-          phase: f * 0.45,
+      for (let s = 1; s <= dropSteps; s += 1) {
+        const t = s / dropSteps;
+        const out = t * 1.05;
+        const y = end.waterY - t * t * dropDepth;
+        rows.push({
+          x: end.x + end.tangentX * out,
+          y,
+          z: end.z + end.tangentZ * out,
+          nx: enx,
+          nz: enz,
+          halfW: hw * (1 + t * 0.14),
+          flowDist: flowAccum + t * 4.2,
+          cascade: Math.min(1, 0.32 + t * 0.82),
+          centerDepth: 0.42,
         });
       }
+
+      const fallYaw = Math.atan2(end.tangentX, end.tangentZ);
+      splashSpecs.push(
+        {
+          x: end.x + end.tangentX * 0.42,
+          y: end.waterY - 0.14,
+          z: end.z + end.tangentZ * 0.42,
+          width: end.width * 1.04,
+          height: 1.05,
+          rotY: fallYaw,
+          pitchX: 0.44,
+          seed: 1.4 + bIdx * 1.9,
+        },
+        {
+          x: end.x + end.tangentX * 0.85,
+          y: end.waterY - 2.4,
+          z: end.z + end.tangentZ * 0.85,
+          width: end.width * 1.15,
+          height: 4.8,
+          rotY: fallYaw + 0.05,
+          pitchX: 0.04,
+          seed: 3.1 + bIdx * 2.3,
+        }
+      );
     }
+
+    appendSubdividedRibbon(rows);
   }
 
-  if (waterVerts.length > 0) {
+  let waterHandle: CozyWaterMaterialHandle | null = null;
+  if (wPos.length > 0) {
+    waterHandle = createCozyWaterMaterial({
+      theme,
+      customWaterHex: colors.waterHex,
+      flowSpeed: 1.05,
+      reflectionStrength: 0.95,
+      plungeFadeEnabled: true,
+    });
     const waterGeo = new THREE.BufferGeometry();
-    waterGeo.setAttribute(
-      'position',
-      new THREE.Float32BufferAttribute([...waterVerts, ...waterfallVerts], 3)
-    );
+    waterGeo.setAttribute('position', new THREE.Float32BufferAttribute(wPos, 3));
+    waterGeo.setAttribute('aWaterDepth', new THREE.Float32BufferAttribute(wDepth, 1));
+    waterGeo.setAttribute('aBankEdge', new THREE.Float32BufferAttribute(wBank, 1));
+    waterGeo.setAttribute('aFlowUv', new THREE.Float32BufferAttribute(wFlow, 2));
+    waterGeo.setAttribute('aCascade', new THREE.Float32BufferAttribute(wCasc, 1));
+    waterGeo.setIndex(wIdx);
     waterGeo.computeVertexNormals();
-    const waterMesh = new THREE.Mesh(
-      waterGeo,
-      makeMatteMaterial(colors.waterHex, 0.78, 0.06, {
-        transparent: true,
-        opacity: 0.86,
-        side: THREE.DoubleSide,
-      })
-    );
-    waterMesh.receiveShadow = true;
+    const waterMesh = new THREE.Mesh(waterGeo, waterHandle.material);
+    waterMesh.name = 'GeneratedCozyWaterRibbon';
+    waterMesh.renderOrder = 2;
     waterGroup.add(waterMesh);
   }
 
-  if (bankStoneGeos.length > 0) {
-    const bankMesh = new THREE.Mesh(
-      mergeStaticGeometries(bankStoneGeos),
-      makeMatteMaterial(colors.rockHex, 0.9, 0.04)
+  let splashHandle: CozyWaterfallSplashHandle | null = null;
+  if (splashSpecs.length > 0) {
+    splashHandle = createCozyWaterfallSplashMesh(
+      splashSpecs,
+      theme,
+      'GeneratedWaterfallSplash'
     );
-    bankMesh.castShadow = true;
-    bankMesh.receiveShadow = true;
-    waterGroup.add(bankMesh);
+    waterGroup.add(splashHandle.mesh);
   }
 
-  let foamInst: THREE.InstancedMesh | null = null;
-  if (foamAnchors.length > 0) {
-    foamInst = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(0.26, 0),
-      makeMatteMaterial(colors.foamHex, 0.86, 0.02),
-      foamAnchors.length
-    );
-    waterGroup.add(foamInst);
+  let aquaticHandle: CozyAquaticEcosystemHandle | null = null;
+  if (
+    pebbleSpots.length > 0 ||
+    riverStoneSpots.length > 0 ||
+    cattailSpots.length > 0 ||
+    lilyPadSpots.length > 0
+  ) {
+    aquaticHandle = createCozyAquaticEcosystemMesh({
+      name: 'GeneratedAquaticEcosystem',
+      pebbleSpots,
+      riverStoneSpots,
+      cattailSpots,
+      lilyPadSpots,
+      seed: 88201,
+    });
+    waterGroup.add(aquaticHandle.mesh);
   }
 
   // Arched stone & timber bridges with deep abutments, vertical posts & curbs
@@ -2464,30 +2630,35 @@ export function buildGeneratedRiversGroup(
     }
   }
 
-  const dummy = new THREE.Object3D();
-  const updateFoam = (elapsed: number) => {
-    if (!foamInst) return;
-    foamAnchors.forEach((f, idx) => {
-      const cycle = (elapsed * 0.85 + f.phase) % 1;
-      const dropY = f.y - cycle * cycle * 7.1;
-      const sc = 0.65 + Math.sin(cycle * Math.PI) * 0.6;
-      dummy.position.set(f.x, dropY, f.z);
-      dummy.rotation.set(elapsed + idx, elapsed * 0.7, 0);
-      dummy.scale.setScalar(sc);
-      dummy.updateMatrix();
-      foamInst!.setMatrixAt(idx, dummy.matrix);
-    });
-    foamInst.instanceMatrix.needsUpdate = true;
-  };
-  updateFoam(0);
-
   return {
     waterGroup,
     bridgesGroup,
     update(elapsed: number, reducedMotion: boolean): void {
-      if (!reducedMotion) {
-        updateFoam(elapsed);
-      }
+      if (reducedMotion) return;
+      waterHandle?.update(elapsed, reducedMotion);
+      splashHandle?.update(elapsed, reducedMotion);
+      aquaticHandle?.update(elapsed, reducedMotion);
+    },
+    applyPalette(nextTheme: DioramaPaletteTheme): void {
+      waterHandle?.applyPalette(nextTheme, colors.waterHex);
+      splashHandle?.applyPalette(nextTheme);
+      aquaticHandle?.applyPalette(nextTheme);
+    },
+    updateSolarLighting(
+      sunDirection: THREE.Vector3,
+      sunColor: THREE.Color,
+      skyBottomColor: THREE.Color,
+      fogColor: THREE.Color,
+      goldenFactor: number
+    ): void {
+      waterHandle?.updateSolarLighting(
+        sunDirection,
+        sunColor,
+        skyBottomColor,
+        fogColor,
+        goldenFactor
+      );
+      splashHandle?.updateSolarLighting(sunColor, goldenFactor);
     },
   };
 }
@@ -2702,132 +2873,140 @@ export function buildGeneratedVegetationGroup(
 
   const dummy = new THREE.Object3D();
   const tintColor = new THREE.Color();
+  const whiteCol = new THREE.Color('#ffffff');
   const baseFoliage = new THREE.Color(colors.foliagePrimaryHex);
   const altFoliage = new THREE.Color(colors.foliageSecondaryHex);
-  const blossomPink = new THREE.Color('#df6889');
-  const blossomGold = new THREE.Color('#e6b647');
   const isWarmPalmBiome =
     biome === 'breeze_plaza' || biome === 'fractal_garden' || biome === 'synaptic_isle';
 
-  // 1. Sculpted Broadleaf / Roble de Sabana trees (flared roots + forked branches + 4-lobe canopy + blossoms)
-  const trunkParts: THREE.BufferGeometry[] = [];
-  const mainStem = new THREE.CylinderGeometry(0.14, 0.3, 2.25, 7);
-  mainStem.translate(0, 1.0, 0);
-  trunkParts.push(mainStem);
-  // 4 flared root buttresses embedded deeply below y=0
-  for (let r = 0; r < 4; r += 1) {
-    const a = (r / 4) * Math.PI * 2 + 0.3;
-    const root = createBeveledBoxGeometry(0.14, 0.72, 0.42, 0.03);
-    root.rotateX(0.32);
-    root.rotateY(a);
-    root.translate(Math.sin(a) * 0.22, 0.14, Math.cos(a) * 0.22);
-    trunkParts.push(root);
-  }
-  // 3 forked primary branches reaching into the sculpted canopy
-  for (let br = 0; br < 3; br += 1) {
-    const a = (br / 3) * Math.PI * 2 + 0.5;
-    const limb = new THREE.CylinderGeometry(0.06, 0.11, 1.12, 5);
-    limb.rotateZ(0.58);
-    limb.rotateY(a);
-    limb.translate(Math.cos(a) * 0.34, 2.02, Math.sin(a) * 0.34);
-    trunkParts.push(limb);
-  }
-  const trunkGeo = mergeStaticGeometries(trunkParts);
+  // 1. Sculpted 4 Broadleaf Species from the Cozy Nature Catalog (Frondoso, Otoñal, Florido, Frutal)
+  // All share one flared-root grooved trunk InstancedMesh; canopies carry pure sunlit-to-shadow vertex colors.
+  const trunkGeo = buildCozyBroadleafTrunkGeometry(1101);
+  const frondosoGeo = buildCozyBroadleafCanopyGeometry('frondoso', 1111);
+  frondosoGeo.translate(0, 2.48, 0);
 
-  const lobeA = new THREE.IcosahedronGeometry(1.06, 0);
-  lobeA.scale(1.18, 0.78, 1.12);
-  lobeA.translate(0, 2.55, 0);
-  const lobeB = new THREE.IcosahedronGeometry(0.82, 0);
-  lobeB.scale(1.08, 0.8, 1.05);
-  lobeB.translate(0.68, 2.32, 0.32);
-  const lobeC = new THREE.IcosahedronGeometry(0.78, 0);
-  lobeC.scale(1.05, 0.78, 1.08);
-  lobeC.translate(-0.62, 2.38, -0.34);
-  const lobeD = new THREE.IcosahedronGeometry(0.72, 0);
-  lobeD.scale(1.0, 0.75, 1.0);
-  lobeD.translate(0.12, 3.12, -0.18);
-  const crownGeo = mergeStaticGeometries([lobeA, lobeB, lobeC, lobeD]);
+  const frondosoList: TreePlacement[] = [];
+  const otonalList: TreePlacement[] = [];
+  const floridoList: TreePlacement[] = [];
+  const frutalList: TreePlacement[] = [];
+  broadleafList.forEach((t, idx) => {
+    if (idx % 6 === 1) otonalList.push(t);
+    else if (idx % 6 === 3) floridoList.push(t);
+    else if (idx % 6 === 5) frutalList.push(t);
+    else frondosoList.push(t);
+  });
 
+  const trunkTint = whiteCol.clone().lerp(new THREE.Color(colors.trunkHex), 0.18);
   const broadleafTrunks = new THREE.InstancedMesh(
     trunkGeo,
-    makeMatteMaterial(colors.trunkHex, 0.9, 0.03),
+    makeMatteMaterial(`#${trunkTint.getHexString()}`, 0.91, 0.03, { vertexColors: true }),
     Math.max(1, broadleafList.length)
   );
-  const broadleafCrowns = new THREE.InstancedMesh(
-    crownGeo,
-    makeMatteMaterial('#ffffff', 0.88, 0.03),
-    Math.max(1, broadleafList.length)
-  );
-  // Tropical blossom clusters on ~30% of broadleaf trees (Roble de Sabana / Corteza Amarilla)
-  const bloomingTrees = broadleafList.filter((_, idx) => idx % 3 === 1);
-  const blossomGeo = mergeStaticGeometries([
-    new THREE.IcosahedronGeometry(0.32, 0).translate(0.65, 2.68, 0.36),
-    new THREE.IcosahedronGeometry(0.28, 0).translate(-0.48, 2.86, -0.28),
-    new THREE.IcosahedronGeometry(0.24, 0).translate(0.14, 3.45, 0.16),
-  ]);
-  const broadleafBlossoms =
-    bloomingTrees.length > 0
-      ? new THREE.InstancedMesh(
-          blossomGeo,
-          makeMatteMaterial('#ffffff', 0.84, 0.02),
-          bloomingTrees.length
-        )
-      : null;
+  broadleafTrunks.name = 'GeneratedCozyBroadleafTrunks';
 
-  let blossomIdx = 0;
-  broadleafList.forEach((t, idx) => {
-    dummy.position.set(t.x, t.y - 0.16, t.z);
-    dummy.rotation.set(((idx % 5) - 2) * 0.025, t.rotY, (((idx + 2) % 5) - 2) * 0.025);
-    dummy.scale.set(
-      t.scale * (0.94 + (idx % 3) * 0.06),
-      t.scale * (0.95 + ((idx + 1) % 3) * 0.06),
-      t.scale * (0.94 + ((idx + 2) % 3) * 0.06)
-    );
-    dummy.updateMatrix();
-    broadleafTrunks.setMatrixAt(idx, dummy.matrix);
-    broadleafCrowns.setMatrixAt(idx, dummy.matrix);
-
-    const mix = (idx % 5) / 4;
-    tintColor.copy(baseFoliage).lerp(altFoliage, mix);
-    tintColor.offsetHSL(((idx % 3) - 1) * 0.014, 0, ((idx % 4) - 1.5) * 0.025);
-    broadleafCrowns.setColorAt(idx, tintColor);
-
-    if (idx % 3 === 1 && broadleafBlossoms && blossomIdx < bloomingTrees.length) {
-      broadleafBlossoms.setMatrixAt(blossomIdx, dummy.matrix);
-      broadleafBlossoms.setColorAt(
-        blossomIdx,
-        blossomIdx % 2 === 0 ? blossomPink : blossomGold
-      );
-      blossomIdx += 1;
-    }
+  const sharedCanopyMat = makeMatteMaterial('#ffffff', 0.87, 0.03, {
+    vertexColors: true,
   });
-  broadleafTrunks.count = broadleafList.length;
-  broadleafCrowns.count = broadleafList.length;
+  const broadleafCrowns = new THREE.InstancedMesh(
+    frondosoGeo,
+    sharedCanopyMat,
+    Math.max(1, frondosoList.length)
+  );
+  broadleafCrowns.name = 'GeneratedCozyFrondosoCrowns';
+  let otonalCrowns: THREE.InstancedMesh | null = null;
+  if (otonalList.length > 0) {
+    const otonalGeo = buildCozyBroadleafCanopyGeometry('otonal', 1117);
+    otonalGeo.translate(0, 2.48, 0);
+    otonalCrowns = new THREE.InstancedMesh(otonalGeo, sharedCanopyMat, otonalList.length);
+    otonalCrowns.name = 'GeneratedCozyOtonalCrowns';
+  }
+  let floridoCrowns: THREE.InstancedMesh | null = null;
+  if (floridoList.length > 0) {
+    const floridoGeo = buildCozyBroadleafCanopyGeometry('florido', 1123);
+    floridoGeo.translate(0, 2.48, 0);
+    floridoCrowns = new THREE.InstancedMesh(
+      floridoGeo,
+      sharedCanopyMat,
+      floridoList.length
+    );
+    floridoCrowns.name = 'GeneratedCozyFloridoCrowns';
+  }
+  let frutalCrowns: THREE.InstancedMesh | null = null;
+  if (frutalList.length > 0) {
+    const frutalGeo = buildCozyBroadleafCanopyGeometry('frutal', 1129);
+    frutalGeo.translate(0, 2.48, 0);
+    frutalCrowns = new THREE.InstancedMesh(frutalGeo, sharedCanopyMat, frutalList.length);
+    frutalCrowns.name = 'GeneratedCozyFrutalCrowns';
+  }
+
+  let trunkCursor = 0;
+  const populateCanopySpecies = (
+    list: readonly TreePlacement[],
+    mesh: THREE.InstancedMesh | null,
+    useBiomeLuminousTint: boolean
+  ) => {
+    if (!mesh) return;
+    list.forEach((t, idx) => {
+      dummy.position.set(t.x, t.y - 0.06, t.z);
+      dummy.rotation.set(((idx % 5) - 2) * 0.02, t.rotY, (((idx + 2) % 5) - 2) * 0.02);
+      dummy.scale.set(
+        t.scale * (0.94 + (idx % 3) * 0.05),
+        t.scale * (0.95 + ((idx + 1) % 3) * 0.05),
+        t.scale * (0.94 + ((idx + 2) % 3) * 0.05)
+      );
+      dummy.updateMatrix();
+      broadleafTrunks.setMatrixAt(trunkCursor, dummy.matrix);
+      trunkCursor += 1;
+      mesh.setMatrixAt(idx, dummy.matrix);
+
+      if (useBiomeLuminousTint) {
+        const mix = (idx % 4) / 3;
+        tintColor.copy(baseFoliage).lerp(altFoliage, mix);
+        // Keep vertex-colored canopies luminous by blending lightly from white
+        tintColor.lerp(whiteCol, 0.78);
+        mesh.setColorAt(idx, tintColor);
+      }
+    });
+    mesh.count = list.length;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  };
+
+  populateCanopySpecies(frondosoList, broadleafCrowns, true);
+  populateCanopySpecies(otonalList, otonalCrowns, false);
+  populateCanopySpecies(floridoList, floridoCrowns, false);
+  populateCanopySpecies(frutalList, frutalCrowns, false);
+
+  broadleafTrunks.count = trunkCursor;
   broadleafTrunks.castShadow = true;
-  broadleafCrowns.castShadow = true;
-  broadleafCrowns.receiveShadow = true;
-  if (broadleafCrowns.instanceColor) broadleafCrowns.instanceColor.needsUpdate = true;
+  broadleafTrunks.receiveShadow = true;
+  broadleafTrunks.instanceMatrix.needsUpdate = true;
   if (broadleafList.length > 0) {
     group.add(broadleafTrunks, broadleafCrowns);
-  }
-  if (broadleafBlossoms) {
-    broadleafBlossoms.count = blossomIdx;
-    broadleafBlossoms.castShadow = true;
-    if (broadleafBlossoms.instanceColor)
-      broadleafBlossoms.instanceColor.needsUpdate = true;
-    group.add(broadleafBlossoms);
+    if (otonalCrowns) group.add(otonalCrowns);
+    if (floridoCrowns) group.add(floridoCrowns);
+    if (frutalCrowns) group.add(frutalCrowns);
   }
 
-  // 2. Biome secondary trees: arched Royal Palms OR 4-tier sculpted Mountain Pines/Cypress
+  // 2. Sculpted 5-tier drooping Pino conifers (+ arched Royal Palms in warm biomes)
   let secondaryCount = secondaryList.length;
   let pineTrunks: THREE.InstancedMesh | null = null;
   let pineCones: THREE.InstancedMesh | null = null;
   if (secondaryList.length > 0) {
-    if (isWarmPalmBiome) {
+    const palmTargets = isWarmPalmBiome
+      ? secondaryList.filter((_, idx) => idx % 3 !== 0)
+      : [];
+    const pineTargets = isWarmPalmBiome
+      ? secondaryList.filter((_, idx) => idx % 3 === 0)
+      : secondaryList;
+
+    if (palmTargets.length > 0) {
       const palmTrunks: THREE.BufferGeometry[] = [];
       const palmFronds: THREE.BufferGeometry[] = [];
       const coconutGeos: THREE.BufferGeometry[] = [];
-      for (const p of secondaryList) {
+      for (const p of palmTargets) {
         appendLowPolyPalmTree(
           palmTrunks,
           palmFronds,
@@ -2837,7 +3016,6 @@ export function buildGeneratedVegetationGroup(
           p.scale,
           p.rotY
         );
-        // Subtle cluster of 3 coconuts tucked beneath the palm crown
         for (let c = 0; c < 3; c += 1) {
           const ca = p.rotY + (c * Math.PI * 2) / 3;
           const nut = new THREE.IcosahedronGeometry(0.13 * p.scale, 0);
@@ -2865,46 +3043,34 @@ export function buildGeneratedVegetationGroup(
         m.castShadow = true;
         group.add(m);
       }
-    } else {
-      const pBaseRoot = new THREE.CylinderGeometry(0.22, 0.34, 0.6, 6);
-      pBaseRoot.translate(0, 0.15, 0);
-      const pStem = new THREE.CylinderGeometry(0.12, 0.22, 2.0, 6);
-      pStem.translate(0, 1.0, 0);
-      const pTrunkGeo = mergeStaticGeometries([pBaseRoot, pStem]);
+    }
 
-      const tier1 = new THREE.ConeGeometry(1.36, 1.5, 7);
-      tier1.translate(0, 1.72, 0);
-      const tier2 = new THREE.ConeGeometry(1.12, 1.38, 7);
-      tier2.rotateY(0.42);
-      tier2.translate(0.05, 2.48, -0.04);
-      const tier3 = new THREE.ConeGeometry(0.84, 1.24, 7);
-      tier3.rotateY(0.84);
-      tier3.translate(-0.04, 3.18, 0.05);
-      const tier4 = new THREE.ConeGeometry(0.54, 1.02, 6);
-      tier4.rotateY(1.25);
-      tier4.translate(0, 3.82, 0);
-      const pConeGeo = mergeStaticGeometries([tier1, tier2, tier3, tier4]);
+    if (pineTargets.length > 0) {
+      const pTrunkGeo = buildCozyPineTrunkGeometry();
+      const pConeGeo = buildCozyPineCanopyGeometry();
+      pConeGeo.translate(0, 0.92, 0);
 
       pineTrunks = new THREE.InstancedMesh(
         pTrunkGeo,
-        makeMatteMaterial(colors.trunkHex, 0.9, 0.03),
-        secondaryList.length
+        makeMatteMaterial('#ffffff', 0.91, 0.03, { vertexColors: true }),
+        pineTargets.length
       );
+      pineTrunks.name = 'GeneratedCozyPineTrunks';
       pineCones = new THREE.InstancedMesh(
         pConeGeo,
-        makeMatteMaterial('#ffffff', 0.88, 0.03),
-        secondaryList.length
+        makeMatteMaterial('#ffffff', 0.87, 0.03, { vertexColors: true }),
+        pineTargets.length
       );
-      secondaryList.forEach((t, idx) => {
-        dummy.position.set(t.x, t.y - 0.16, t.z);
-        dummy.rotation.set(((idx % 3) - 1) * 0.025, t.rotY, 0);
+      pineCones.name = 'GeneratedCozyPineCanopies';
+      pineTargets.forEach((t, idx) => {
+        dummy.position.set(t.x, t.y - 0.06, t.z);
+        dummy.rotation.set(((idx % 3) - 1) * 0.02, t.rotY, 0);
         dummy.scale.setScalar(t.scale);
         dummy.updateMatrix();
         pineTrunks!.setMatrixAt(idx, dummy.matrix);
         pineCones!.setMatrixAt(idx, dummy.matrix);
 
-        tintColor.copy(altFoliage).lerp(baseFoliage, (idx % 4) / 4);
-        tintColor.offsetHSL(0, 0, ((idx % 3) - 1) * 0.03);
+        tintColor.copy(altFoliage).lerp(whiteCol, 0.82);
         pineCones!.setColorAt(idx, tintColor);
       });
       pineTrunks.castShadow = true;
@@ -2915,10 +3081,11 @@ export function buildGeneratedVegetationGroup(
     }
   }
 
-  // 3. Giant Monumental Ceiba / Guanacaste, Mossy Fallen Logs & Flowering Bougainvillea Bushes
+  // 3. Giant Monumental Ceiba / Guanacaste, Sculpted Wood Catalog & Flowering Bougainvillea Bushes
   const extraTrunkGeos: THREE.BufferGeometry[] = [];
   const extraFoliageGeos: THREE.BufferGeometry[] = [];
   const bushFlowerGeos: THREE.BufferGeometry[] = [];
+  const cozyWoodGeos: THREE.BufferGeometry[] = [];
 
   for (const lm of landmarkList) {
     const mainT = new THREE.CylinderGeometry(0.46, 0.96, 4.4, 8);
@@ -2961,17 +3128,23 @@ export function buildGeneratedVegetationGroup(
     }
   }
 
-  for (const lg of logList) {
-    const logGeo = new THREE.CylinderGeometry(0.22, 0.28, 2.4 * lg.scale, 7);
-    logGeo.rotateZ(Math.PI * 0.5);
-    logGeo.rotateY(lg.rotY);
-    logGeo.translate(lg.x, lg.y + 0.16, lg.z);
-    extraTrunkGeos.push(logGeo);
-    const moss = new THREE.IcosahedronGeometry(0.3, 0);
-    moss.scale(1.3, 0.6, 0.9);
-    moss.translate(lg.x, lg.y + 0.34, lg.z);
-    extraFoliageGeos.push(moss);
-  }
+  const woodCycle: readonly CozyWoodArchetype[] = [
+    'hollow_log',
+    'mossy_log',
+    'log_pile',
+    'detailed_stump',
+    'simple_log',
+    'stump',
+  ];
+  logList.forEach((lg, idx) => {
+    const kind = woodCycle[idx % woodCycle.length];
+    const woodGeo = buildCozyWoodArchetype(kind, 1401 + idx * 29);
+    const sc = lg.scale * (kind === 'log_pile' ? 0.92 : 0.98);
+    woodGeo.scale(sc, sc, sc);
+    woodGeo.rotateY(lg.rotY);
+    woodGeo.translate(lg.x, lg.y - 0.02, lg.z);
+    cozyWoodGeos.push(woodGeo);
+  });
 
   bushList.forEach((b, idx) => {
     const mainB = new THREE.IcosahedronGeometry(0.56 * b.scale, 0);
@@ -2997,6 +3170,17 @@ export function buildGeneratedVegetationGroup(
       bushFlowerGeos.push(flower);
     }
   });
+
+  if (cozyWoodGeos.length > 0) {
+    const woodMesh = new THREE.Mesh(
+      mergeCozyColoredParts(cozyWoodGeos),
+      makeMatteMaterial('#ffffff', 0.9, 0.03, { vertexColors: true })
+    );
+    woodMesh.name = 'GeneratedCozyWoodProps';
+    woodMesh.castShadow = true;
+    woodMesh.receiveShadow = true;
+    group.add(woodMesh);
+  }
 
   if (extraTrunkGeos.length > 0) {
     const m = new THREE.Mesh(
@@ -3025,77 +3209,86 @@ export function buildGeneratedVegetationGroup(
     group.add(m);
   }
 
-  // 4. Stratified 3-piece Mossy Rock Clusters (primary fractured slab + companion rock + moss cap)
-  const rockBaseCol = new THREE.Color('#d8dce2');
-  const rockDarkCol = new THREE.Color('#aeb4bc');
-  const mossCapCol = new THREE.Color('#7ca36b');
+  // 4. Sculpted Cozy Rock Catalog (instanced mossy boulders + baked special compositions:
+  // cracked boulders, stacked cairns, mossy rock mounds, lavender/flower clusters & runic monolith)
+  const specialRockIndices = new Set<number>();
+  const specialRockGeos: THREE.BufferGeometry[] = [];
+  const maxSpecials = Math.min(6, rocks.length);
+  for (let s = 0; s < maxSpecials; s += 1) {
+    const idx = Math.floor((s * rocks.length) / maxSpecials);
+    if (specialRockIndices.has(idx)) continue;
+    specialRockIndices.add(idx);
+    const r = rocks[idx];
+    let geo: THREE.BufferGeometry;
+    if (s === 0) geo = buildCozyRockComposition('runic_monolith', 1501 + idx);
+    else if (s === 1) geo = buildCozyRockArchetype('stacked', 1511 + idx);
+    else if (s === 2) geo = buildCozyRockComposition('mossy_rock_mound', 1521 + idx);
+    else if (s === 3) geo = buildCozyRockArchetype('cracked', 1531 + idx);
+    else if (s === 4) geo = buildCozyRockComposition('rock_lavender_cluster', 1541 + idx);
+    else geo = buildCozyRockComposition('rock_flower_cluster', 1551 + idx);
+    const sc = Math.max(0.72, Math.min(1.15, r.scale * 0.92));
+    geo.scale(sc, sc, sc);
+    geo.rotateY(r.rotY);
+    geo.translate(r.x, r.y - 0.03 * sc, r.z);
+    specialRockGeos.push(geo);
+  }
+  if (specialRockGeos.length > 0) {
+    const specialMesh = new THREE.Mesh(
+      mergeCozyColoredParts(specialRockGeos),
+      makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true })
+    );
+    specialMesh.name = 'GeneratedCozySpecialRocks';
+    specialMesh.castShadow = true;
+    specialMesh.receiveShadow = true;
+    group.add(specialMesh);
+  }
 
-  const mainRock = new THREE.DodecahedronGeometry(0.68, 0);
-  mainRock.scale(1.24, 0.72, 1.02);
-  mainRock.translate(0, 0.14, 0);
-
-  const companionRock = new THREE.DodecahedronGeometry(0.42, 0);
-  companionRock.scale(1.15, 0.68, 0.92);
-  companionRock.rotateY(0.95);
-  companionRock.translate(0.54, 0.02, 0.28);
-
-  const shardRock = new THREE.DodecahedronGeometry(0.32, 0);
-  shardRock.scale(0.95, 0.62, 1.25);
-  shardRock.rotateY(-0.7);
-  shardRock.translate(-0.46, -0.02, -0.24);
-
-  const mossCap = new THREE.IcosahedronGeometry(0.36, 0);
-  mossCap.scale(1.35, 0.28, 1.1);
-  mossCap.translate(-0.04, 0.56, 0.02);
-
-  const rockClusterGeo = mergeColoredGeometries([
-    paintGeometrySolidColor(mainRock, rockBaseCol),
-    paintGeometrySolidColor(companionRock, rockDarkCol),
-    paintGeometrySolidColor(shardRock, rockDarkCol),
-    paintGeometrySolidColor(mossCap, mossCapCol),
-  ]);
+  const instancedRocks = rocks.filter((_, idx) => !specialRockIndices.has(idx));
+  const rockClusterGeo = buildCozyRockArchetype('mossy', 1151);
 
   const rockInst = new THREE.InstancedMesh(
     rockClusterGeo,
     makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true }),
-    Math.max(1, rocks.length)
+    Math.max(1, instancedRocks.length)
   );
-  const baseRockTint = new THREE.Color(colors.rockHex);
-  const warmRockTint = baseRockTint.clone().offsetHSL(0.03, 0.04, 0.05);
-  rocks.forEach((r, idx) => {
-    dummy.position.set(r.x, r.y - r.scale * 0.06, r.z);
-    dummy.rotation.set(r.rotX * 0.35, r.rotY, r.rotZ * 0.35);
+  rockInst.name = 'GeneratedCozyRocks';
+  const baseRockTint = whiteCol.clone().lerp(new THREE.Color(colors.rockHex), 0.22);
+  const warmRockTint = baseRockTint.clone().offsetHSL(0.02, 0.02, 0.03);
+  instancedRocks.forEach((r, idx) => {
+    dummy.position.set(r.x, r.y - r.scale * 0.04, r.z);
+    dummy.rotation.set(r.rotX * 0.25, r.rotY, r.rotZ * 0.25);
     dummy.scale.set(
-      r.scale * (0.95 + (idx % 3) * 0.1),
-      r.scale * (0.85 + ((idx + 1) % 3) * 0.12),
-      r.scale * (0.92 + ((idx + 2) % 3) * 0.1)
+      r.scale * (0.94 + (idx % 3) * 0.08),
+      r.scale * (0.86 + ((idx + 1) % 3) * 0.1),
+      r.scale * (0.92 + ((idx + 2) % 3) * 0.08)
     );
     dummy.updateMatrix();
     rockInst.setMatrixAt(idx, dummy.matrix);
     tintColor.copy(baseRockTint).lerp(warmRockTint, (idx % 4) / 3);
     rockInst.setColorAt(idx, tintColor);
   });
-  rockInst.count = rocks.length;
+  rockInst.count = instancedRocks.length;
   rockInst.castShadow = true;
   rockInst.receiveShadow = true;
   if (rockInst.instanceColor) rockInst.instanceColor.needsUpdate = true;
-  if (rocks.length > 0) {
+  if (instancedRocks.length > 0) {
     group.add(rockInst);
   }
 
+  const pineTotal = pineTrunks ? pineTrunks.count : 0;
   const applyQuality = (q: RenderQualityPreset) => {
     const ratio = q === 'low' ? 0.5 : q === 'medium' ? 0.8 : 1.0;
+    broadleafCrowns.count = Math.ceil(frondosoList.length * ratio);
+    if (otonalCrowns) otonalCrowns.count = Math.ceil(otonalList.length * ratio);
+    if (floridoCrowns) floridoCrowns.count = Math.ceil(floridoList.length * ratio);
+    if (frutalCrowns) frutalCrowns.count = Math.ceil(frutalList.length * ratio);
     broadleafTrunks.count = Math.ceil(broadleafList.length * ratio);
-    broadleafCrowns.count = broadleafTrunks.count;
-    if (broadleafBlossoms) {
-      broadleafBlossoms.count = Math.ceil(bloomingTrees.length * ratio);
-    }
     if (pineTrunks && pineCones) {
-      pineTrunks.count = Math.ceil(secondaryList.length * ratio);
+      pineTrunks.count = Math.ceil(pineTotal * ratio);
       pineCones.count = pineTrunks.count;
-      secondaryCount = pineTrunks.count;
+      secondaryCount = pineTrunks.count + (secondaryList.length - pineTotal);
     }
-    rockInst.count = Math.ceil(rocks.length * ratio);
+    rockInst.count = Math.ceil(instancedRocks.length * ratio);
   };
   applyQuality(quality);
 
@@ -3105,11 +3298,15 @@ export function buildGeneratedVegetationGroup(
     getInstanceCount(): number {
       return (
         broadleafTrunks.count +
-        (broadleafBlossoms ? broadleafBlossoms.count : 0) +
+        broadleafCrowns.count +
+        (otonalCrowns ? otonalCrowns.count : 0) +
+        (floridoCrowns ? floridoCrowns.count : 0) +
+        (frutalCrowns ? frutalCrowns.count : 0) +
         secondaryCount +
         landmarkList.length +
         bushList.length +
         logList.length +
+        specialRockGeos.length +
         rockInst.count
       );
     },

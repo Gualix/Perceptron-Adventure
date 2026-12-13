@@ -16,8 +16,10 @@ import {
 import { SUPPORTED_LOCALES, translateKey } from './i18n';
 import {
   CHARACTER_COLLIDER_RADIUS,
+  clampProjectedTriggerAnchor,
   findNearestActiveTrigger,
   getZoneNavigationLayout,
+  resolveTriggerAnchorHeight,
   resolveZoneCameraPosition,
   resolveZoneCollision,
   SPRINT_SPEED_MPS,
@@ -604,4 +606,45 @@ test('E29 walkable Plaza Kiosk dual stairs, central crystal ring, bridge corner 
       `Mito at angle ${angle.toFixed(2)} must clamp cleanly inside stone wall inner face (${clampedR.toFixed(2)} <= ${maxExpectedR.toFixed(2)})`
     );
   }
+});
+
+test('Trigger anchor height resolution and 3D-to-2D viewport clamping keep floating interaction tags inside safe HUD bounds', () => {
+  const casaTriggers = getZoneNavigationLayout('aldea_brisa_casa').triggers;
+  const exitPortal = casaTriggers.find((t) => t.id === 'portal_casa_to_plaza');
+  const homeChest = casaTriggers.find((t) => t.id === 'inspect_home_chest');
+  const almaNpc = casaTriggers.find((t) => t.kind === 'npc');
+  assert.ok(exitPortal && homeChest && almaNpc);
+
+  assert.equal(exitPortal.facingYaw, 0);
+  assert.equal(resolveTriggerAnchorHeight(exitPortal), 1.25);
+  assert.equal(resolveTriggerAnchorHeight(homeChest), 1.05);
+  assert.ok(
+    resolveTriggerAnchorHeight(almaNpc, 1.92) > resolveTriggerAnchorHeight(almaNpc, 1.5),
+    'NPC floating tag height must scale cleanly with tall NPC rigs'
+  );
+
+  // Center of viewport projects cleanly without clamping
+  const center = clampProjectedTriggerAnchor('inspect_home_chest', 0, 0, 0.35, 1280, 720);
+  assert.equal(center.visible, true);
+  assert.equal(center.clamped, false);
+  assert.equal(center.xPx, 640);
+  assert.equal(center.yPx, 360);
+
+  // Behind camera (ndcZ > 1 or < -1) hides floating tag cleanly
+  const behind = clampProjectedTriggerAnchor('inspect_home_chest', 0, 0, 1.25, 1280, 720);
+  assert.equal(behind.visible, false);
+
+  // Extreme corner clamps inside safe top/bottom/side HUD margins
+  const corner = clampProjectedTriggerAnchor(
+    'portal_casa_to_plaza',
+    -0.98,
+    -0.96,
+    0.5,
+    1280,
+    720
+  );
+  assert.equal(corner.visible, true);
+  assert.equal(corner.clamped, true);
+  assert.ok(corner.xPx >= 110);
+  assert.ok(corner.yPx <= 720 - 148);
 });

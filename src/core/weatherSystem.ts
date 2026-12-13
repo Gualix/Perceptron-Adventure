@@ -55,7 +55,7 @@ export interface AtmospherePreferences {
 
 export const DEFAULT_ATMOSPHERE_PREFERENCES: AtmospherePreferences = {
   timeCycleMode: 'auto',
-  fixedTimeHour: 13.5,
+  fixedTimeHour: 15.25,
   weatherMode: 'auto',
   ambientParticlesEnabled: true,
 };
@@ -466,51 +466,51 @@ const DIURNAL_KEYFRAMES: readonly DiurnalKeyframe[] = [
     starFactor: 0.1,
   },
   {
-    hour: 9.0, // Crisp morning
-    skyTop: hexToRgb('#4f80b4'),
-    skyMid: hexToRgb('#97bee0'),
-    skyBottom: hexToRgb('#d9e8f5'),
-    fogColor: hexToRgb('#c8daea'),
-    sunColor: hexToRgb('#fbf2df'),
-    hemiSky: hexToRgb('#d4e4f2'),
-    hemiGround: hexToRgb('#5b4f41'),
-    rimColor: hexToRgb('#a4c1da'),
-    sunGlow: hexToRgb('#fff2d2'),
-    sunIntensityFactor: 1.04,
-    hemiIntensityFactor: 1.0,
-    rimIntensity: 0.24,
+    hour: 9.0, // Crisp golden Cozy morning
+    skyTop: hexToRgb('#548ec9'),
+    skyMid: hexToRgb('#9ec6eb'),
+    skyBottom: hexToRgb('#e2eef8'),
+    fogColor: hexToRgb('#d4e3ef'),
+    sunColor: hexToRgb('#ffefc8'),
+    hemiSky: hexToRgb('#dcecf8'),
+    hemiGround: hexToRgb('#859454'),
+    rimColor: hexToRgb('#b6d0e6'),
+    sunGlow: hexToRgb('#ffefc0'),
+    sunIntensityFactor: 1.12,
+    hemiIntensityFactor: 1.06,
+    rimIntensity: 0.26,
     starFactor: 0.0,
   },
   {
-    hour: 13.0, // High bright midday
-    skyTop: hexToRgb('#4a7eb5'),
-    skyMid: hexToRgb('#94bee2'),
-    skyBottom: hexToRgb('#dfecf7'),
-    fogColor: hexToRgb('#ccdceb'),
-    sunColor: hexToRgb('#fff9ec'),
-    hemiSky: hexToRgb('#dce9f5'),
-    hemiGround: hexToRgb('#615445'),
-    rimColor: hexToRgb('#a8c4dc'),
-    sunGlow: hexToRgb('#fff7df'),
-    sunIntensityFactor: 1.08,
-    hemiIntensityFactor: 1.04,
-    rimIntensity: 0.22,
+    hour: 13.0, // Warm sunlit Cozy midday
+    skyTop: hexToRgb('#508bc8'),
+    skyMid: hexToRgb('#9bc5eb'),
+    skyBottom: hexToRgb('#e5f0f9'),
+    fogColor: hexToRgb('#d6e4f0'),
+    sunColor: hexToRgb('#fff0cc'),
+    hemiSky: hexToRgb('#e2effa'),
+    hemiGround: hexToRgb('#8a9957'),
+    rimColor: hexToRgb('#bad4e8'),
+    sunGlow: hexToRgb('#fff2c8'),
+    sunIntensityFactor: 1.16,
+    hemiIntensityFactor: 1.08,
+    rimIntensity: 0.25,
     starFactor: 0.0,
   },
   {
-    hour: 16.5, // Warm late afternoon
-    skyTop: hexToRgb('#4d72a1'),
-    skyMid: hexToRgb('#a8a7b8'),
-    skyBottom: hexToRgb('#e5cfb8'),
-    fogColor: hexToRgb('#d3c4b5'),
-    sunColor: hexToRgb('#fce2bd'),
-    hemiSky: hexToRgb('#ded5cb'),
-    hemiGround: hexToRgb('#5c4c3e'),
-    rimColor: hexToRgb('#9ab3cc'),
-    sunGlow: hexToRgb('#ffe2b0'),
-    sunIntensityFactor: 1.0,
-    hemiIntensityFactor: 0.96,
-    rimIntensity: 0.28,
+    hour: 16.5, // Warm golden afternoon
+    skyTop: hexToRgb('#527db0'),
+    skyMid: hexToRgb('#aeb3c4'),
+    skyBottom: hexToRgb('#edd8bd'),
+    fogColor: hexToRgb('#dfd0be'),
+    sunColor: hexToRgb('#ffdfa6'),
+    hemiSky: hexToRgb('#e8dfd1'),
+    hemiGround: hexToRgb('#8c834f'),
+    rimColor: hexToRgb('#acc4db'),
+    sunGlow: hexToRgb('#ffdfa4'),
+    sunIntensityFactor: 1.1,
+    hemiIntensityFactor: 1.02,
+    rimIntensity: 0.29,
     starFactor: 0.0,
   },
   {
@@ -631,10 +631,10 @@ export function evaluateDiurnalLighting(hours: number): DiurnalLightingSample {
   let elevationDeg: number;
   let azimuthDeg: number;
   if (!isNight) {
-    // Sun progresses smoothly from East (+75 deg) through South-West (+36 deg) to West (-68 deg)
+    // Cozy diagonal European-village sun arc (~16° -> ~48° -> ~16°) for rich readable shadows
     const dayArc = clamp01((h - 5.5) / (19.75 - 5.5));
-    elevationDeg = 15 + Math.sin(dayArc * Math.PI) * 51; // 15° -> 66° -> 15°
-    azimuthDeg = lerp(74, -68, dayArc);
+    elevationDeg = 16 + Math.sin(dayArc * Math.PI) * 32;
+    azimuthDeg = lerp(72, -66, dayArc);
   } else {
     // Moon rises calmly at 19:45, arches overhead around 00:40, sets gently at 05:30
     const nightHour = h >= 19.75 ? h - 19.75 : h + (24 - 19.75);

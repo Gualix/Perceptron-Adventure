@@ -2,6 +2,12 @@ import {
   ACCESSORY_COLOR_OPTIONS,
   ACCESSORY_OPTIONS,
   BACK_GEAR_OPTIONS,
+  BODY_BUILD_DEFAULT,
+  BODY_BUILD_MAX,
+  BODY_BUILD_MIN,
+  BODY_HEIGHT_DEFAULT,
+  BODY_HEIGHT_MAX,
+  BODY_HEIGHT_MIN,
   CANONICAL_MITO_APPEARANCE,
   EYE_COLOR_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
@@ -160,6 +166,38 @@ function pickValidId<TId extends string>(
   return fallback;
 }
 
+function clampBodyProportion(
+  value: unknown,
+  min: number,
+  max: number,
+  fallback: number
+): number {
+  const num =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string' && value.trim().length > 0
+        ? Number(value)
+        : Number.NaN;
+  if (!Number.isFinite(num)) {
+    return fallback;
+  }
+  const clamped = Math.min(max, Math.max(min, num));
+  return Math.round(clamped * 100) / 100;
+}
+
+export function clampBodyHeight(value: unknown): number {
+  return clampBodyProportion(
+    value,
+    BODY_HEIGHT_MIN,
+    BODY_HEIGHT_MAX,
+    BODY_HEIGHT_DEFAULT
+  );
+}
+
+export function clampBodyBuild(value: unknown): number {
+  return clampBodyProportion(value, BODY_BUILD_MIN, BODY_BUILD_MAX, BODY_BUILD_DEFAULT);
+}
+
 export function sanitizeAppearance(raw: unknown): AvatarAppearance {
   if (!raw || typeof raw !== 'object') {
     return { ...CANONICAL_MITO_APPEARANCE };
@@ -241,6 +279,8 @@ export function sanitizeAppearance(raw: unknown): AvatarAppearance {
       MATERIAL_FINISH_OPTIONS,
       CANONICAL_MITO_APPEARANCE.materialFinish
     ),
+    bodyHeight: clampBodyHeight(r.bodyHeight),
+    bodyBuild: clampBodyBuild(r.bodyBuild),
   };
 }
 
@@ -295,6 +335,8 @@ export function createRandomizedAppearance(seed: number): AvatarAppearance {
     accessory: pick(ACCESSORY_OPTIONS, 11),
     accessoryColor: pick(ACCESSORY_COLOR_OPTIONS, 15),
     materialFinish: pick(MATERIAL_FINISH_OPTIONS, 12),
+    bodyHeight: clampBodyHeight(0.88 + (Math.abs(Math.floor(seed * 7)) % 27) / 100),
+    bodyBuild: clampBodyBuild(0.86 + (Math.abs(Math.floor(seed * 13)) % 31) / 100),
   };
 }
 
@@ -496,7 +538,9 @@ export function areAppearancesEqual(a: AvatarAppearance, b: AvatarAppearance): b
     a.footwear === b.footwear &&
     a.accessory === b.accessory &&
     a.accessoryColor === b.accessoryColor &&
-    a.materialFinish === b.materialFinish
+    a.materialFinish === b.materialFinish &&
+    clampBodyHeight(a.bodyHeight) === clampBodyHeight(b.bodyHeight) &&
+    clampBodyBuild(a.bodyBuild) === clampBodyBuild(b.bodyBuild)
   );
 }
 

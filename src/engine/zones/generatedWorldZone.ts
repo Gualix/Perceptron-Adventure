@@ -7,6 +7,11 @@
  */
 
 import * as THREE from 'three';
+import {
+  COZY_CLASICA_PALETTE,
+  computeCozyPathEdgeBlend,
+  sampleCozyRegionalField,
+} from '../../core/cozyTerrainPalette';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import type { PrimaryAgentSlug } from '../../core/saveMigrations';
 import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
@@ -25,6 +30,11 @@ import {
 } from '../../core/worldGenerator';
 import type { WorldZoneId } from '../../core/worldManifest';
 import type { WorldStudioLayerVisibility } from '../../core/worldStudioState';
+import {
+  generateCozyRuralFloraAndDetails,
+  type CozyFloraAndDetailsHandle,
+} from '../cozyEnvironmentBuilder';
+import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
 import {
   buildHighAltitudeClouds,
   buildScenicArenalHorizon,
@@ -60,11 +70,20 @@ interface BiomeTerrainSpec {
 
 const BIOME_TERRAIN_SPECS: Readonly<Record<WorldBiomeKind, BiomeTerrainSpec>> = {
   breeze_plaza: {
-    groundPalette: ['#5ba653', '#4f994a', '#68b25d', '#478b43'],
-    pathPalette: ['#d5c5a1', '#cab993', '#dfd0ae'],
-    slopeRockPalette: ['#7e7468', '#6f665b'],
-    riverbedPalette: ['#7d705c', '#6c6252'],
-    rimHex: '#43853f',
+    groundPalette: [
+      COZY_CLASICA_PALETTE.meadowGreen,
+      COZY_CLASICA_PALETTE.warmGreen,
+      COZY_CLASICA_PALETTE.oliveGreen,
+      COZY_CLASICA_PALETTE.dryGrassOchre,
+    ],
+    pathPalette: [
+      COZY_CLASICA_PALETTE.ochreEarth,
+      COZY_CLASICA_PALETTE.ochreEarthLight,
+      '#b6894f',
+    ],
+    slopeRockPalette: ['#857c70', '#736b61'],
+    riverbedPalette: ['#7e715d', '#6d6252'],
+    rimHex: '#567536',
     cliffHex: '#7d624c',
     monumentHex: '#e5dfd1',
     accentHex: '#4ab5aa',
@@ -138,6 +157,61 @@ const BIOME_TERRAIN_SPECS: Readonly<Record<WorldBiomeKind, BiomeTerrainSpec>> = 
   },
 };
 
+function signedDistToGeneratedPaths(
+  paths: SolvedGeneratedWorldLayout['paths'],
+  x: number,
+  z: number
+): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (const path of paths) {
+    const pts = path.points;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const lenSq = dx * dx + dz * dz;
+      const t =
+        lenSq > 1e-6
+          ? Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq))
+          : 0;
+      const d = Math.hypot(x - (a.x + dx * t), z - (a.z + dz * t)) - path.halfWidth;
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+function isInsideRimPolygon(
+  x: number,
+  z: number,
+  rimPoints: readonly THREE.Vector3[],
+  edgeMargin: number
+): boolean {
+  let inside = false;
+  let minEdgeDist = Number.POSITIVE_INFINITY;
+  const n = rimPoints.length;
+  for (let i = 0, j = n - 1; i < n; j = i, i += 1) {
+    const pi = rimPoints[i];
+    const pj = rimPoints[j];
+    const intersect =
+      pi.z > z !== pj.z > z &&
+      x < ((pj.x - pi.x) * (z - pi.z)) / (pj.z - pi.z + 1e-9) + pi.x;
+    if (intersect) inside = !inside;
+
+    const dx = pj.x - pi.x;
+    const dz = pj.z - pi.z;
+    const lenSq = dx * dx + dz * dz;
+    const t =
+      lenSq > 1e-6
+        ? Math.max(0, Math.min(1, ((x - pi.x) * dx + (z - pi.z) * dz) / lenSq))
+        : 0;
+    const d = Math.hypot(x - (pi.x + dx * t), z - (pi.z + dz * t));
+    if (d < minEdgeDist) minEdgeDist = d;
+  }
+  return inside && minEdgeDist >= edgeMargin;
+}
+
 function buildDeformedHexTerrain(
   blueprint: WorldMapBlueprint,
   layout: SolvedGeneratedWorldLayout,
@@ -147,8 +221,10 @@ function buildDeformedHexTerrain(
   readonly rimPoints: readonly THREE.Vector3[];
 } {
   const rings = WORLD_SIZE_SPECS[blueprint.sizeTier].hexRings;
-  const vertices: number[] = [];
+  const positions: number[] = [];
+  const indices: number[] = [];
   const ringNodes: THREE.Vector3[][] = [];
+  const ringStarts: number[] = [0];
 
   const c0 = mapUnitDiskToWorld(blueprint, 0, 0);
   const center = new THREE.Vector3(
@@ -156,9 +232,11 @@ function buildDeformedHexTerrain(
     computeGeneratedGroundHeight(blueprint, c0.x, c0.z),
     c0.z
   );
+  positions.push(center.x, center.y, center.z);
   ringNodes.push([center]);
 
   for (let r = 1; r <= rings; r += 1) {
+    ringStarts.push(positions.length / 3);
     const count = 6 * r;
     const normR = r / rings;
     const nodes: THREE.Vector3[] = [];
@@ -167,71 +245,90 @@ function buildDeformedHexTerrain(
       const u = Math.cos(angle) * normR;
       const v = Math.sin(angle) * normR;
       const wp = mapUnitDiskToWorld(blueprint, u, v);
-      nodes.push(
-        new THREE.Vector3(wp.x, computeGeneratedGroundHeight(blueprint, wp.x, wp.z), wp.z)
-      );
+      const wy = computeGeneratedGroundHeight(blueprint, wp.x, wp.z);
+      positions.push(wp.x, wy, wp.z);
+      nodes.push(new THREE.Vector3(wp.x, wy, wp.z));
     }
     ringNodes.push(nodes);
   }
 
-  const pushTri = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => {
-    vertices.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
-  };
-
-  const r1 = ringNodes[1];
   for (let i = 0; i < 6; i += 1) {
-    pushTri(center, r1[(i + 1) % 6], r1[i]);
+    indices.push(0, 1 + ((i + 1) % 6), 1 + i);
   }
   for (let r = 1; r < rings; r += 1) {
-    const inner = ringNodes[r];
-    const outer = ringNodes[r + 1];
+    const innerStart = ringStarts[r];
+    const outerStart = ringStarts[r + 1];
+    const innerLen = 6 * r;
+    const outerLen = 6 * (r + 1);
     for (let sector = 0; sector < 6; sector += 1) {
       for (let step = 0; step < r; step += 1) {
-        const i0 = (sector * r + step) % inner.length;
-        const i1 = (sector * r + step + 1) % inner.length;
-        const o0 = (sector * (r + 1) + step) % outer.length;
-        const o1 = (sector * (r + 1) + step + 1) % outer.length;
-        const o2 = (sector * (r + 1) + step + 2) % outer.length;
-        pushTri(inner[i0], outer[o1], outer[o0]);
-        pushTri(inner[i0], inner[i1], outer[o1]);
+        const i0 = innerStart + ((sector * r + step) % innerLen);
+        const i1 = innerStart + ((sector * r + step + 1) % innerLen);
+        const o0 = outerStart + ((sector * (r + 1) + step) % outerLen);
+        const o1 = outerStart + ((sector * (r + 1) + step + 1) % outerLen);
+        const o2 = outerStart + ((sector * (r + 1) + step + 2) % outerLen);
+        indices.push(i0, o1, o0);
+        indices.push(i0, i1, o1);
         if (step === r - 1) {
-          pushTri(inner[i1], outer[o2], outer[o1]);
+          indices.push(i1, o2, o1);
         }
       }
     }
   }
 
+  // Smooth indexed Cozy Low Poly ground surface with continuous organic biome & path-edge gradients
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
   geo.computeVertexNormals();
 
   const posAttr = geo.getAttribute('position') as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
+  const cBase = new THREE.Color(spec.groundPalette[0]);
+  const cWarm = new THREE.Color(spec.groundPalette[1]);
+  const cOlive = new THREE.Color(spec.groundPalette[2]);
+  const cDry = new THREE.Color(spec.groundPalette[3]);
+  const cPath = new THREE.Color(spec.pathPalette[0]);
+  const cPathLight = new THREE.Color(spec.pathPalette[1]);
+  const cSlope = new THREE.Color(spec.slopeRockPalette[0]);
+  const cRiverBed = new THREE.Color(spec.riverbedPalette[0]);
   const cTmp = new THREE.Color();
+  const seedOff = (blueprint.seed % 997) * 0.031;
 
-  for (let i = 0; i < posAttr.count; i += 3) {
-    const cx = (posAttr.getX(i) + posAttr.getX(i + 1) + posAttr.getX(i + 2)) / 3;
-    const cz = (posAttr.getZ(i) + posAttr.getZ(i + 1) + posAttr.getZ(i + 2)) / 3;
-    const hash = Math.abs(
-      Math.floor(Math.sin(cx * 12.9898 + cz * 78.233 + blueprint.seed) * 43758.5453)
-    );
+  for (let v = 0; v < posAttr.count; v += 1) {
+    const vx = posAttr.getX(v);
+    const vz = posAttr.getZ(v);
+    const reg = sampleCozyRegionalField(vx, vz, seedOff);
 
-    const riverProx = getRiverProximity(blueprint, cx, cz);
+    cTmp.copy(cBase);
+    cTmp.lerp(cWarm, reg.sunlit * 0.58);
+    cTmp.lerp(cOlive, reg.olive * 0.52);
+    cTmp.lerp(cDry, reg.dryOchre * 0.48);
+
+    const slope = computeGeneratedGroundSlope(blueprint, vx, vz);
+    if (slope > 0.44) {
+      const slopeT = Math.min(1, (slope - 0.44) / 0.28);
+      cTmp.lerp(cSlope, slopeT * 0.85);
+    }
+
+    const pathSigned = signedDistToGeneratedPaths(layout.paths, vx, vz);
+    const pathBlend = computeCozyPathEdgeBlend(pathSigned, reg.edgeNoise, 'primary');
+    if (pathBlend.dryRimBlend > 0.01) {
+      cTmp.lerp(cDry, pathBlend.dryRimBlend * 0.55);
+    }
+    if (pathBlend.soilBlend > 0.01) {
+      const pathTone = cPath.clone().lerp(cPathLight, reg.sunlit * 0.45);
+      cTmp.lerp(pathTone, pathBlend.soilBlend * 0.92);
+    }
+
+    const riverProx = getRiverProximity(blueprint, vx, vz);
     if (riverProx.inChannel) {
-      cTmp.set(spec.riverbedPalette[hash % spec.riverbedPalette.length]);
-    } else if (isPointNearAnyPath(layout.paths, cx, cz)) {
-      cTmp.set(spec.pathPalette[hash % spec.pathPalette.length]);
-    } else if (computeGeneratedGroundSlope(blueprint, cx, cz) > 0.64) {
-      cTmp.set(spec.slopeRockPalette[hash % spec.slopeRockPalette.length]);
-    } else {
-      cTmp.set(spec.groundPalette[hash % spec.groundPalette.length]);
+      cTmp.lerp(cRiverBed, 0.92);
     }
 
-    for (let k = 0; k < 3; k += 1) {
-      colors[(i + k) * 3] = cTmp.r;
-      colors[(i + k) * 3 + 1] = cTmp.g;
-      colors[(i + k) * 3 + 2] = cTmp.b;
-    }
+    colors[v * 3] = cTmp.r;
+    colors[v * 3 + 1] = cTmp.g;
+    colors[v * 3 + 2] = cTmp.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
@@ -342,15 +439,20 @@ export function buildGeneratedWorldZone(
     layout,
     spec
   );
-  const terrainMesh = new THREE.Mesh(
-    terrainGeo,
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.9,
-      metalness: 0.03,
-      flatShading: true,
-    })
+  const generatedTerrainMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.92,
+    metalness: 0.02,
+    flatShading: false,
+  });
+  const isGrassyBiome =
+    blueprint.biome === 'breeze_plaza' || blueprint.biome === 'fractal_garden';
+  applyCozyPainterlySurface(
+    generatedTerrainMat,
+    isGrassyBiome ? 'cozy_meadow' : 'cozy_dirt_path',
+    { detailStrength: isGrassyBiome ? 0.92 : 0.8 }
   );
+  const terrainMesh = new THREE.Mesh(terrainGeo, generatedTerrainMat);
   terrainMesh.name = 'generated_terrain_surface';
   terrainMesh.receiveShadow = true;
   terrainLayer.add(terrainMesh);
@@ -484,7 +586,9 @@ export function buildGeneratedWorldZone(
   const riverSystem = buildGeneratedRiversGroup(
     layout.rivers,
     layout.bridges,
-    assetColors
+    assetColors,
+    theme,
+    blueprint.biome
   );
   if (riverSystem.waterGroup.children.length > 0) {
     terrainLayer.add(riverSystem.waterGroup);
@@ -544,6 +648,39 @@ export function buildGeneratedWorldZone(
   vegetationLayer.add(vegetation.group);
   assetManager.trackInScope(scopeId, vegetation.group);
 
+  // 10b. Reusable Cozy Rural Flora & Ambient Details for rural/garden biomes (<= 6 DC)
+  let cozyFlora: CozyFloraAndDetailsHandle | null = null;
+  if (blueprint.biome === 'breeze_plaza' || blueprint.biome === 'fractal_garden') {
+    const baseRadius = WORLD_SIZE_SPECS[blueprint.sizeTier].baseRadius;
+    cozyFlora = generateCozyRuralFloraAndDetails({
+      radius: baseRadius * 0.96,
+      heightAt: groundHeightAt,
+      isValidMeadowSpot: (x, z, clearance) => {
+        if (!isInsideRimPolygon(x, z, rimPoints, 1.35 + clearance)) return false;
+        if (isPointNearAnyPath(layout.paths, x, z, clearance + 0.3)) return false;
+        if (getRiverProximity(blueprint, x, z).inChannel) return false;
+        if (computeGeneratedGroundSlope(blueprint, x, z) > 0.56) return false;
+        if (Math.hypot(x - hubPt.x, z - hubPt.z) < 3.6 + clearance) return false;
+        for (const h of layout.houses) {
+          if (Math.hypot(x - h.x, z - h.z) < 3.4 + clearance) return false;
+        }
+        if (
+          layout.workshop &&
+          Math.hypot(x - layout.workshop.x, z - layout.workshop.z) < 4.2 + clearance
+        ) {
+          return false;
+        }
+        return true;
+      },
+      densityScale: 0.45,
+      seed: (blueprint.seed ^ 0x51a7) >>> 0,
+      quality,
+      theme,
+    });
+    vegetationLayer.add(cozyFlora.group);
+    assetManager.trackInScope(scopeId, cozyFlora.group);
+  }
+
   return {
     zoneId,
     root,
@@ -572,6 +709,13 @@ export function buildGeneratedWorldZone(
       fogColor: THREE.Color,
       goldenFactor: number
     ): void {
+      riverSystem.updateSolarLighting(
+        sunDirection,
+        sunColor,
+        skyBottomColor,
+        fogColor,
+        goldenFactor
+      );
       scenicHorizon.updateSolarLighting(
         sunDirection,
         sunColor,
@@ -587,15 +731,22 @@ export function buildGeneratedWorldZone(
       gameplayLayer.visible = layers.gameplay;
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
+      riverSystem.applyPalette(nextTheme);
       scenicHorizon.applyPalette(nextTheme);
       skyClouds.applyPalette(nextTheme);
       animalsHandle.applyPalette(nextTheme);
+      cozyFlora?.applyPalette(nextTheme);
     },
     applyQuality(nextQuality: RenderQualityPreset): void {
       vegetation.applyQuality(nextQuality);
+      cozyFlora?.applyQuality(nextQuality);
     },
     getInstanceCount(): number {
-      return vegetation.getInstanceCount() + animalsHandle.instanceCount;
+      return (
+        vegetation.getInstanceCount() +
+        animalsHandle.instanceCount +
+        (cozyFlora?.getInstanceCount() ?? 0)
+      );
     },
     dispose(): void {
       residentRig?.dispose();

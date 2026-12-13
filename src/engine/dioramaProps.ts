@@ -6,6 +6,7 @@ import {
   computeAldeaBrisaGroundHeight,
   computeAldeaMeadowMicroRelief,
   computeAldeaMeadowReliefMask,
+  getAldeaPathDistanceInfo,
   getRioBrisaCenterZ,
   getRioBrisaChannelDistance,
   getRioBrisaProfile,
@@ -17,7 +18,21 @@ import {
   sampleOrganicPathCurve,
   smoothstepRange,
 } from '../core/aldeaTerrainMath';
+import {
+  COZY_CLASICA_PALETTE,
+  computeCozyPathEdgeBlend,
+  sampleCozyRegionalField,
+} from '../core/cozyTerrainPalette';
 import type { DioramaPalette } from '../core/settings';
+import {
+  applyCozyPainterlySurface,
+  updateCozySurfacePalette,
+} from './cozySurfaceMaterials';
+import {
+  createCozyWaterfallSplashMesh,
+  createCozyWaterMaterial,
+  type CozyWaterfallSplashRibbonSpec,
+} from './cozyWaterSystem';
 
 export {
   ALDEA_MAIN_TOP_Y,
@@ -189,46 +204,46 @@ export const DIORAMA_PALETTE_THEMES: Readonly<
   Record<DioramaPalette, DioramaPaletteTheme>
 > = {
   adventure: {
-    skyTop: '#5b7fa3',
-    skyMid: '#9eb8cf',
-    skyBottom: '#d7e1ec',
-    fogColor: '#c5d2e0',
-    sunColor: '#f2eadc',
-    sunIntensity: 1.4,
-    hemiSky: '#d2e0ee',
-    hemiGround: '#594b3d',
-    hemiIntensity: 0.68,
-    rimColor: '#9eb8cf',
-    grassPrimary: '#5b8f48',
-    grassSecondary: '#48783e',
-    sandPath: '#cfc2a6',
+    skyTop: '#528bc6',
+    skyMid: '#9dc4e8',
+    skyBottom: '#e2eef8',
+    fogColor: '#d7e4ef',
+    sunColor: '#ffefc8',
+    sunIntensity: 1.56,
+    hemiSky: '#e0eef9',
+    hemiGround: '#889656',
+    hemiIntensity: 0.84,
+    rimColor: '#c4dcef',
+    grassPrimary: COZY_CLASICA_PALETTE.meadowGreen,
+    grassSecondary: COZY_CLASICA_PALETTE.oliveGreen,
+    sandPath: COZY_CLASICA_PALETTE.ochreEarth,
     strataColors: ['#9e6f52', '#825943', '#664638', '#4c3630'],
     waterColor: '#367d82',
     waterGlow: '#5c9fa3',
-    roofPrimary: '#a65442',
+    roofPrimary: '#b55642',
     roofSecondary: '#346966',
-    foliageTints: ['#467d46', '#598f4d', '#38693c', '#699954'],
+    foliageTints: ['#68993f', '#83ae48', '#567c38', '#9ab44c'],
   },
   dusk: {
     skyTop: '#222b3d',
     skyMid: '#6b535e',
     skyBottom: '#b88f79',
     fogColor: '#9e7d75',
-    sunColor: '#e3c098',
-    sunIntensity: 1.35,
-    hemiSky: '#c7a496',
-    hemiGround: '#392e36',
-    hemiIntensity: 0.64,
+    sunColor: '#e8c296',
+    sunIntensity: 1.38,
+    hemiSky: '#cca99a',
+    hemiGround: '#52403c',
+    hemiIntensity: 0.7,
     rimColor: '#7c96b3',
-    grassPrimary: '#527345',
-    grassSecondary: '#415e38',
-    sandPath: '#b59d80',
+    grassPrimary: '#5e7642',
+    grassSecondary: '#4a5f37',
+    sandPath: '#b58d5e',
     strataColors: ['#8c5b4b', '#70473d', '#573836', '#3d2a30'],
     waterColor: '#326670',
     waterGlow: '#598d94',
     roofPrimary: '#8c493d',
     roofSecondary: '#395566',
-    foliageTints: ['#4b6e40', '#637a45', '#3a5736', '#786e42'],
+    foliageTints: ['#4e6e3e', '#657a43', '#3d5734', '#7a6f42'],
   },
   frost: {
     skyTop: '#4a6885',
@@ -639,6 +654,11 @@ export interface AldeaBrisaTerrainHandle {
  */
 function buildContouredOrganicPathsGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
+  const tmpCol = new THREE.Color();
+  const cCenter = new THREE.Color('#fff9ed');
+  const cShoulder = new THREE.Color('#eee1cc');
+  const cSecondaryCenter = new THREE.Color('#f2e6d3');
+  const cSkirt = new THREE.Color('#bfb78e');
 
   const pushDiscPad = (
     cx: number,
@@ -648,25 +668,35 @@ function buildContouredOrganicPathsGeometry(): THREE.BufferGeometry {
     segs: number
   ) => {
     const pos: number[] = [];
+    const col: number[] = [];
     const idx: number[] = [];
-    // Center vertex
-    pos.push(cx, sampleAldeaBrisaBedHeight(cx, cz) + 0.026, cz);
-    // Inner shoulder ring (flat flush dirt)
+
+    // Center vertex (sunlit warm compacted earth)
+    pos.push(cx, sampleAldeaBrisaBedHeight(cx, cz) + 0.015, cz);
+    col.push(cCenter.r, cCenter.g, cCenter.b);
+
+    // Inner shoulder ring (soft irregular perimeter)
     for (let s = 0; s < segs; s += 1) {
       const a = (s / segs) * Math.PI * 2;
-      const wobble = 1 + Math.sin(a * 5 + cx) * 0.035 + Math.cos(a * 3 - cz) * 0.025;
+      const wobble = 1 + Math.sin(a * 5 + cx) * 0.045 + Math.cos(a * 3 - cz) * 0.032;
       const x = cx + Math.cos(a) * innerR * wobble;
       const z = cz + Math.sin(a) * innerR * wobble;
-      pos.push(x, sampleAldeaBrisaBedHeight(x, z) + 0.024, z);
+      pos.push(x, sampleAldeaBrisaBedHeight(x, z) + 0.01, z);
+      const reg = sampleCozyRegionalField(x, z, 3.1);
+      tmpCol.copy(cShoulder).lerp(cCenter, reg.sunlit * 0.45);
+      col.push(tmpCol.r, tmpCol.g, tmpCol.b);
     }
-    // Outer tucked bevel skirt dipping cleanly beneath the grass mesh
+
+    // Outer tucked bevel skirt dipping smoothly beneath painterly meadow turf
     for (let s = 0; s < segs; s += 1) {
       const a = (s / segs) * Math.PI * 2;
-      const wobble = 1 + Math.sin(a * 5 + cx) * 0.035 + Math.cos(a * 3 - cz) * 0.025;
+      const wobble = 1 + Math.sin(a * 5 + cx) * 0.048 + Math.cos(a * 3 - cz) * 0.036;
       const x = cx + Math.cos(a) * outerR * wobble;
       const z = cz + Math.sin(a) * outerR * wobble;
-      pos.push(x, sampleAldeaBrisaBedHeight(x, z) - 0.055, z);
+      pos.push(x, sampleAldeaBrisaBedHeight(x, z) - 0.048, z);
+      col.push(cSkirt.r, cSkirt.g, cSkirt.b);
     }
+
     for (let s = 0; s < segs; s += 1) {
       const next = (s + 1) % segs;
       idx.push(0, 1 + next, 1 + s);
@@ -679,57 +709,78 @@ function buildContouredOrganicPathsGeometry(): THREE.BufferGeometry {
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    const nonIdx = g.toNonIndexed();
-    g.dispose();
-    nonIdx.computeVertexNormals();
-    parts.push(nonIdx);
+    // Compute smooth normals BEFORE converting to non-indexed so dirt surfaces stay velvety
+    g.computeVertexNormals();
+    parts.push(g);
   };
 
   // Central Village Plaza clearing & South Bridge Lookout landing pad
-  pushDiscPad(0, 0, 4.45, 4.88, 28);
-  pushDiscPad(-2.0, 20.15, 2.05, 2.38, 20);
+  pushDiscPad(0, 0, 4.58, 5.06, 30);
+  pushDiscPad(-2.0, 20.15, 2.12, 2.48, 22);
 
-  // Smooth Catmull-Rom dirt trail ribbons with 4-point cross-sections (tucked left, shoulder left, shoulder right, tucked right)
+  // Smooth Catmull-Rom dirt trail ribbons with 5-point cross-sections (tucked L, shoulder L, crowned center, shoulder R, tucked R)
   for (const spec of ALDEA_PATH_CURVES) {
-    const samples = sampleOrganicPathCurve(spec, 8);
+    const isSecondary = (spec.hierarchy ?? 'primary') === 'secondary';
+    const samples = sampleOrganicPathCurve(spec, 9);
     if (samples.length < 2) continue;
 
     const pos: number[] = [];
+    const col: number[] = [];
     const idx: number[] = [];
 
     for (let i = 0; i < samples.length; i += 1) {
       const pt = samples[i];
-      // Taper gently at tips so paths terminate cleanly
       const endFade =
         i === 0 || i === samples.length - 1
           ? 0.72
           : i === 1 || i === samples.length - 2
             ? 0.92
             : 1.0;
-      const hw = pt.halfWidth * endFade;
-      const skirtW = hw + 0.2;
+      const reg = sampleCozyRegionalField(pt.x, pt.z, 1.7);
+      // Irregular organic edge breathing so straight borders break naturally
+      const edgeWobbleL = 1 + reg.edgeNoise * (isSecondary ? 0.12 : 0.07);
+      const edgeWobbleR = 1 - reg.edgeNoise * (isSecondary ? 0.11 : 0.06);
+      const hwL = pt.halfWidth * endFade * edgeWobbleL;
+      const hwR = pt.halfWidth * endFade * edgeWobbleR;
+      const skirtL = hwL + (isSecondary ? 0.24 : 0.2);
+      const skirtR = hwR + (isSecondary ? 0.24 : 0.2);
       const nx = -pt.tz;
       const nz = pt.tx;
 
-      const offsets: readonly [number, number][] = [
-        [-skirtW, -0.055],
-        [-hw * 0.76, 0.024],
-        [hw * 0.76, 0.024],
-        [skirtW, -0.055],
+      const baseCenterCol = isSecondary ? cSecondaryCenter : cCenter;
+      const offsets: readonly [number, number, number][] = [
+        [-skirtL, -0.048, 0],
+        [-hwL * 0.78, 0.009, 1],
+        [0, 0.015, 2],
+        [hwR * 0.78, 0.009, 1],
+        [skirtR, -0.048, 0],
       ];
 
-      for (const [lat, dy] of offsets) {
+      for (const [lat, dy, role] of offsets) {
         const vx = pt.x + nx * lat;
         const vz = pt.z + nz * lat;
         const vy = sampleAldeaBrisaBedHeight(vx, vz) + dy;
         pos.push(vx, vy, vz);
+        if (role === 0) {
+          tmpCol.copy(cSkirt);
+        } else if (role === 2) {
+          tmpCol
+            .copy(baseCenterCol)
+            .multiplyScalar(0.95 + reg.sunlit * 0.08 - reg.olive * 0.04);
+        } else {
+          tmpCol
+            .copy(cShoulder)
+            .multiplyScalar(0.92 + reg.sunlit * 0.06 - reg.olive * 0.05);
+        }
+        col.push(tmpCol.r, tmpCol.g, tmpCol.b);
       }
 
       if (i > 0) {
-        const prevRow = (i - 1) * 4;
-        const currRow = i * 4;
-        for (let k = 0; k < 3; k += 1) {
+        const prevRow = (i - 1) * 5;
+        const currRow = i * 5;
+        for (let k = 0; k < 4; k += 1) {
           const a = prevRow + k;
           const b = prevRow + k + 1;
           const c = currRow + k;
@@ -742,36 +793,13 @@ function buildContouredOrganicPathsGeometry(): THREE.BufferGeometry {
 
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    const nonIdx = g.toNonIndexed();
-    g.dispose();
-    nonIdx.computeVertexNormals();
-    parts.push(nonIdx);
+    g.computeVertexNormals();
+    parts.push(g);
   }
 
-  return mergeStaticGeometries(parts);
-}
-
-/**
- * Derives stylized shallow/deep/foam/sky colors for Río Brisa from the active DioramaPaletteTheme.
- */
-function resolveRioBrisaWaterPalette(theme: DioramaPaletteTheme): {
-  readonly shallow: THREE.Color;
-  readonly deep: THREE.Color;
-  readonly sky: THREE.Color;
-  readonly foam: THREE.Color;
-  readonly sun: THREE.Color;
-} {
-  const base = new THREE.Color(theme.waterColor);
-  const glow = new THREE.Color(theme.waterGlow);
-  // Brighter emerald-turquoise shallow rim inspired by alpine reference water
-  const shallow = glow.clone().lerp(new THREE.Color('#64e3bf'), 0.62);
-  // Richer deep alpine teal-blue core
-  const deep = base.clone().lerp(new THREE.Color('#237996'), 0.5);
-  const sky = new THREE.Color(theme.skyBottom).lerp(new THREE.Color(theme.skyMid), 0.35);
-  const foam = new THREE.Color('#eefaf9');
-  const sun = new THREE.Color(theme.sunColor);
-  return { shallow, deep, sky, foam, sun };
+  return mergeVertexColoredGeometries(parts);
 }
 
 /**
@@ -966,36 +994,54 @@ export function buildAldeaBrisaTerrain(
   });
   const strataMaterials: readonly THREE.MeshStandardMaterial[] = [cliffMat];
 
-  // 1. Faceted Low Poly meadow terrain (non-indexed per-triangle flat colors + organic micro-relief, 1 draw call)
-  const grassPrimaryMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    vertexColors: true,
+  // 1. Cozy Low Poly smooth-shaded alpine painterly meadow terrain (multi-layer splat + organic gradients, 1 DC)
+  const grassPrimaryMat = applyCozyPainterlySurface(
+    new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: 0.91,
+      metalness: 0.02,
+      flatShading: false,
+    }),
+    'cozy_meadow',
+    {
+      detailStrength: 1.0,
+      mossStrength: 0.42,
+      useTerrainSplat: true,
+      rockColor: '#9e988c',
+      earthColor: theme.sandPath,
+      mossColor: '#5f7e34',
+    }
+  );
+  const grassSecondaryMat = new THREE.MeshStandardMaterial({
+    color: theme.grassSecondary,
     roughness: 0.9,
     metalness: 0.02,
     flatShading: true,
   });
-  const grassSecondaryMat = new THREE.MeshStandardMaterial({
-    color: theme.grassSecondary,
-    roughness: 0.89,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const sandPathMat = new THREE.MeshStandardMaterial({
-    color: '#dec79b',
-    roughness: 0.92,
-    metalness: 0.02,
-    flatShading: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -1,
-  });
+  const sandPathMat = applyCozyPainterlySurface(
+    new THREE.MeshStandardMaterial({
+      color: theme.sandPath,
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0.02,
+      flatShading: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    }),
+    'cozy_dirt_path',
+    {
+      detailStrength: 1.0,
+      earthColor: theme.sandPath,
+    }
+  );
 
   const rings = 46;
   const segs = 76;
   const maxR = 25.4;
   const indexedPositions: number[] = [];
   const indices: number[] = [];
-  const isSkirtTri: boolean[] = [];
 
   // Deterministic 2D hash in [0, 1] for organic vertex jitter & crisp per-triangle Low Poly tonal facets
   const hash2D = (a: number, b: number): number => {
@@ -1036,9 +1082,8 @@ export function buildAldeaBrisaTerrain(
   for (let s = 0; s < segs; s += 1) {
     const next = (s + 1) % segs;
     indices.push(0, 1 + next, 1 + s);
-    isSkirtTri.push(false);
   }
-  // Concentric rings with deterministic alternating quad diagonals for handcrafted Low Poly triangulation
+  // Concentric rings with deterministic alternating quad diagonals for organic Cozy Low Poly triangulation
   for (let r = 1; r < rings; r += 1) {
     const ringStart = 1 + (r - 1) * segs;
     const nextRingStart = 1 + r * segs;
@@ -1056,7 +1101,6 @@ export function buildAldeaBrisaTerrain(
         indices.push(a, b, d);
         indices.push(a, d, c);
       }
-      isSkirtTri.push(false, false);
     }
   }
 
@@ -1084,7 +1128,6 @@ export function buildAldeaBrisaTerrain(
     const d = skirtRingStart + next;
     indices.push(a, b, d);
     indices.push(a, d, c);
-    isSkirtTri.push(true, true);
   }
 
   // Watertight 76-segment cliff underside stitched 1:1 directly to skirtBottomRing (ZERO gaps, ZERO waterfall shards, 1 DC!)
@@ -1195,168 +1238,261 @@ export function buildAldeaBrisaTerrain(
   cliffMesh.userData.watertightRim = true;
   group.add(cliffMesh);
 
-  // Convert to non-indexed geometry so every triangle face holds its own crisp flat Low Poly color!
-  const indexedGeo = new THREE.BufferGeometry();
-  indexedGeo.setAttribute(
+  // Keep indexed smooth-shaded Cozy Low Poly geometry so triangle edges soften into continuous organic gradients
+  const terrainGeo = new THREE.BufferGeometry();
+  terrainGeo.setAttribute(
     'position',
     new THREE.Float32BufferAttribute(indexedPositions, 3)
   );
-  indexedGeo.setIndex(indices);
-  const terrainGeo = indexedGeo.toNonIndexed();
-  indexedGeo.dispose();
+  terrainGeo.setIndex(indices);
   terrainGeo.computeVertexNormals();
 
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const normAttr = terrainGeo.attributes.normal as THREE.BufferAttribute;
-  const triCount = posAttr.count / 3;
-  const faceColors = new Float32Array(posAttr.count * 3);
-  const colorAttr = new THREE.BufferAttribute(faceColors, 3);
+  const vertCount = posAttr.count;
+  const vertColors = new Float32Array(vertCount * 3);
+  const colorAttr = new THREE.BufferAttribute(vertColors, 3);
   terrainGeo.setAttribute('color', colorAttr);
 
-  // Precompute per-triangle descriptors once for instant <1 ms palette re-tinting
-  const triCx = new Float32Array(triCount);
-  const triCy = new Float32Array(triCount);
-  const triCz = new Float32Array(triCount);
-  const triSunBias = new Float32Array(triCount);
-  const triHash = new Float32Array(triCount);
+  // Precompute per-vertex organic regional & path-proximity descriptors once for <1 ms palette switching
+  const vertX = new Float32Array(vertCount);
+  const vertY = new Float32Array(vertCount);
+  const vertZ = new Float32Array(vertCount);
+  const vertSunBias = new Float32Array(vertCount);
+  const vertMicroHash = new Float32Array(vertCount);
+  const vertPathSignedDist = new Float32Array(vertCount);
+  const vertPathIsPrimary = new Uint8Array(vertCount);
+  const vertSunlit = new Float32Array(vertCount);
+  const vertOlive = new Float32Array(vertCount);
+  const vertDryOchre = new Float32Array(vertCount);
+  const vertLush = new Float32Array(vertCount);
+  const vertEdgeNoise = new Float32Array(vertCount);
+  const terrainWeights = new Float32Array(vertCount * 4);
 
-  for (let t = 0; t < triCount; t += 1) {
-    const v0 = t * 3;
-    const v1 = v0 + 1;
-    const v2 = v0 + 2;
-    const cx = (posAttr.getX(v0) + posAttr.getX(v1) + posAttr.getX(v2)) / 3;
-    const cy = (posAttr.getY(v0) + posAttr.getY(v1) + posAttr.getY(v2)) / 3;
-    const cz = (posAttr.getZ(v0) + posAttr.getZ(v1) + posAttr.getZ(v2)) / 3;
-    triCx[t] = cx;
-    triCy[t] = cy;
-    triCz[t] = cz;
-    // Directional light inclination proxy (warm sun from +X, +Y, +Z)
-    const nx = normAttr.getX(v0);
-    const ny = normAttr.getY(v0);
-    const nz = normAttr.getZ(v0);
-    triSunBias[t] = THREE.MathUtils.clamp(
-      nx * 0.55 + nz * 0.35 + (ny - 0.96) * 1.4,
-      -0.5,
-      0.5
+  for (let v = 0; v < vertCount; v += 1) {
+    const vx = posAttr.getX(v);
+    const vy = posAttr.getY(v);
+    const vz = posAttr.getZ(v);
+    vertX[v] = vx;
+    vertY[v] = vy;
+    vertZ[v] = vz;
+
+    const nx = normAttr.getX(v);
+    const ny = normAttr.getY(v);
+    const nz = normAttr.getZ(v);
+    vertSunBias[v] = THREE.MathUtils.clamp(
+      nx * 0.52 + nz * 0.34 + (ny - 0.96) * 1.1,
+      -0.4,
+      0.4
     );
-    triHash[t] = hash2D(cx * 3.71 + t * 0.13, cz * 4.19 - t * 0.07);
+    vertMicroHash[v] = hash2D(vx * 1.73 + v * 0.05, vz * 2.11 - v * 0.03);
+
+    const pathInfo = getAldeaPathDistanceInfo(vx, vz);
+    vertPathSignedDist[v] = pathInfo.signedDist;
+    vertPathIsPrimary[v] = pathInfo.hierarchy === 'primary' ? 1 : 0;
+
+    const reg = sampleCozyRegionalField(vx, vz, 0);
+    vertSunlit[v] = reg.sunlit;
+    vertOlive[v] = reg.olive;
+    vertDryOchre[v] = reg.dryOchre;
+    vertLush[v] = reg.lush;
+    vertEdgeNoise[v] = reg.edgeNoise;
+
+    const wIdx = v * 4;
+    if (v >= skirtRingStart) {
+      terrainWeights[wIdx] = 0;
+      terrainWeights[wIdx + 1] = 0.74;
+      terrainWeights[wIdx + 2] = 0.25;
+      terrainWeights[wIdx + 3] = 0;
+    } else {
+      const pathBlend = computeCozyPathEdgeBlend(
+        pathInfo.signedDist,
+        reg.edgeNoise,
+        pathInfo.hierarchy
+      );
+      const earthWeight = THREE.MathUtils.clamp(
+        pathBlend.soilBlend * 0.96 + pathBlend.dryRimBlend * 0.34,
+        0,
+        1
+      );
+
+      // Soft alpine rock emerges gently on steeper hillsides, rocky Río Brisa banks & outer cliff shoulders
+      const slopeRock = smoothstepRange(0.11, 0.36, 1 - ny) * 0.84;
+      const rimRock = smoothstepRange(22.4, 25.1, Math.hypot(vx, vz)) * 0.62;
+      let riverRock = 0;
+      let riverMoisture = 0;
+      const river = getRioBrisaChannelDistance(vx, vz);
+      if (river.insideSpanX) {
+        const eastFade = 1 - smoothstepRange(19.5, 22.0, vx);
+        const bankBand =
+          smoothstepRange(
+            river.profile.bankHalfWidth + 0.35,
+            river.profile.waterHalfWidth + 0.04,
+            river.absDistFromSpine
+          ) * eastFade;
+        const aboveWaterMask =
+          1 - smoothstepRange(0.02, 0.24, Math.max(0, RIO_BRISA_WATER_Y - vy));
+        riverRock =
+          bankBand * aboveWaterMask * (0.28 + smoothstepRange(0.04, 0.22, 1 - ny) * 0.54);
+        riverMoisture =
+          smoothstepRange(
+            river.profile.bankHalfWidth + 1.8,
+            river.profile.waterHalfWidth + 0.15,
+            river.absDistFromSpine
+          ) *
+          eastFade *
+          0.85;
+      }
+
+      const rawRock = Math.min(
+        1,
+        Math.max(slopeRock, riverRock, rimRock) + slopeRock * 0.22
+      );
+      const rockWeight = THREE.MathUtils.clamp(
+        rawRock * (1 - Math.min(1, earthWeight * 1.18)),
+        0,
+        1
+      );
+      const moistureWeight = THREE.MathUtils.clamp(riverMoisture + reg.lush * 0.52, 0, 1);
+      const crestSunWeight = THREE.MathUtils.clamp(
+        smoothstepRange(0.4, 1.85, vy) * 0.72 + reg.sunlit * 0.38,
+        0,
+        1
+      );
+
+      terrainWeights[wIdx] = earthWeight;
+      terrainWeights[wIdx + 1] = rockWeight;
+      terrainWeights[wIdx + 2] = moistureWeight;
+      terrainWeights[wIdx + 3] = crestSunWeight;
+    }
   }
+  terrainGeo.setAttribute(
+    'aTerrainWeights',
+    new THREE.Float32BufferAttribute(terrainWeights, 4)
+  );
 
   const cGrassMeadow = new THREE.Color();
-  const cGrassSunlit = new THREE.Color();
+  const cGrassWarm = new THREE.Color();
   const cGrassOlive = new THREE.Color();
-  const cGrassClover = new THREE.Color();
+  const cGrassDryOchre = new THREE.Color();
   const cGrassShade = new THREE.Color();
+  const cPathEarth = new THREE.Color();
   const cShoreSand = new THREE.Color();
   const cShallowBed = new THREE.Color();
   const cDeepBed = new THREE.Color();
   const tmpCol = new THREE.Color();
 
   const applyTerrainPalette = (activeTheme: DioramaPaletteTheme) => {
-    // Derive a rich 5-tone medium-contrast Low Poly alpine meadow palette from the active theme
+    // Cozy Low Poly "Clásica Acogedora" regional palette derived dynamically from activeTheme
     const primary = new THREE.Color(activeTheme.grassPrimary);
     const secondary = new THREE.Color(activeTheme.grassSecondary);
+    const sandCol = new THREE.Color(activeTheme.sandPath);
     const sunCol = new THREE.Color(activeTheme.sunColor);
 
-    // Cohesive families: sunlit lime clearings, fresh meadow, olive moss, clover mid-tone, cool sage shadow
-    cGrassMeadow.copy(primary).lerp(new THREE.Color('#6cbf46'), 0.36);
-    cGrassSunlit
-      .copy(cGrassMeadow)
-      .lerp(new THREE.Color('#a6de58'), 0.52)
-      .lerp(sunCol, 0.16);
-    cGrassOlive.copy(primary).lerp(new THREE.Color('#86a93f'), 0.55);
-    cGrassClover.copy(primary).lerp(secondary, 0.52);
-    cGrassShade.copy(secondary).lerp(new THREE.Color('#386d35'), 0.35);
+    cGrassMeadow.copy(primary);
+    cGrassWarm.copy(primary).offsetHSL(-0.042, 0.04, 0.085).lerp(sunCol, 0.12);
+    cGrassOlive.copy(secondary).offsetHSL(-0.02, -0.04, -0.015);
+    cGrassDryOchre.copy(primary).lerp(sandCol, 0.56);
+    cGrassShade.copy(secondary).lerp(primary, 0.25).multiplyScalar(0.86);
+    cPathEarth.copy(sandCol).multiplyScalar(0.95);
 
-    cShoreSand.set(activeTheme.sandPath).lerp(new THREE.Color('#cbb68c'), 0.4);
-    cShallowBed.set(activeTheme.waterGlow).lerp(new THREE.Color('#95b89a'), 0.55);
-    cDeepBed.set(activeTheme.waterColor).lerp(new THREE.Color('#355d65'), 0.52);
+    cShoreSand.copy(sandCol).lerp(new THREE.Color('#ccb489'), 0.32);
+    cShallowBed.set(activeTheme.waterGlow).lerp(new THREE.Color('#98b698'), 0.52);
+    cDeepBed.set(activeTheme.waterColor).lerp(new THREE.Color('#395e66'), 0.5);
 
-    for (let t = 0; t < triCount; t += 1) {
-      const cx = triCx[t];
-      const cy = triCy[t];
-      const cz = triCz[t];
-      const fHash = triHash[t];
+    for (let v = 0; v < vertCount; v += 1) {
+      const vx = vertX[v];
+      const vy = vertY[v];
+      const vz = vertZ[v];
 
-      if (isSkirtTri[t]) {
-        tmpCol.copy(cGrassShade).lerp(cGrassClover, fHash * 0.36);
+      if (v >= skirtRingStart) {
+        tmpCol.copy(cGrassShade).lerp(cGrassOlive, vertMicroHash[v] * 0.35);
       } else {
-        // Shared sunlit/moss/shadow clearing field harmonizes base meadow with 3D faceted patches
-        const zones = sampleAldeaMeadowPatchZones(cx, cz);
+        const zones = sampleAldeaMeadowPatchZones(vx, vz);
 
-        // Medium-contrast per-triangle facet driver (sunlit clearings + olive moss + cool shadow)
-        const facetDriver =
-          zones.sunPatch * 0.48 +
-          triSunBias[t] * 0.58 +
-          (fHash - 0.5) * 0.62 -
-          zones.shadeCluster * 0.32;
+        // Smooth organic regional transitions (meadow -> warm sunlit -> olive -> subtle dry ochre)
+        tmpCol.copy(cGrassMeadow);
+        tmpCol.lerp(
+          cGrassWarm,
+          THREE.MathUtils.clamp(vertSunlit[v] * 0.58 + zones.sunPatch * 0.28, 0, 0.78)
+        );
+        tmpCol.lerp(
+          cGrassOlive,
+          THREE.MathUtils.clamp(vertOlive[v] * 0.55 + zones.mossCluster * 0.24, 0, 0.66)
+        );
+        tmpCol.lerp(
+          cGrassDryOchre,
+          THREE.MathUtils.clamp(vertDryOchre[v] * 0.52, 0, 0.52)
+        );
+        tmpCol.lerp(
+          cGrassShade,
+          THREE.MathUtils.clamp(vertLush[v] * 0.24 + zones.shadeCluster * 0.24, 0, 0.42)
+        );
 
-        if (facetDriver > 0.2) {
-          tmpCol
-            .copy(cGrassMeadow)
-            .lerp(
-              cGrassSunlit,
-              THREE.MathUtils.clamp((facetDriver - 0.14) * 1.45, 0.28, 0.95)
-            );
-        } else if (zones.mossCluster > 0.42 && facetDriver > -0.22) {
-          tmpCol
-            .copy(cGrassMeadow)
-            .lerp(
-              cGrassOlive,
-              THREE.MathUtils.clamp(0.28 + zones.mossCluster * 0.62, 0.28, 0.88)
-            );
-        } else if (facetDriver > 0.0) {
-          tmpCol
-            .copy(cGrassMeadow)
-            .lerp(
-              cGrassOlive,
-              THREE.MathUtils.clamp(facetDriver * 2.1 + fHash * 0.24, 0.14, 0.68)
-            );
-        } else if (facetDriver > -0.22) {
-          tmpCol
-            .copy(cGrassMeadow)
-            .lerp(cGrassClover, THREE.MathUtils.clamp(-facetDriver * 2.5, 0.2, 0.82));
-        } else {
-          tmpCol
-            .copy(cGrassClover)
-            .lerp(
-              cGrassShade,
-              THREE.MathUtils.clamp(
-                (-facetDriver - 0.16) * 1.95 + zones.shadeCluster * 0.25,
-                0.28,
-                0.92
-              )
-            );
-        }
-
-        // Subtle sunlit hilltop warmth & mossy ridge accents on NW Bosque & NE Eólicas slopes
-        const hillFactor = smoothstepRange(0.55, 1.85, cy);
+        // Subtle warm hilltop sunlit tint on gentle NW/NE rises
+        const hillFactor = smoothstepRange(0.55, 1.85, vy);
         if (hillFactor > 0.01) {
-          tmpCol.lerp(fHash > 0.52 ? cGrassSunlit : cGrassOlive, hillFactor * 0.38);
+          tmpCol.lerp(cGrassWarm, hillFactor * 0.24);
         }
 
-        // Crisp per-triangle luminance step so adjacent Low Poly facets stay unmistakably legible
-        const lumNudge = 0.91 + fHash * 0.18;
+        // Soft natural shading nudge (low contrast so triangles stay calm and cohesive!)
+        const lumNudge = 0.965 + vertSunBias[v] * 0.08 + (vertMicroHash[v] - 0.5) * 0.032;
         tmpCol.multiplyScalar(lumNudge);
 
+        // Soft irregular grass -> dry ochre -> compacted earth halo along all paths & plaza
+        const pathBlend = computeCozyPathEdgeBlend(
+          vertPathSignedDist[v],
+          vertEdgeNoise[v],
+          vertPathIsPrimary[v] === 1 ? 'primary' : 'secondary'
+        );
+        if (pathBlend.dryRimBlend > 0.01) {
+          tmpCol.lerp(cGrassDryOchre, pathBlend.dryRimBlend * 0.65);
+        }
+        if (pathBlend.soilBlend > 0.01) {
+          tmpCol.lerp(cPathEarth, pathBlend.soilBlend * 0.92);
+        }
+
+        // Subtle grounded contact darkening (fake AO) beneath central kiosk & cottage foundations
+        const kioskRingAO = 1 - smoothstepRange(3.2, 4.4, Math.hypot(vx, vz));
+        let contactAO = kioskRingAO * 0.1;
+        const houseFootprints: readonly [number, number, number][] = [
+          [-10.2, 1.4, 3.1], // Casa de Mito
+          [11.0, -7.8, 3.2], // Capilla / Taller
+          [-5.2, -9.8, 3.0], // Casa Norte-Oeste
+          [4.8, -11.4, 3.0], // Casa Norte
+          [11.6, 5.2, 3.0], // Casa Este
+        ];
+        for (const [hx, hz, hr] of houseFootprints) {
+          const d = Math.hypot(vx - hx, vz - hz);
+          if (d < hr + 1.1) {
+            contactAO = Math.max(
+              contactAO,
+              (1 - smoothstepRange(hr * 0.65, hr + 1.0, d)) * 0.13
+            );
+          }
+        }
+        if (contactAO > 0.005) {
+          tmpCol.multiplyScalar(1 - contactAO);
+        }
+
         // Smooth shoreline & submerged riverbed tinting aligned to exact water depth
-        const river = getRioBrisaChannelDistance(cx, cz);
+        const river = getRioBrisaChannelDistance(vx, vz);
         if (river.insideSpanX) {
-          const eastFade = 1 - smoothstepRange(19.5, 22.0, cx);
+          const eastFade = 1 - smoothstepRange(19.5, 22.0, vx);
           const bankMix =
             smoothstepRange(
-              river.profile.bankHalfWidth + 0.18,
-              river.profile.waterHalfWidth + 0.1,
+              river.profile.bankHalfWidth + 0.22,
+              river.profile.waterHalfWidth + 0.08,
               river.absDistFromSpine
             ) * eastFade;
 
           if (bankMix > 0.01) {
             const lushRim = smoothstepRange(0, 0.45, bankMix);
-            tmpCol.lerp(cGrassShade, lushRim * 0.24);
+            tmpCol.lerp(cGrassShade, lushRim * 0.26);
             const sandFactor = smoothstepRange(0.28, 0.95, bankMix);
             tmpCol.lerp(cShoreSand, sandFactor * 0.88);
 
-            const subDepth = Math.max(0, RIO_BRISA_WATER_Y - cy);
+            const subDepth = Math.max(0, RIO_BRISA_WATER_Y - vy);
             if (subDepth > 0.01) {
               const shallowT = smoothstepRange(0.02, 0.3, subDepth);
               const deepT = smoothstepRange(0.26, 0.82, subDepth);
@@ -1367,16 +1503,10 @@ export function buildAldeaBrisaTerrain(
         }
       }
 
-      const baseIdx = t * 9;
-      faceColors[baseIdx] = tmpCol.r;
-      faceColors[baseIdx + 1] = tmpCol.g;
-      faceColors[baseIdx + 2] = tmpCol.b;
-      faceColors[baseIdx + 3] = tmpCol.r;
-      faceColors[baseIdx + 4] = tmpCol.g;
-      faceColors[baseIdx + 5] = tmpCol.b;
-      faceColors[baseIdx + 6] = tmpCol.r;
-      faceColors[baseIdx + 7] = tmpCol.g;
-      faceColors[baseIdx + 8] = tmpCol.b;
+      const baseIdx = v * 3;
+      vertColors[baseIdx] = tmpCol.r;
+      vertColors[baseIdx + 1] = tmpCol.g;
+      vertColors[baseIdx + 2] = tmpCol.b;
     }
 
     colorAttr.needsUpdate = true;
@@ -1410,6 +1540,23 @@ export function buildAldeaBrisaTerrain(
       cliffFaceColors[baseIdx + 8] = tmpCol.b;
     }
     cliffColorAttr.needsUpdate = true;
+
+    // Sync theme-calibrated alpine limestone, compacted earth & moss colors into live shader uniforms
+    const fogCol = new THREE.Color(activeTheme.fogColor);
+    const rockColor = new THREE.Color('#9e988c')
+      .lerp(cStrata[0], 0.24)
+      .lerp(fogCol, 0.16);
+    const earthColor = sandCol;
+    const mossColor = secondary.clone().lerp(primary, 0.32).multiplyScalar(0.84);
+
+    updateCozySurfacePalette(grassPrimaryMat, {
+      rockColor,
+      earthColor,
+      mossColor,
+    });
+    updateCozySurfacePalette(sandPathMat, {
+      earthColor,
+    });
   };
 
   applyTerrainPalette(theme);
@@ -1427,241 +1574,16 @@ export function buildAldeaBrisaTerrain(
   organicPathsMesh.receiveShadow = true;
   group.add(organicPathsMesh);
 
-  // 3. Sinuous Río Brisa + Remanso Lagoon: Translucent Animated Stylized Water Shader (1 draw call)
-  const initialWaterPal = resolveRioBrisaWaterPalette(theme);
-  const waterUniforms = {
-    uTime: { value: 0 },
-    uShallowColor: { value: initialWaterPal.shallow },
-    uDeepColor: { value: initialWaterPal.deep },
-    uSkyColor: { value: initialWaterPal.sky },
-    uFoamColor: { value: initialWaterPal.foam },
-    uSunColor: { value: initialWaterPal.sun },
-    uSunDir: { value: new THREE.Vector3(0.45, 0.78, 0.42).normalize() },
-    uFogColor: { value: new THREE.Color(theme.fogColor) },
-    uFogNear: { value: 52.0 },
-    uFogFar: { value: 145.0 },
-    uGoldenFactor: { value: 0.0 },
-  };
-
-  const waterMat = new THREE.ShaderMaterial({
-    uniforms: waterUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      uniform float uTime;
-      attribute float aWaterDepth;
-      attribute float aBankEdge;
-      attribute vec2 aFlowUv;
-      attribute float aCascade;
-
-      varying float vDepth;
-      varying float vBankEdge;
-      varying vec2 vFlowUv;
-      varying float vCascade;
-      varying vec3 vWorldPos;
-      varying float vWaveHeight;
-
-      void main() {
-        vec3 pos = position;
-        // Subtle flowing waves dampened cleanly at the shoreline so edges never detach from the bank
-        float shoreMask = smoothstep(0.0, 0.35, aBankEdge);
-        float w1 = sin(aFlowUv.x * 2.1 - uTime * 2.2 + aFlowUv.y * 4.5);
-        float w2 = cos(aFlowUv.x * 3.6 - uTime * 3.1 - aFlowUv.y * 7.2);
-        float wave = (w1 * 0.6 + w2 * 0.4) * 0.024 * shoreMask * (1.0 - aCascade * 0.65);
-        pos.y += wave;
-
-        vDepth = aWaterDepth;
-        vBankEdge = aBankEdge;
-        vFlowUv = aFlowUv;
-        vCascade = aCascade;
-        vWaveHeight = wave;
-
-        vec4 wp = modelMatrix * vec4(pos, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uTime;
-      uniform vec3 uShallowColor;
-      uniform vec3 uDeepColor;
-      uniform vec3 uSkyColor;
-      uniform vec3 uFoamColor;
-      uniform vec3 uSunColor;
-      uniform vec3 uSunDir;
-      uniform vec3 uFogColor;
-      uniform float uFogNear;
-      uniform float uFogFar;
-      uniform float uGoldenFactor;
-
-      varying float vDepth;
-      varying float vBankEdge;
-      varying vec2 vFlowUv;
-      varying float vCascade;
-      varying vec3 vWorldPos;
-      varying float vWaveHeight;
-
-      // Crisp Low Poly diamond-web caustic interference pattern (branchless & fast)
-      float causticPattern(vec2 uv, float phase) {
-        vec2 a = vec2(uv.x * 1.18 + uv.y * 0.64, -uv.x * 0.58 + uv.y * 1.14);
-        vec2 b = vec2(uv.x * 0.72 - uv.y * 1.12, uv.x * 1.08 + uv.y * 0.76);
-        float warpA = sin(a.y * 2.2 + phase * 1.1) * 0.42;
-        float warpB = cos(b.x * 2.4 - phase * 0.95) * 0.42;
-        float ridgeA = 1.0 - abs(sin(a.x * 3.1 + warpA + phase * 0.75));
-        float ridgeB = 1.0 - abs(sin(b.y * 3.4 + warpB - phase * 0.68));
-        float net = pow(clamp(ridgeA * 0.55 + ridgeB * 0.55, 0.0, 1.0), 3.4);
-        float nodes = pow(clamp(ridgeA * ridgeB, 0.0, 1.0), 2.2);
-        return clamp(net * 0.62 + nodes * 0.78, 0.0, 1.0);
-      }
-
-      // Deterministic pseudo-random hash for soft faceted wave micro-glints
-      float glintHash(vec2 cell) {
-        return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453);
-      }
-
-      float softWaveSparkle(vec2 uv, float phase) {
-        vec2 cell = floor(uv);
-        vec2 local = fract(uv) - 0.5;
-        float h = glintHash(cell);
-        vec2 center = (vec2(fract(h * 17.3), fract(h * 31.7)) - 0.5) * 0.42;
-        float d = length(local - center);
-        float star = smoothstep(0.36, 0.04, d);
-        float twinkle = 0.5 + 0.5 * sin(phase * (2.4 + h * 2.8) + h * 6.28318);
-        return star * pow(twinkle, 2.2) * smoothstep(0.32, 0.88, h);
-      }
-
-      void main() {
-        float t = uTime;
-        float golden = clamp(uGoldenFactor, 0.0, 1.0);
-        vec2 p = vWorldPos.xz;
-        float flowShift = vFlowUv.x * 1.45 - t * 1.65;
-        float r1 = sin(flowShift * 2.6 + p.y * 3.2 + sin(p.x * 1.7 + t * 0.9) * 0.8);
-        float r2 = cos(p.x * 4.1 - p.y * 3.6 + t * 1.85);
-        float r3 = sin((p.x + p.y) * 5.8 - t * 2.4);
-        float r4 = cos((p.x * 1.3 - p.y * 1.9) * 4.6 + t * 1.55);
-
-        // Gently perturbed surface normal + softer macro normal for velvety sunset glide
-        float calmFactor = 1.0 - vCascade * 0.55;
-        vec3 baseN = normalize(vec3(
-          (r1 * 0.062 + r2 * 0.045 + r4 * 0.025) * calmFactor,
-          1.0,
-          (r2 * 0.062 + r3 * 0.04 - r4 * 0.022) * calmFactor
-        ));
-        vec3 softN = normalize(vec3(
-          (r1 * 0.032 + r2 * 0.022) * calmFactor,
-          1.0,
-          (r2 * 0.032 + r3 * 0.018) * calmFactor
-        ));
-
-        vec3 viewDir = normalize(cameraPosition - vWorldPos);
-        float ndv = clamp(dot(baseN, viewDir), 0.0, 1.0);
-        float fresnel = pow(1.0 - ndv, 2.85);
-
-        // Depth-based body color: clear turquoise shallows -> deep alpine teal-blue
-        float depthT = smoothstep(0.04, 0.72, vDepth);
-        vec3 waterCol = mix(uShallowColor, uDeepColor, depthT);
-
-        // Snell-inspired riverbed refraction offset driven by view angle, depth & wave slope
-        vec2 refractShift =
-          (baseN.xz * 0.46 - viewDir.xz * (0.24 / max(ndv, 0.34))) * (0.32 + vDepth * 0.92);
-        vec2 flowBedUv = p * 0.78 + vec2(vFlowUv.x * 0.22 - t * 0.26, sin(p.x * 0.45) * 0.14) + refractShift;
-
-        // Dual-layer crisp underwater caustics with subtle warm/cool chromatic edge dispersion
-        vec2 chromaDelta = refractShift * 0.24 + vec2(0.035, -0.025);
-        float cR = max(
-          causticPattern(flowBedUv + chromaDelta, t * 0.85),
-          causticPattern(flowBedUv * 1.48 - vec2(t * 0.22, -t * 0.16) + chromaDelta * 0.8, -t * 0.72) * 0.82
-        );
-        float cG = max(
-          causticPattern(flowBedUv, t * 0.85),
-          causticPattern(flowBedUv * 1.48 - vec2(t * 0.22, -t * 0.16), -t * 0.72) * 0.82
-        );
-        float cB = max(
-          causticPattern(flowBedUv - chromaDelta, t * 0.85),
-          causticPattern(flowBedUv * 1.48 - vec2(t * 0.22, -t * 0.16) - chromaDelta * 0.8, -t * 0.72) * 0.82
-        );
-        vec3 causticWeb = vec3(cR, cG, cB);
-
-        // Crispest in clear shallow banks & Remanso lagoon; softly fades in deep channel & cascade foam
-        float causticVisibility =
-          (1.0 - depthT * 0.56) * smoothstep(0.02, 0.18, vBankEdge) * (1.0 - vCascade * 0.85);
-        vec3 causticTint = mix(
-          vec3(0.88, 1.0, 0.96),
-          vec3(1.0, 0.86, 0.56),
-          golden * 0.82
-        );
-        // Secondary refracted light bands illuminating the translucent riverbed
-        float bedRipple = smoothstep(0.28, 0.88, 0.5 + 0.5 * sin(flowBedUv.x * 4.4 + r1 * 1.1) * cos(flowBedUv.y * 4.2 + r2 * 1.1));
-        waterCol += uShallowColor * bedRipple * causticVisibility * 0.14;
-        waterCol += causticWeb * causticTint * causticVisibility * mix(0.42, 0.54, golden);
-
-        // Warm golden-hour Fresnel sky sheen at grazing angles
-        vec3 sunsetSkyReflect = mix(
-          uSkyColor,
-          mix(uSkyColor, vec3(1.0, 0.72, 0.42), 0.52),
-          golden
-        );
-        waterCol = mix(waterCol, sunsetSkyReflect, fresnel * mix(0.46, 0.62, golden));
-
-        // Soft golden solar reflection glide + faceted animated wave glints
-        vec3 halfVec = normalize(uSunDir + viewDir);
-        float ndh = max(dot(baseN, halfVec), 0.0);
-        float softNdh = max(dot(softN, halfVec), 0.0);
-
-        // Velvety golden reflection corridor stretching smoothly toward the low sun
-        float sunCorridor = pow(softNdh, mix(20.0, 9.5, golden)) * mix(0.24, 0.46, golden);
-        float waveCrestSpec = smoothstep(0.18, 0.64, pow(ndh, 46.0)) * mix(0.44, 0.66, golden);
-
-        // Soft dancing micro-glints riding downstream on wave facets inside the sun reflection envelope
-        vec2 glintUvA = p * 2.15 + vec2(vFlowUv.x * 0.35 - t * 0.55, t * 0.14) + baseN.xz * 1.8;
-        vec2 glintUvB = p * 3.1 - vec2(vFlowUv.x * 0.25 + t * 0.38, -t * 0.22) - baseN.xz * 1.4;
-        float sparkleField =
-          softWaveSparkle(glintUvA, t) * 0.72 + softWaveSparkle(glintUvB, t * 1.18) * 0.58;
-        float glintEnvelope =
-          pow(softNdh, mix(10.0, 4.2, golden)) * (0.45 + 0.55 * fresnel);
-        float sparkleMask = smoothstep(0.05, 0.22, vBankEdge) * (1.0 - vCascade * 0.78);
-        float goldenSparkles = sparkleField * glintEnvelope * sparkleMask * mix(0.65, 1.35, golden);
-
-        vec3 warmGlintColor = mix(
-          uSunColor,
-          mix(uSunColor, vec3(1.0, 0.84, 0.46), 0.58),
-          golden
-        );
-        waterCol += warmGlintColor * (sunCorridor + waveCrestSpec);
-        waterCol += mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.88, 0.54), golden) * goldenSparkles;
-
-        // Delicate animated shoreline foam & waterfall crest whitewater (warmed slightly at sunset)
-        float shoreWave = 0.025 * sin(vFlowUv.x * 3.8 - t * 2.1);
-        float shoreLine = (1.0 - smoothstep(0.01, 0.13 + shoreWave, vDepth)) * smoothstep(0.0, 0.08, vBankEdge);
-        float rippleFoam = smoothstep(0.68, 0.96, 0.5 + 0.5 * r1 * r2) * (1.0 - smoothstep(0.05, 0.24, vDepth));
-        float cascadeStreaks = vCascade * (0.45 + 0.45 * smoothstep(0.1, 0.85, 0.5 + 0.5 * sin(vFlowUv.y * 24.0 + r1 * 2.0) * sin(vFlowUv.x * 4.5 - t * 6.5)));
-        float foamAmount = clamp(shoreLine * 0.62 + rippleFoam * 0.35 + cascadeStreaks, 0.0, 0.92);
-        vec3 tintedFoam = mix(uFoamColor, uFoamColor * vec3(1.0, 0.93, 0.84), golden * 0.65);
-        waterCol = mix(waterCol, tintedFoam, foamAmount);
-
-        // Depth-based translucency: soft feathered edge -> crystal-clear shallows -> deeper rich body
-        float edgeFeather = smoothstep(0.0, 0.09, vBankEdge);
-        float bodyAlpha = mix(0.36, 0.85, depthT);
-        float glintAlphaBoost = clamp(goldenSparkles * 0.22 + sunCorridor * 0.16, 0.0, 0.18);
-        // Smooth lower plunge dissolve into the valley cloud sea so waterfall never cuts off midair
-        float plungeFade = smoothstep(-10.2, -5.2, vWorldPos.y);
-        float plungeMist = 1.0 - smoothstep(-8.8, -3.4, vWorldPos.y);
-        float finalAlpha = clamp(
-          (max(bodyAlpha + glintAlphaBoost, foamAmount * 0.9) * edgeFeather + vCascade * 0.34) * plungeFade,
-          0.0,
-          0.95
-        );
-
-        // Distance fog & lower valley mist integration
-        float dist = length(cameraPosition - vWorldPos);
-        float fogFactor = smoothstep(uFogNear, uFogFar, dist);
-        waterCol = mix(waterCol, uFogColor, clamp(max(fogFactor, plungeMist * 0.85), 0.0, 1.0));
-
-        gl_FragColor = vec4(waterCol, finalAlpha);
-      }
-    `,
+  // 3. Sinuous Río Brisa + Remanso Lagoon: Unified Cozy Stylized Water Shader (1 draw call)
+  const cozyWater = createCozyWaterMaterial({
+    theme,
+    flowSpeed: 1.0,
+    reflectionStrength: 1.05,
+    plungeFadeEnabled: true,
+    fogNear: 52.0,
+    fogFar: 145.0,
   });
+  const waterMat = cozyWater.material;
 
   const riverMesh = new THREE.Mesh(buildRioBrisaWaterGeometry(), waterMat);
   riverMesh.name = 'RioBrisaWaterRibbon';
@@ -1678,7 +1600,7 @@ export function buildAldeaBrisaTerrain(
   const wfTanZ = wfDirX;
   const wfYaw = Math.atan2(wfDirX, wfDirZ);
 
-  const mistQuads: THREE.BufferGeometry[] = [];
+  const splashRibbons: CozyWaterfallSplashRibbonSpec[] = [];
   const pushSprayRibbon = (
     outDist: number,
     across: number,
@@ -1689,31 +1611,28 @@ export function buildAldeaBrisaTerrain(
     yawJitter: number,
     seed: number
   ) => {
-    const q = new THREE.PlaneGeometry(w, h, 1, 1);
-    const uvAttr = q.getAttribute('uv') as THREE.BufferAttribute;
-    const seeds = new Float32Array(uvAttr.count);
-    seeds.fill(seed);
-    q.setAttribute('aSpraySeed', new THREE.BufferAttribute(seeds, 1));
-    q.rotateX(pitchX);
-    q.rotateY(wfYaw + yawJitter);
-    q.translate(
-      lipEndX + wfDirX * outDist + wfTanX * across,
-      yPos,
-      lipEndZ + wfDirZ * outDist + wfTanZ * across
-    );
-    mistQuads.push(q);
+    splashRibbons.push({
+      x: lipEndX + wfDirX * outDist + wfTanX * across,
+      y: yPos,
+      z: lipEndZ + wfDirZ * outDist + wfTanZ * across,
+      width: w,
+      height: h,
+      rotY: wfYaw + yawJitter,
+      pitchX,
+      seed,
+    });
   };
 
   // Crest whitewater foam tightly hugging the curved SW waterfall lip (8 soft layered plumes)
   for (let i = 0; i < 8; i += 1) {
-    const frac = (i / 7) * 2 - 1; // -1..+1 across waterfall lip
+    const frac = (i / 7) * 2 - 1;
     const bow = (1 - frac * frac) * 0.3;
     pushSprayRibbon(
       0.85 + bow + (i % 2) * 0.22,
       frac * 1.25,
       RIO_BRISA_WATER_Y - 0.16 - (i % 3) * 0.14,
-      1.15 + (i % 2) * 0.25,
-      0.72 + (i % 3) * 0.12,
+      1.18 + (i % 2) * 0.25,
+      0.74 + (i % 3) * 0.12,
       -0.42 + (i % 2) * 0.18,
       frac * 0.34,
       i * 0.87
@@ -1727,8 +1646,8 @@ export function buildAldeaBrisaTerrain(
       1.95 + bow,
       frac * 1.05,
       RIO_BRISA_WATER_Y - 1.5 - i * 0.68,
-      1.35,
-      1.45,
+      1.38,
+      1.48,
       -0.12,
       frac * 0.42,
       5.2 + i * 1.13
@@ -1741,96 +1660,28 @@ export function buildAldeaBrisaTerrain(
       2.32 + Math.cos(i * 1.3) * 0.35,
       frac * 1.65,
       -5.4 - (i % 3) * 0.72,
-      2.4 + (i % 2) * 0.65,
-      1.95 + (i % 3) * 0.32,
+      2.45 + (i % 2) * 0.65,
+      1.98 + (i % 3) * 0.32,
       -0.65 + (i % 2) * 0.25,
       frac * 0.68,
       11.4 + i * 0.91
     );
   }
 
-  const mergedMistGeo = mergeGeometries(mistQuads, false);
-  for (const q of mistQuads) q.dispose();
-  if (!mergedMistGeo) {
-    throw new Error('Failed to merge waterfall foam spray veil geometry');
-  }
-
-  const mistUniforms = {
-    uTime: { value: 0 },
-    uFoamColor: { value: initialWaterPal.foam.clone() },
-    uSunColor: { value: initialWaterPal.sun.clone() },
-    uFogColor: { value: new THREE.Color(theme.fogColor) },
-    uGoldenFactor: { value: 0.0 },
-  };
-  const mistMat = new THREE.ShaderMaterial({
-    uniforms: mistUniforms,
-    transparent: true,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    vertexShader: /* glsl */ `
-      attribute float aSpraySeed;
-      varying vec2 vUv;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      uniform float uTime;
-
-      void main() {
-        vUv = uv;
-        vSeed = aSpraySeed;
-        vec3 pos = position;
-        // Gentle billowing drift strictly hugging the water curtain (zero detached jumping!)
-        float sway = sin(uTime * 1.85 + aSpraySeed * 2.3) * 0.08;
-        float bob = cos(uTime * 2.1 + aSpraySeed * 1.7) * 0.06;
-        pos.x += sway;
-        pos.y += bob;
-        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
-        vWorldPos = worldPos.xyz;
-        gl_Position = projectionMatrix * viewMatrix * worldPos;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec2 vUv;
-      varying float vSeed;
-      varying vec3 vWorldPos;
-      uniform float uTime;
-      uniform vec3 uFoamColor;
-      uniform vec3 uSunColor;
-      uniform vec3 uFogColor;
-      uniform float uGoldenFactor;
-
-      void main() {
-        vec2 centered = vUv * 2.0 - 1.0;
-        float r2 = dot(centered, centered);
-        if (r2 >= 1.0) discard;
-        // Soft silky circular cloud-puff envelope
-        float softMask = pow(1.0 - r2, 1.65);
-        // Animated flowing foam wisps scrolling downward with the cascade
-        float flowT = uTime * 2.8 + vSeed * 1.9;
-        float wisp =
-          0.56 +
-          0.24 * sin(vUv.x * 8.0 + vSeed + sin(vUv.y * 5.0 + flowT)) +
-          0.2 * cos(vUv.y * 10.0 + flowT * 1.25 - vUv.x * 4.0);
-        float alpha = clamp(softMask * wisp * 0.62, 0.0, 0.72);
-        vec3 baseCol = mix(uFoamColor, mix(uFoamColor, uSunColor, 0.44), uGoldenFactor);
-        float plungeTint = 1.0 - smoothstep(-6.8, -1.8, vWorldPos.y);
-        vec3 finalCol = mix(baseCol, mix(uFogColor, baseCol, 0.55), plungeTint * 0.52);
-        gl_FragColor = vec4(finalCol, alpha);
-      }
-    `,
-  });
-
-  const mistMesh = new THREE.Mesh(mergedMistGeo, mistMat);
-  mistMesh.name = 'RioBrisaWaterfallMist';
-  mistMesh.renderOrder = 3;
-  group.add(mistMesh);
+  const waterfallSplash = createCozyWaterfallSplashMesh(
+    splashRibbons,
+    theme,
+    'RioBrisaWaterfallMist'
+  );
+  group.add(waterfallSplash.mesh);
 
   const updateWaterfallMist = (elapsed: number) => {
-    mistUniforms.uTime.value = elapsed;
+    waterfallSplash.update(elapsed, false);
   };
   updateWaterfallMist(0);
 
   const updateWater = (elapsed: number) => {
-    waterUniforms.uTime.value = elapsed;
+    cozyWater.update(elapsed, false);
   };
 
   const updateSunLighting = (
@@ -1841,27 +1692,19 @@ export function buildAldeaBrisaTerrain(
     goldenFactor = 0
   ) => {
     const clampedGolden = THREE.MathUtils.clamp(goldenFactor, 0, 1);
-    waterUniforms.uSunDir.value.copy(sunDirection).normalize();
-    waterUniforms.uSunColor.value.copy(sunColor);
-    waterUniforms.uSkyColor.value.copy(skyBottomColor);
-    waterUniforms.uFogColor.value.copy(fogColor);
-    waterUniforms.uGoldenFactor.value = clampedGolden;
-    mistUniforms.uSunColor.value.copy(sunColor);
-    mistUniforms.uFogColor.value.copy(fogColor);
-    mistUniforms.uGoldenFactor.value = clampedGolden;
+    cozyWater.updateSolarLighting(
+      sunDirection,
+      sunColor,
+      skyBottomColor,
+      fogColor,
+      clampedGolden
+    );
+    waterfallSplash.updateSolarLighting(sunColor, clampedGolden);
   };
 
   const applyWaterPalette = (nextTheme: DioramaPaletteTheme) => {
-    const pal = resolveRioBrisaWaterPalette(nextTheme);
-    waterUniforms.uShallowColor.value.copy(pal.shallow);
-    waterUniforms.uDeepColor.value.copy(pal.deep);
-    waterUniforms.uSkyColor.value.copy(pal.sky);
-    waterUniforms.uFoamColor.value.copy(pal.foam);
-    waterUniforms.uSunColor.value.copy(pal.sun);
-    waterUniforms.uFogColor.value.set(nextTheme.fogColor);
-    mistUniforms.uFoamColor.value.copy(pal.foam);
-    mistUniforms.uSunColor.value.copy(pal.sun);
-    mistUniforms.uFogColor.value.set(nextTheme.fogColor);
+    cozyWater.applyPalette(nextTheme);
+    waterfallSplash.applyPalette(nextTheme);
   };
 
   return {

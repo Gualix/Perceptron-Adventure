@@ -751,6 +751,10 @@ function AppContent() {
             fixedTimeHour={settings.fixedTimeHour}
             weatherMode={settings.weatherMode}
             ambientParticlesEnabled={settings.ambientParticlesEnabled}
+            developerMode={settings.developerMode}
+            onToggleDeveloperMode={() =>
+              handleUpdateSettings({ developerMode: !settings.developerMode })
+            }
             onUpdateAtmosphere={handleUpdateSettings}
             onToggleAudioMuted={() =>
               handleUpdateSettings({ audioMuted: !settings.audioMuted })

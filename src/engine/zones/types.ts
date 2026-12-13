@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { InteriorArchetypeId } from '../../core/cozyInteriorThemes';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import type { WorldZoneId } from '../../core/worldManifest';
 import type { WorldStudioLayerVisibility } from '../../core/worldStudioState';
@@ -11,6 +12,8 @@ export interface ZoneBuildContext {
   readonly theme: DioramaPaletteTheme;
   readonly quality: RenderQualityPreset;
   readonly isSoftwareWebGL: boolean;
+  readonly interiorArchetype?: InteriorArchetypeId;
+  readonly interiorVariantSeed?: number;
 }
 
 export interface WorldZoneInstance {
@@ -24,8 +27,17 @@ export interface WorldZoneInstance {
     sunColor: THREE.Color,
     skyBottomColor: THREE.Color,
     fogColor: THREE.Color,
-    goldenFactor: number
+    goldenFactor: number,
+    overcastFactor?: number
   ): void;
+  setInteriorArchetype?(archetype: InteriorArchetypeId): void;
+  getInteriorArchetype?(): InteriorArchetypeId;
+  getInteriorVariantSeed?(): number;
+  getLocalPointLightCount?(): number;
+  getInteriorLightingBias?(): {
+    readonly sunTint: string;
+    readonly bounceGround: string;
+  } | null;
   setLayerVisibility?(layers: WorldStudioLayerVisibility): void;
   applyPalette(theme: DioramaPaletteTheme): void;
   applyQuality(quality: RenderQualityPreset): void;

@@ -128,6 +128,8 @@ export interface OrganicPathCurveSpec {
   readonly id: string;
   readonly halfWidth: number;
   readonly controlPoints: readonly (readonly [number, number])[];
+  /** Visual hierarchy: primary avenues (wider + flagstones + curbstones) vs secondary trails (simpler earth + sparse stones). */
+  readonly hierarchy?: 'primary' | 'secondary';
   /** Whether to scatter Low Poly stepping flagstones along this path. */
   readonly steppingStones: boolean;
   readonly stoneSpacing: number;
@@ -256,7 +258,8 @@ export function isOnRioBrisaPier(x: number, z: number): boolean {
 export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
   {
     id: 'plaza_to_casa_mito',
-    halfWidth: 1.18,
+    halfWidth: 1.34,
+    hierarchy: 'primary',
     controlPoints: [
       [-3.8, -0.3],
       [-6.4, -0.9],
@@ -264,11 +267,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [-10.2, -1.85],
     ],
     steppingStones: true,
-    stoneSpacing: 1.38,
+    stoneSpacing: 1.32,
   },
   {
     id: 'plaza_to_capilla',
-    halfWidth: 1.12,
+    halfWidth: 1.28,
+    hierarchy: 'primary',
     controlPoints: [
       [1.1, -3.7],
       [2.5, -5.6],
@@ -276,11 +280,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [4.6, -8.3],
     ],
     steppingStones: true,
-    stoneSpacing: 1.35,
+    stoneSpacing: 1.3,
   },
   {
     id: 'plaza_to_bosque_sendero',
-    halfWidth: 1.08,
+    halfWidth: 1.24,
+    hierarchy: 'primary',
     controlPoints: [
       [-2.8, -3.2],
       [-5.1, -6.2],
@@ -288,11 +293,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [-9.1, -13.1],
     ],
     steppingStones: true,
-    stoneSpacing: 1.5,
+    stoneSpacing: 1.38,
   },
   {
     id: 'capilla_to_eolicas',
     halfWidth: 1.02,
+    hierarchy: 'secondary',
     controlPoints: [
       [4.8, -6.8],
       [7.4, -8.1],
@@ -300,11 +306,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [11.6, -10.6],
     ],
     steppingStones: true,
-    stoneSpacing: 1.55,
+    stoneSpacing: 1.82,
   },
   {
     id: 'plaza_to_ganadero',
-    halfWidth: 1.08,
+    halfWidth: 1.06,
+    hierarchy: 'secondary',
     controlPoints: [
       [-3.2, 3.0],
       [-5.4, 4.4],
@@ -312,11 +319,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [-8.8, 6.5],
     ],
     steppingStones: true,
-    stoneSpacing: 1.48,
+    stoneSpacing: 1.78,
   },
   {
     id: 'plaza_to_east_pasture',
     halfWidth: 1.04,
+    hierarchy: 'secondary',
     controlPoints: [
       [3.9, 0.8],
       [6.8, 1.5],
@@ -324,11 +332,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [12.4, 2.3],
     ],
     steppingStones: true,
-    stoneSpacing: 1.52,
+    stoneSpacing: 1.85,
   },
   {
     id: 'east_to_campos',
-    halfWidth: 0.98,
+    halfWidth: 0.96,
+    hierarchy: 'secondary',
     controlPoints: [
       [6.8, 1.6],
       [8.0, 3.5],
@@ -336,11 +345,12 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [9.4, 6.0],
     ],
     steppingStones: true,
-    stoneSpacing: 1.45,
+    stoneSpacing: 1.76,
   },
   {
     id: 'plaza_to_bridge',
-    halfWidth: 1.24,
+    halfWidth: 1.4,
+    hierarchy: 'primary',
     controlPoints: [
       [-0.3, 3.8],
       [-1.0, 6.9],
@@ -348,22 +358,24 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [-2.0, 13.45],
     ],
     steppingStones: true,
-    stoneSpacing: 1.32,
+    stoneSpacing: 1.28,
   },
   {
     id: 'bridge_to_south_lookout',
-    halfWidth: 1.28,
+    halfWidth: 1.38,
+    hierarchy: 'primary',
     controlPoints: [
       [-2.0, 17.35],
       [-2.0, 18.8],
       [-2.0, 20.5],
     ],
     steppingStones: true,
-    stoneSpacing: 1.28,
+    stoneSpacing: 1.26,
   },
   {
     id: 'bridge_branch_to_pier',
-    halfWidth: 1.0,
+    halfWidth: 0.98,
+    hierarchy: 'secondary',
     controlPoints: [
       [8.3, 4.4],
       [6.9, 6.8],
@@ -371,7 +383,7 @@ export const ALDEA_PATH_CURVES: readonly OrganicPathCurveSpec[] = [
       [5.4, 11.75],
     ],
     steppingStones: true,
-    stoneSpacing: 1.38,
+    stoneSpacing: 1.74,
   },
 ];
 
@@ -442,10 +454,14 @@ export function sampleOrganicPathCurve(
 
 // Pre-sampled polyline cache for fast deterministic point-to-path distance queries
 const PRECOMPUTED_PATH_POLYLINES: readonly {
+  readonly id: string;
   readonly halfWidth: number;
+  readonly hierarchy: 'primary' | 'secondary';
   readonly points: readonly SampledCurvePoint[];
 }[] = ALDEA_PATH_CURVES.map((spec) => ({
+  id: spec.id,
   halfWidth: spec.halfWidth,
+  hierarchy: spec.hierarchy ?? 'primary',
   points: sampleOrganicPathCurve(spec, 6),
 }));
 
@@ -465,13 +481,50 @@ function distToSegment2D(
   return Math.hypot(px - (x1 + dx * t), pz - (z1 + dz * t));
 }
 
+export interface AldeaPathDistanceInfo {
+  /** Signed distance in meters from the nearest path or plaza outer edge (<= 0 inside). */
+  readonly signedDist: number;
+  readonly hierarchy: 'primary' | 'secondary' | 'plaza';
+}
+
+/**
+ * Returns exact continuous signed distance to the nearest Aldea Brisa path or Plaza edge
+ * along with its hierarchy so terrain vertex gradients and border dressing blend organically.
+ */
+export function getAldeaPathDistanceInfo(x: number, z: number): AldeaPathDistanceInfo {
+  let bestSigned = Math.hypot(x, z) - 5.05;
+  let bestHierarchy: 'primary' | 'secondary' | 'plaza' = 'plaza';
+
+  const lookoutSigned = Math.hypot(x - -2.0, z - 20.3) - 2.42;
+  if (lookoutSigned < bestSigned) {
+    bestSigned = lookoutSigned;
+    bestHierarchy = 'primary';
+  }
+
+  for (const poly of PRECOMPUTED_PATH_POLYLINES) {
+    const pts = poly.points;
+    for (let i = 0; i < pts.length - 1; i += 1) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const halfW = (a.halfWidth + b.halfWidth) * 0.5;
+      const signed = distToSegment2D(x, z, a.x, a.z, b.x, b.z) - halfW;
+      if (signed < bestSigned) {
+        bestSigned = signed;
+        bestHierarchy = poly.hierarchy;
+      }
+    }
+  }
+
+  return { signedDist: bestSigned, hierarchy: bestHierarchy };
+}
+
 /**
  * Returns true if (x, z) lies inside the Plaza clearing, south lookout clearing,
  * or any organic curved Aldea Brisa path (with optional padding for prop exclusion).
  */
 export function isOnAldeaPath(x: number, z: number, extraMargin = 0): boolean {
-  if (Math.hypot(x, z) <= 4.95 + extraMargin) return true;
-  if (Math.hypot(x - -2.0, z - 20.3) <= 2.35 + extraMargin) return true;
+  if (Math.hypot(x, z) <= 5.05 + extraMargin) return true;
+  if (Math.hypot(x - -2.0, z - 20.3) <= 2.42 + extraMargin) return true;
   for (const poly of PRECOMPUTED_PATH_POLYLINES) {
     const pts = poly.points;
     for (let i = 0; i < pts.length - 1; i += 1) {
@@ -739,21 +792,18 @@ export function computeAldeaMeadowReliefMask(x: number, z: number): number {
 }
 
 /**
- * Deterministic faceted micro-relief offset (in meters) for open Low Poly meadow vertices.
- * Combines rolling organic swells with subtle angular ridge folds so directional sunlight
- * differentiates adjacent grass triangles without impairing walkability or foundations.
+ * Deterministic gentle rolling undulations (in meters) for open Cozy Low Poly meadows.
+ * Eliminates harsh flat-plane stiffness and spiky ridge creases in favor of soft,
+ * welcoming rural swells (~±0.11 m) that never disrupt walkability or foundations.
  */
 export function computeAldeaMeadowMicroRelief(x: number, z: number): number {
   const mask = computeAldeaMeadowReliefMask(x, z);
   if (mask <= 0.001) return 0;
 
-  // Multi-frequency rolling swells + angular ridge folds (~±0.115 m on open meadows)
-  const waveA = Math.sin(x * 0.88 + z * 0.66) * Math.cos(x * 0.52 - z * 0.84);
-  const waveB = Math.sin(x * 1.68 - z * 1.38 + 1.1) * 0.55;
-  // Sharpened angular ridge fold gives crisp Low Poly facet normal variation
-  const ridgeA = 1 - Math.abs(Math.sin(x * 0.74 - z * 0.92 + 0.45)) * 2;
-  const ridgeB = Math.sin(x * 2.95 + z * 2.48) * 0.32;
-  return (waveA * 0.082 + waveB * 0.052 + ridgeA * 0.028 + ridgeB * 0.024) * mask;
+  const swellA = Math.sin(x * 0.42 + z * 0.34 + 0.35) * Math.cos(x * 0.28 - z * 0.46);
+  const swellB = Math.sin(x * 0.78 - z * 0.68 + 1.25) * 0.46;
+  const gentleRipple = Math.cos(x * 1.12 + z * 0.94 - 0.6) * 0.2;
+  return (swellA * 0.076 + swellB * 0.044 + gentleRipple * 0.018) * mask;
 }
 
 export interface MeadowPatchZoneWeights {

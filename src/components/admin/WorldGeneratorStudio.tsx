@@ -42,6 +42,11 @@ import {
   saveWorldMapBlueprint,
   saveWorldMapDraft,
 } from '../../adapters/worldMapRepository';
+import {
+  DEFAULT_INTERIOR_VARIANT_SEED,
+  INTERIOR_ARCHETYPE_IDS,
+  type InteriorArchetypeId,
+} from '../../core/cozyInteriorThemes';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import type { DioramaPalette } from '../../core/settings';
 import {
@@ -101,6 +106,7 @@ import {
 import {
   WorldBlueprintViewport3D,
   type BlueprintPreviewTelemetry,
+  type WorldStudioInteriorPreviewConfig,
 } from '../world/WorldBlueprintViewport3D';
 
 interface WorldGeneratorStudioProps {
@@ -309,6 +315,12 @@ export function WorldGeneratorStudio({
   const [layers, setLayers] = useState<WorldStudioLayerVisibility>(
     DEFAULT_WORLD_STUDIO_LAYERS
   );
+  const [interiorPreview, setInteriorPreview] =
+    useState<WorldStudioInteriorPreviewConfig>({
+      enabled: false,
+      archetype: 'home',
+      seed: DEFAULT_INTERIOR_VARIANT_SEED,
+    });
   const [gridVisible, setGridVisible] = useState<boolean>(false);
   const [palette, setPalette] = useState<DioramaPalette>('adventure');
   const [atmosphere, setAtmosphere] = useState<AtmospherePreferences>(
@@ -770,6 +782,7 @@ export function WorldGeneratorStudio({
             sculptBrushRadius={reticleRadiusMeters}
             sculptBrushIntensity={brushIntensity}
             onSculptStamp={handleSculptStamp}
+            interiorPreview={interiorPreview}
             reducedMotion={reducedMotion}
             onTelemetry={setTelemetry}
             onInspectPoint={setInspectedPoint}
@@ -1804,6 +1817,124 @@ export function WorldGeneratorStudio({
                   />
                   <span>{t('e28.workshopLabel')}</span>
                 </label>
+
+                {/* Cozy Low Poly Interior Preview (5 Archetypes + Procedural Variant Seed) */}
+                <div className="pt-3 border-t border-[#23364a] space-y-2.5">
+                  <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-amber-200">
+                    {t('worldStudioInterior.sectionTitle')}
+                  </span>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      data-testid="world-gen-view-exterior-btn"
+                      aria-pressed={!interiorPreview.enabled}
+                      onClick={() =>
+                        setInteriorPreview((prev) => ({ ...prev, enabled: false }))
+                      }
+                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                        !interiorPreview.enabled
+                          ? 'border-[#5a84ab] bg-[#3b6082] text-white'
+                          : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
+                      }`}
+                    >
+                      {t('worldStudioInterior.exteriorMode')}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="world-gen-view-interior-btn"
+                      aria-pressed={interiorPreview.enabled}
+                      onClick={() =>
+                        setInteriorPreview((prev) => ({ ...prev, enabled: true }))
+                      }
+                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
+                        interiorPreview.enabled
+                          ? 'border-amber-400/70 bg-amber-600/80 text-white'
+                          : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
+                      }`}
+                    >
+                      {t('worldStudioInterior.interiorMode')}
+                    </button>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      {t('worldStudioInterior.archetypeLabel')}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1">
+                      {INTERIOR_ARCHETYPE_IDS.map((arch: InteriorArchetypeId) => {
+                        const active = interiorPreview.archetype === arch;
+                        return (
+                          <button
+                            key={arch}
+                            type="button"
+                            data-testid={`world-gen-interior-arch-${arch}`}
+                            onClick={() =>
+                              setInteriorPreview((prev) => ({
+                                ...prev,
+                                enabled: true,
+                                archetype: arch,
+                              }))
+                            }
+                            className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold cursor-pointer transition-colors ${
+                              active && interiorPreview.enabled
+                                ? 'border-amber-400/70 bg-amber-600/75 text-white'
+                                : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
+                            }`}
+                          >
+                            {t(`developerMode.interiorThemes.${arch}`)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      {t('worldStudioInterior.seedLabel')}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={99999}
+                        data-testid="world-gen-interior-seed-input"
+                        value={interiorPreview.seed}
+                        onChange={(e) => {
+                          const parsed = Math.max(
+                            1,
+                            Math.min(99999, Number(e.target.value) || 101)
+                          );
+                          setInteriorPreview((prev) => ({
+                            ...prev,
+                            enabled: true,
+                            seed: parsed,
+                          }));
+                        }}
+                        className="w-full rounded-lg border border-[#2f455c] bg-[#101c28] px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-400/70"
+                      />
+                      <button
+                        type="button"
+                        data-testid="world-gen-interior-seed-random-btn"
+                        title={t('worldStudioInterior.randomizeSeed')}
+                        onClick={() =>
+                          setInteriorPreview((prev) => ({
+                            ...prev,
+                            enabled: true,
+                            seed: ((prev.seed * 73 + 19) % 9000) + 100,
+                          }))
+                        }
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#304860] bg-[#1e3145] hover:bg-[#28405a] text-slate-100 cursor-pointer"
+                      >
+                        <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="rounded-lg border border-[#263c52] bg-[#101c28] px-2.5 py-2 text-[10px] leading-snug text-slate-300">
+                    {t('worldStudioInterior.lightsHint')}
+                  </p>
+                </div>
               </div>
             ) : null}
 

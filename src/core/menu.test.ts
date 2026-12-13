@@ -308,6 +308,7 @@ test('settings sanitizer clamps volumes and restores safe defaults for invalid i
   assert.equal(defaults.reducedMotion, true);
   assert.equal(defaults.dioramaPalette, 'adventure');
   assert.equal(defaults.uiTheme, 'dark');
+  assert.equal(defaults.developerMode, false);
 
   assert.equal(clampVolume(150, 50), 100);
   assert.equal(clampVolume(-10, 50), 0);
@@ -322,6 +323,7 @@ test('settings sanitizer clamps volumes and restores safe defaults for invalid i
     masterVolume: 120,
     musicVolume: -5,
     sfxVolume: 42.4,
+    developerMode: true,
   });
 
   assert.equal(sanitized.reducedMotion, false);
@@ -332,9 +334,11 @@ test('settings sanitizer clamps volumes and restores safe defaults for invalid i
   assert.equal(sanitized.masterVolume, 100);
   assert.equal(sanitized.musicVolume, 0);
   assert.equal(sanitized.sfxVolume, 42);
+  assert.equal(sanitized.developerMode, true);
 
-  const invalidTheme = sanitizeSettings({ uiTheme: 'neon' });
+  const invalidTheme = sanitizeSettings({ uiTheme: 'neon', developerMode: 'yes' });
   assert.equal(invalidTheme.uiTheme, 'dark');
+  assert.equal(invalidTheme.developerMode, false);
 });
 
 test('demo save slots support create, overwrite, load extraction, delete, and corrupt recovery', () => {
