@@ -5,7 +5,8 @@
  */
 
 import * as THREE from 'three';
-import { mergeStaticGeometries } from './dioramaProps';
+import { bakeSolidColorToGeometry } from './cozySurfaceMaterials';
+import { mergeStaticGeometries, mergeVertexColoredGeometries } from './dioramaProps';
 import { createBeveledBoxGeometry } from './mitoRigBuilder';
 
 export interface PixelRigHandle {
@@ -36,33 +37,15 @@ export function buildPixelRig(): PixelRigHandle {
   tailPrism.scale(1.1, 0.65, 1.3);
   tailPrism.translate(0, -0.18, -0.26);
 
-  const bodyGeo = mergeStaticGeometries([torso, leftEar, rightEar, tailPrism]);
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: '#2a9d8f',
-    roughness: 0.84,
-    metalness: 0.06,
-    flatShading: true,
-  });
-  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  bodyPivot.add(bodyMesh);
-  geometries.push(bodyGeo);
-  materials.push(bodyMat);
+  const bodyRawGeo = mergeStaticGeometries([torso, leftEar, rightEar, tailPrism]);
+  const bodyColored = bakeSolidColorToGeometry(bodyRawGeo, '#2a9d8f');
+  bodyRawGeo.dispose();
 
-  // 2. Optical Visor Frame & Matte Amber Lenses (2 merged meshes)
+  // 2. Optical Visor Frame & Matte Amber Lenses (baked into the same static body draw call)
   const visorFrame = createBeveledBoxGeometry(0.46, 0.2, 0.1, 0.03);
   visorFrame.translate(0, 0.05, 0.21);
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: '#1e293b',
-    roughness: 0.82,
-    metalness: 0.08,
-    flatShading: true,
-  });
-  const visorMesh = new THREE.Mesh(visorFrame, visorMat);
-  bodyPivot.add(visorMesh);
-  geometries.push(visorFrame);
-  materials.push(visorMat);
+  const visorColored = bakeSolidColorToGeometry(visorFrame, '#1e293b');
+  visorFrame.dispose();
 
   const leftLens = new THREE.OctahedronGeometry(0.068, 0);
   leftLens.scale(1.0, 1.0, 0.45);
@@ -74,17 +57,28 @@ export function buildPixelRig(): PixelRigHandle {
   beak.rotateX(Math.PI * 0.5);
   beak.translate(0, -0.05, 0.26);
 
-  const opticsGeo = mergeStaticGeometries([leftLens, rightLens, beak]);
-  const opticsMat = new THREE.MeshStandardMaterial({
-    color: '#f4a261',
-    roughness: 0.8,
+  const opticsRawGeo = mergeStaticGeometries([leftLens, rightLens, beak]);
+  const opticsColored = bakeSolidColorToGeometry(opticsRawGeo, '#f4a261');
+  opticsRawGeo.dispose();
+
+  const chassisGeo = mergeVertexColoredGeometries([
+    bodyColored,
+    visorColored,
+    opticsColored,
+  ]);
+  const chassisMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.82,
     metalness: 0.06,
     flatShading: true,
   });
-  const opticsMesh = new THREE.Mesh(opticsGeo, opticsMat);
-  bodyPivot.add(opticsMesh);
-  geometries.push(opticsGeo);
-  materials.push(opticsMat);
+  const bodyMesh = new THREE.Mesh(chassisGeo, chassisMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  bodyPivot.add(bodyMesh);
+  geometries.push(chassisGeo);
+  materials.push(chassisMat);
 
   // 3. Orbiting Perception Cubes (Form 1+)
   const orbitPivot = new THREE.Group();

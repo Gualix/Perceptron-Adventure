@@ -324,7 +324,7 @@ describe('E09 Fastify HTTP API (/api/health, /api/v1/meta, security headers)', (
       const healthJson = HealthResponseSchema.parse(healthRes.json());
       assert.equal(healthJson.status, 'ok');
       assert.equal(healthJson.database.connected, true);
-      assert.equal(healthJson.database.appliedMigrations, 7);
+      assert.equal(healthJson.database.appliedMigrations, 8);
 
       // Untrusted origin must NOT receive Access-Control-Allow-Origin
       const evilCorsRes = await app.inject({

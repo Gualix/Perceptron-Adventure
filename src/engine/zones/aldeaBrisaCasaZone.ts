@@ -1,5 +1,8 @@
 import * as THREE from 'three';
+import type { WorldBiomeKind } from '../../../packages/contracts/src/index';
 import {
+  BIOME_INTERIOR_PROFILES,
+  computeInteriorVariantStructuralKey,
   DEFAULT_INTERIOR_VARIANT_SEED,
   resolveCozyInteriorVariant,
   type InteriorArchetypeId,
@@ -91,9 +94,22 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   const { assetManager, scopeId, theme } = ctx;
   const initialArchetype: InteriorArchetypeId = ctx.interiorArchetype ?? 'home';
   const variantSeed = ctx.interiorVariantSeed ?? DEFAULT_INTERIOR_VARIANT_SEED;
-  const variant = resolveCozyInteriorVariant(initialArchetype, variantSeed);
+  let activeBiome: WorldBiomeKind | null = ctx.interiorBiome ?? null;
+  const interiorModuleOverrides = ctx.interiorModuleOverrides ?? null;
+  const variant = resolveCozyInteriorVariant(
+    initialArchetype,
+    variantSeed,
+    interiorModuleOverrides,
+    activeBiome
+  );
+  const structuralKey = computeInteriorVariantStructuralKey(variant);
 
-  const kit = createCozyInteriorMaterialKit(initialArchetype, variantSeed);
+  const kit = createCozyInteriorMaterialKit(
+    initialArchetype,
+    variantSeed,
+    activeBiome,
+    interiorModuleOverrides
+  );
   const initialTheme = kit.getTheme();
 
   // Scalable real localized warm lights (High: 3, Medium: 2, Low/SW: 0 + shader halo boost)
@@ -107,10 +123,11 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   let lastGoldenFactor = 0.25;
   let lastSkyHorizonHex: string | undefined;
   let lastOvercastFactor = 0;
+  let activeDioramaTheme = theme;
 
   const batchedHandles: CozyBatchedMeshHandle[] = [];
 
-  // Exterior meadow & cliff strata materials (synced with diorama palette)
+  // Exterior meadow & cliff strata materials (synced with diorama palette or active biome)
   const grassMat = new THREE.MeshStandardMaterial({
     color: theme.grassPrimary,
     roughness: 0.88,
@@ -820,7 +837,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     flatShading: true,
   });
   const bookInstanced = new THREE.InstancedMesh(bookGeo, bookMat, bookCount);
-  bookInstanced.castShadow = true;
+  bookInstanced.castShadow = false;
   bookInstanced.receiveShadow = true;
   // [x, shelfTopY, heightScale] — each book sits mathematically flush on its beveled oak shelf!
   const bookSlots: readonly [number, number, number][] = [
@@ -981,7 +998,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     kit.crystalMat
   );
   signalShard.position.set(4.55, 1.46, -4.05);
-  signalShard.castShadow = true;
+  signalShard.castShadow = false;
   houseGroup.add(signalShard);
 
   // Crafted 4-Legged Turned Cottage Study Stool (x: 3.45, z: -2.95)
@@ -1447,7 +1464,7 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     target.add(mesh);
   };
 
-  addMergedStatic(houseGroup, woodFloorGeos, kit.woodFloorMat, true, true);
+  addMergedStatic(houseGroup, woodFloorGeos, kit.woodFloorMat, false, true);
   addMergedStatic(houseGroup, plasterBaseGeos, kit.plasterWallMat, false, true);
   const permHandle = permanentSolid.build(kit.matteVertexMat, initialTheme, true, true);
   if (permHandle) {
@@ -1565,6 +1582,21 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
   assetManager.trackInScope(scopeId, pineInstances);
   root.add(pineInstances);
 
+  const applySurroundBiomePalette = (biome: WorldBiomeKind | null) => {
+    if (biome && biome !== 'breeze_plaza') {
+      const profile = BIOME_INTERIOR_PROFILES[biome];
+      grassMat.color.set(profile.foliageTone);
+      strataMat.color.set(profile.stoneBase);
+      pineCanopyMat.color.set(profile.foliageTone);
+    } else {
+      grassMat.color.set(activeDioramaTheme.grassPrimary);
+      strataMat.color.set(activeDioramaTheme.strataColors[0]);
+      pineCanopyMat.color.set(activeDioramaTheme.foliageTints[0]);
+    }
+  };
+
+  applySurroundBiomePalette(activeBiome);
+
   const recolorAllBatches = () => {
     const activeThemeCfg = kit.getTheme();
     for (const h of batchedHandles) {
@@ -1640,7 +1672,12 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
       syncAtmosphereAndLocalLights();
     },
     setInteriorArchetype(archetype: InteriorArchetypeId): void {
-      const nextTheme = kit.applyArchetype(archetype, variantSeed);
+      const nextTheme = kit.applyArchetype(
+        archetype,
+        variantSeed,
+        activeBiome,
+        interiorModuleOverrides
+      );
       localLightRig.applyTheme(nextTheme);
       recolorAllBatches();
       applyPlankTints();
@@ -1649,8 +1686,28 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
     getInteriorArchetype(): InteriorArchetypeId {
       return kit.archetype;
     },
+    setInteriorBiome(biome: WorldBiomeKind | null): void {
+      activeBiome = biome;
+      const nextTheme = kit.applyArchetype(
+        kit.archetype,
+        variantSeed,
+        activeBiome,
+        interiorModuleOverrides
+      );
+      localLightRig.applyTheme(nextTheme);
+      applySurroundBiomePalette(activeBiome);
+      recolorAllBatches();
+      applyPlankTints();
+      applyBookColors();
+    },
+    getInteriorBiome(): WorldBiomeKind | null {
+      return activeBiome;
+    },
     getInteriorVariantSeed(): number {
       return variantSeed;
+    },
+    getInteriorStructuralKey(): string {
+      return structuralKey;
     },
     getLocalPointLightCount(): number {
       return localLightRig.getActivePointLightCount();
@@ -1663,9 +1720,8 @@ export function buildAldeaBrisaCasaZone(ctx: ZoneBuildContext): WorldZoneInstanc
       };
     },
     applyPalette(nextTheme: DioramaPaletteTheme): void {
-      grassMat.color.set(nextTheme.grassPrimary);
-      strataMat.color.set(nextTheme.strataColors[0]);
-      pineCanopyMat.color.set(nextTheme.foliageTints[0]);
+      activeDioramaTheme = nextTheme;
+      applySurroundBiomePalette(activeBiome);
     },
     applyQuality(quality: RenderQualityPreset): void {
       localLightRig.applyQuality(quality, ctx.isSoftwareWebGL);

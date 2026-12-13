@@ -9,6 +9,8 @@ coverage/
 !.env.example
 .playwright-cli/
 .pnpm-store/
+.data/
+data/pglite/
 # Gestor oficial: pnpm (ADR-001). Evitar rastrear lockfiles de otros gestores en Git.
 bun.lock
 bun.lockb

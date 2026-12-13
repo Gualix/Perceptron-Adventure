@@ -16,6 +16,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { RenderQualityPreset } from '../core/engineBenchmark';
+import {
+  createAdaptivePerformanceState,
+  resolveAdaptivePerformance,
+  stepAdaptivePerformanceState,
+  type AdaptivePerformanceState,
+} from '../core/adaptivePerformance';
 import type { DioramaPalette } from '../core/settings';
 import {
   computeGeneratedGroundHeight,
@@ -55,8 +61,14 @@ import {
   stepParticlePerformanceState,
   type ParticlePerformanceState,
 } from '../core/particlePerformance';
+import type {
+  WorldBiomeKind,
+  WorldInteriorModuleOverrides,
+} from '../../packages/contracts/src/index';
 import {
+  computeInteriorVariantStructuralKey,
   DEFAULT_INTERIOR_VARIANT_SEED,
+  resolveCozyInteriorVariant,
   type InteriorArchetypeId,
 } from '../core/cozyInteriorThemes';
 import { createWeatherParticleSystem } from './weatherParticleSystem';
@@ -98,6 +110,9 @@ export interface WorldStudioInteriorPreviewConfig {
   readonly enabled: boolean;
   readonly archetype: InteriorArchetypeId;
   readonly seed: number;
+  readonly followBiome?: boolean;
+  readonly biome?: WorldBiomeKind | null;
+  readonly modules?: Partial<WorldInteriorModuleOverrides> | null;
 }
 
 export interface BlueprintPreviewController {
@@ -439,6 +454,14 @@ export function createBlueprintPreviewScene(
   renderer.toneMappingExposure = 1.06;
   renderer.shadowMap.enabled = !isSoftwareGl;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = !isSoftwareGl;
+
+  let adaptivePerfState: AdaptivePerformanceState = createAdaptivePerformanceState();
+  let appliedPixelRatio = -1;
+  let appliedShadowMapSize = 2048;
+  let studioShadowDirty = true;
+  let lastStudioAtmoKey = '';
 
   const scene = new THREE.Scene();
   let theme = DIORAMA_PALETTE_THEMES[currentPalette];
@@ -486,7 +509,47 @@ export function createBlueprintPreviewScene(
     reducedMotion,
   });
 
-  const applyStudioAtmosphere = () => {
+  const applyStudioAdaptiveResolution = (forceShadowRebuild = false) => {
+    const resolved = resolveAdaptivePerformance(adaptivePerfState, {
+      preset: currentQuality,
+      devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      isSoftwareWebGL: isSoftwareGl,
+    });
+    if (Math.abs(resolved.effectivePixelRatio - appliedPixelRatio) > 0.005) {
+      appliedPixelRatio = resolved.effectivePixelRatio;
+      renderer.setPixelRatio(resolved.effectivePixelRatio);
+    }
+    const wantShadows = !isSoftwareGl && resolved.shadowMapSize > 0;
+    sunLight.castShadow = wantShadows;
+    if (
+      wantShadows &&
+      (forceShadowRebuild || resolved.shadowMapSize !== appliedShadowMapSize)
+    ) {
+      appliedShadowMapSize = resolved.shadowMapSize;
+      sunLight.shadow.mapSize.set(resolved.shadowMapSize, resolved.shadowMapSize);
+      sunLight.shadow.map?.dispose();
+      sunLight.shadow.map = null;
+      studioShadowDirty = true;
+    }
+    return resolved;
+  };
+
+  const resolveInteriorEffectiveBiome = (): WorldBiomeKind | null =>
+    interiorPreview.followBiome === false
+      ? null
+      : (interiorPreview.biome ?? currentBlueprint.biome);
+
+  const applyStudioAtmosphere = (force = false) => {
+    const interiorAtmoTag = interiorPreview.enabled
+      ? `${interiorPreview.archetype}:${resolveInteriorEffectiveBiome() ?? 'fixed'}`
+      : 'ext';
+    const atmoKey = `${currentBlueprint.biome}|${currentPalette}|${interiorAtmoTag}|${currentLayers.atmosphere ? 1 : 0}|${ambientParticlesEnabled ? 1 : 0}|${weatherState.timeOfDayHours.toFixed(3)}|${weatherState.fogFactor.toFixed(3)}|${weatherState.rainFactor.toFixed(3)}|${weatherState.windStrength.toFixed(3)}`;
+    if (!force && atmoKey === lastStudioAtmoKey) {
+      return;
+    }
+    lastStudioAtmoKey = atmoKey;
+    studioShadowDirty = true;
+
     const evaluation = evaluateWorldAtmosphere(weatherState, {
       biome: currentBlueprint.biome,
       ambientParticlesEnabled: ambientParticlesEnabled && currentLayers.atmosphere,
@@ -948,9 +1011,18 @@ export function createBlueprintPreviewScene(
       return;
     }
 
+    const effectiveBiome = resolveInteriorEffectiveBiome();
+    const desiredVariant = resolveCozyInteriorVariant(
+      interiorPreview.archetype,
+      interiorPreview.seed,
+      interiorPreview.modules ?? null,
+      effectiveBiome
+    );
+    const desiredStructuralKey = computeInteriorVariantStructuralKey(desiredVariant);
+
     if (
       !interiorZone ||
-      interiorZone.getInteriorVariantSeed?.() !== interiorPreview.seed
+      interiorZone.getInteriorStructuralKey?.() !== desiredStructuralKey
     ) {
       disposeInteriorPreviewZone();
       scopeCounter += 1;
@@ -964,10 +1036,17 @@ export function createBlueprintPreviewScene(
         isSoftwareWebGL: isSoftwareGl,
         interiorArchetype: interiorPreview.archetype,
         interiorVariantSeed: interiorPreview.seed,
+        interiorBiome: effectiveBiome,
+        interiorModuleOverrides: interiorPreview.modules ?? null,
       });
       scene.add(interiorZone.root);
-    } else if (interiorZone.getInteriorArchetype?.() !== interiorPreview.archetype) {
-      interiorZone.setInteriorArchetype?.(interiorPreview.archetype);
+    } else {
+      if (interiorZone.getInteriorArchetype?.() !== interiorPreview.archetype) {
+        interiorZone.setInteriorArchetype?.(interiorPreview.archetype);
+      }
+      if (interiorZone.getInteriorBiome?.() !== effectiveBiome) {
+        interiorZone.setInteriorBiome?.(effectiveBiome);
+      }
     }
 
     if (activeZone) {
@@ -1165,11 +1244,15 @@ export function createBlueprintPreviewScene(
   }
 
   resize();
+  applyStudioAdaptiveResolution(true);
   applyCameraPoseImmediate(currentBlueprint, cameraMode);
   rebuildZone(currentBlueprint);
   if (interiorPreview.enabled) {
     syncInteriorPreviewState(false);
   }
+  applyStudioAtmosphere(true);
+  renderer.shadowMap.needsUpdate = sunLight.castShadow;
+  studioShadowDirty = false;
   renderer.render(scene, activeCamera);
 
   let frameHandle = 0;
@@ -1274,7 +1357,13 @@ export function createBlueprintPreviewScene(
 
     controls.update();
     weatherState = stepWeatherState(weatherState, dt, reducedMotion);
-    applyStudioAtmosphere();
+    applyStudioAtmosphere(false);
+    adaptivePerfState = stepAdaptivePerformanceState(
+      adaptivePerfState,
+      dt * 1000,
+      isSoftwareGl
+    );
+    const adaptiveRes = applyStudioAdaptiveResolution(false);
     particlePerfState = stepParticlePerformanceState(particlePerfState, dt * 1000, {
       isMobileViewport: typeof window !== 'undefined' && window.innerWidth < 768,
       isSoftwareWebGL: isSoftwareGl,
@@ -1295,7 +1384,7 @@ export function createBlueprintPreviewScene(
       plazaDustIntensity: currentLayers.atmosphere
         ? lastAtmosphereEval.plazaDustIntensity
         : 0,
-      densityScale: particlePerfState.densityScale,
+      densityScale: particlePerfState.densityScale * adaptiveRes.particleScale,
       visible:
         !interiorPreview.enabled && currentLayers.atmosphere && activeZone !== null,
       reducedMotion,
@@ -1306,6 +1395,10 @@ export function createBlueprintPreviewScene(
       interiorZone.updateCameraView?.(activeCamera.position, controls.target);
     } else {
       activeZone?.update(dt, elapsed, reducedMotion);
+    }
+    if (studioShadowDirty && sunLight.castShadow) {
+      renderer.shadowMap.needsUpdate = true;
+      studioShadowDirty = false;
     }
     renderer.render(scene, activeCamera);
 
@@ -1363,20 +1456,38 @@ export function createBlueprintPreviewScene(
   return {
     setBlueprint(nextBlueprint: WorldMapBlueprint): void {
       const sizeChanged = nextBlueprint.sizeTier !== currentBlueprint.sizeTier;
+      const biomeChanged = nextBlueprint.biome !== currentBlueprint.biome;
+      const exteriorChanged =
+        JSON.stringify({ ...nextBlueprint, interiorKit: null }) !==
+        JSON.stringify({ ...currentBlueprint, interiorKit: null });
       currentBlueprint = nextBlueprint;
-      rebuildZone(nextBlueprint);
-      if (sizeChanged) {
-        scheduleCameraPose(nextBlueprint, cameraMode);
+      if (exteriorChanged) {
+        rebuildZone(nextBlueprint);
+        if (sizeChanged && !interiorPreview.enabled) {
+          scheduleCameraPose(nextBlueprint, cameraMode);
+        }
       }
-      renderer.render(scene, activeCamera);
-      lastTelemetryTime = -1;
+      if (
+        interiorPreview.enabled &&
+        biomeChanged &&
+        interiorPreview.followBiome !== false
+      ) {
+        syncInteriorPreviewState(false);
+      }
+      if (exteriorChanged || biomeChanged) {
+        applyStudioAtmosphere(true);
+        renderer.shadowMap.needsUpdate = sunLight.castShadow;
+        studioShadowDirty = false;
+        renderer.render(scene, activeCamera);
+        lastTelemetryTime = -1;
+      }
     },
     setPalette(palette: DioramaPalette): void {
       currentPalette = palette;
       theme = DIORAMA_PALETTE_THEMES[palette];
       activeZone?.applyPalette(theme);
       interiorZone?.applyPalette(theme);
-      applyStudioAtmosphere();
+      applyStudioAtmosphere(true);
     },
     setAtmospherePreferences(
       patch: Partial<AtmospherePreferences>,
@@ -1390,20 +1501,24 @@ export function createBlueprintPreviewScene(
         patch,
         snapTransition || reducedMotion
       );
-      applyStudioAtmosphere();
+      applyStudioAtmosphere(true);
       lastTelemetryTime = -1;
     },
     setQuality(quality: RenderQualityPreset): void {
       currentQuality = quality;
+      adaptivePerfState = createAdaptivePerformanceState();
+      applyStudioAdaptiveResolution(true);
       weatherParticles.applyQuality(quality, isSoftwareGl);
       activeZone?.applyQuality(quality);
       interiorZone?.applyQuality(quality);
+      studioShadowDirty = true;
       lastTelemetryTime = -1;
     },
     setLayers(layers: WorldStudioLayerVisibility): void {
       currentLayers = { ...layers };
       activeZone?.setLayerVisibility?.(currentLayers);
-      applyStudioAtmosphere();
+      applyStudioAtmosphere(true);
+      studioShadowDirty = true;
       if (gridOverlay) {
         gridOverlay.visible =
           !interiorPreview.enabled && gridVisible && currentLayers.terrain;
@@ -1473,12 +1588,26 @@ export function createBlueprintPreviewScene(
       const changed =
         modeChanged ||
         config.archetype !== interiorPreview.archetype ||
-        config.seed !== interiorPreview.seed;
+        config.seed !== interiorPreview.seed ||
+        (config.followBiome ?? true) !== (interiorPreview.followBiome ?? true) ||
+        (config.biome ?? null) !== (interiorPreview.biome ?? null) ||
+        JSON.stringify(config.modules ?? null) !==
+          JSON.stringify(interiorPreview.modules ?? null);
       if (!changed) {
         return;
       }
-      interiorPreview = { ...config };
+      interiorPreview = {
+        enabled: config.enabled,
+        archetype: config.archetype,
+        seed: config.seed,
+        followBiome: config.followBiome ?? true,
+        biome: config.biome ?? null,
+        modules: config.modules ? { ...config.modules } : null,
+      };
       syncInteriorPreviewState(modeChanged);
+      applyStudioAtmosphere(true);
+      renderer.shadowMap.needsUpdate = sunLight.castShadow;
+      studioShadowDirty = false;
       renderer.render(scene, activeCamera);
       lastTelemetryTime = -1;
     },

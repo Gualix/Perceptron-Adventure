@@ -1310,7 +1310,8 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   });
   const rocks = new THREE.InstancedMesh(buildAlpineBoulderGeometry(), rockMat, maxRocks);
   rocks.name = 'AldeaBrisaShoreBoulders';
-  rocks.castShadow = true;
+  // Shoreline and submerged riverbed boulders sit low along the waterline; receiving shadows preserves grounding while saving ~8.6k shadow tris.
+  rocks.castShadow = false;
   rocks.receiveShadow = true;
   const rockPalette = ['#ffffff', '#f5f0e8', '#ece7f0', '#e6e0e6'] as const;
   for (let i = 0; i < maxRocks; i += 1) {

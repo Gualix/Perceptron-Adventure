@@ -33,7 +33,12 @@ import {
   Upload,
   Waves,
 } from 'lucide-react';
-import { WorldMapBlueprintSchema } from '../../../packages/contracts/src/index';
+import {
+  WorldMapBlueprintSchema,
+  type WorldInteriorKit,
+  type WorldInteriorModuleOverrides,
+  type WorldInteriorToggleOverride,
+} from '../../../packages/contracts/src/index';
 import {
   listWorldMapDraftIds,
   loadAllPublishedWorldMaps,
@@ -43,8 +48,18 @@ import {
   saveWorldMapDraft,
 } from '../../adapters/worldMapRepository';
 import {
+  DEFAULT_INTERIOR_MODULE_OVERRIDES,
   DEFAULT_INTERIOR_VARIANT_SEED,
+  getBiomeInteriorSwatches,
+  hasCustomInteriorModuleOverrides,
   INTERIOR_ARCHETYPE_IDS,
+  INTERIOR_BOOKCASE_CURIO_SETS,
+  INTERIOR_HEADBOARD_STYLES,
+  INTERIOR_HEARTH_STORAGE_STYLES,
+  INTERIOR_RUG_MOTIF_VARIANTS,
+  INTERIOR_TABLE_CENTERPIECES,
+  normalizeWorldInteriorKit,
+  resolveCozyInteriorVariant,
   type InteriorArchetypeId,
 } from '../../core/cozyInteriorThemes';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
@@ -320,12 +335,7 @@ export function WorldGeneratorStudio({
   const [layers, setLayers] = useState<WorldStudioLayerVisibility>(
     DEFAULT_WORLD_STUDIO_LAYERS
   );
-  const [interiorPreview, setInteriorPreview] =
-    useState<WorldStudioInteriorPreviewConfig>({
-      enabled: false,
-      archetype: 'home',
-      seed: DEFAULT_INTERIOR_VARIANT_SEED,
-    });
+  const [interiorViewEnabled, setInteriorViewEnabled] = useState<boolean>(false);
   const [gridVisible, setGridVisible] = useState<boolean>(false);
   const [palette, setPalette] = useState<DioramaPalette>('adventure');
   const [atmosphere, setAtmosphere] = useState<AtmospherePreferences>(
@@ -386,6 +396,78 @@ export function WorldGeneratorStudio({
       }));
     },
     [commitBlueprint]
+  );
+
+  const activeInteriorKit = useMemo(
+    () => normalizeWorldInteriorKit(blueprint.interiorKit, blueprint.seed),
+    [blueprint.interiorKit, blueprint.seed]
+  );
+
+  const effectiveInteriorBiome = activeInteriorKit.followBiome ? blueprint.biome : null;
+
+  const resolvedSeedInteriorVariant = useMemo(
+    () =>
+      resolveCozyInteriorVariant(
+        activeInteriorKit.archetype,
+        activeInteriorKit.seed,
+        null,
+        effectiveInteriorBiome
+      ),
+    [activeInteriorKit.archetype, activeInteriorKit.seed, effectiveInteriorBiome]
+  );
+
+  const interiorSwatches = useMemo(
+    () => getBiomeInteriorSwatches(activeInteriorKit.archetype, effectiveInteriorBiome),
+    [activeInteriorKit.archetype, effectiveInteriorBiome]
+  );
+
+  const hasCustomInteriorModules = useMemo(
+    () => hasCustomInteriorModuleOverrides(activeInteriorKit.modules),
+    [activeInteriorKit.modules]
+  );
+
+  const interiorPreview = useMemo<WorldStudioInteriorPreviewConfig>(
+    () => ({
+      enabled: interiorViewEnabled,
+      archetype: activeInteriorKit.archetype,
+      seed: activeInteriorKit.seed,
+      followBiome: activeInteriorKit.followBiome,
+      biome: effectiveInteriorBiome,
+      modules: activeInteriorKit.modules,
+    }),
+    [interiorViewEnabled, activeInteriorKit, effectiveInteriorBiome]
+  );
+
+  const updateInteriorKit = useCallback(
+    (updater: (prev: WorldInteriorKit) => WorldInteriorKit, enablePreview = true) => {
+      commitBlueprint((prevBp) => {
+        const currentKit = normalizeWorldInteriorKit(prevBp.interiorKit, prevBp.seed);
+        return {
+          ...prevBp,
+          interiorKit: updater(currentKit),
+        };
+      });
+      if (enablePreview) {
+        setInteriorViewEnabled(true);
+      }
+    },
+    [commitBlueprint]
+  );
+
+  const updateInteriorModule = useCallback(
+    <K extends keyof WorldInteriorModuleOverrides>(
+      key: K,
+      value: WorldInteriorModuleOverrides[K]
+    ) => {
+      updateInteriorKit((prev) => ({
+        ...prev,
+        modules: {
+          ...prev.modules,
+          [key]: value,
+        },
+      }));
+    },
+    [updateInteriorKit]
   );
 
   const handleUndo = useCallback(() => {
@@ -1823,8 +1905,8 @@ export function WorldGeneratorStudio({
                   <span>{t('e28.workshopLabel')}</span>
                 </label>
 
-                {/* Cozy Low Poly Interior Preview (5 Archetypes + Procedural Variant Seed) */}
-                <div className="pt-3 border-t border-[#23364a] space-y-2.5">
+                {/* Cozy Low Poly Modular Interior Kit (Seed + Biome + Module Overrides) */}
+                <div className="pt-3 border-t border-[#23364a] space-y-3">
                   <span className="block text-[11px] font-bold uppercase tracking-[0.08em] text-amber-200">
                     {t('worldStudioInterior.sectionTitle')}
                   </span>
@@ -1833,12 +1915,10 @@ export function WorldGeneratorStudio({
                     <button
                       type="button"
                       data-testid="world-gen-view-exterior-btn"
-                      aria-pressed={!interiorPreview.enabled}
-                      onClick={() =>
-                        setInteriorPreview((prev) => ({ ...prev, enabled: false }))
-                      }
-                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                        !interiorPreview.enabled
+                      aria-pressed={!interiorViewEnabled}
+                      onClick={() => setInteriorViewEnabled(false)}
+                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#5a84ab] ${
+                        !interiorViewEnabled
                           ? 'border-[#5a84ab] bg-[#3b6082] text-white'
                           : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
                       }`}
@@ -1848,12 +1928,10 @@ export function WorldGeneratorStudio({
                     <button
                       type="button"
                       data-testid="world-gen-view-interior-btn"
-                      aria-pressed={interiorPreview.enabled}
-                      onClick={() =>
-                        setInteriorPreview((prev) => ({ ...prev, enabled: true }))
-                      }
-                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors ${
-                        interiorPreview.enabled
+                      aria-pressed={interiorViewEnabled}
+                      onClick={() => setInteriorViewEnabled(true)}
+                      className={`rounded-lg border py-1.5 text-xs font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70 ${
+                        interiorViewEnabled
                           ? 'border-amber-400/70 bg-amber-600/80 text-white'
                           : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
                       }`}
@@ -1862,27 +1940,77 @@ export function WorldGeneratorStudio({
                     </button>
                   </div>
 
-                  <div className="space-y-1.5">
+                  {/* Biome Synchronization + 4-Swatch Live Palette Preview */}
+                  <div className="space-y-1.5 border-t border-[#23364a]/70 pt-2.5">
+                    <label className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-200 cursor-pointer">
+                      <span className="truncate">
+                        {t('worldStudioInterior.followBiomeLabel')}
+                      </span>
+                      <input
+                        type="checkbox"
+                        data-testid="world-gen-interior-follow-biome"
+                        checked={activeInteriorKit.followBiome}
+                        onChange={(e) =>
+                          updateInteriorKit((prev) => ({
+                            ...prev,
+                            followBiome: e.target.checked,
+                          }))
+                        }
+                        className="h-3.5 w-3.5 rounded border-[#35516d] bg-[#101c28] accent-amber-500 cursor-pointer"
+                      />
+                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[10px] font-medium text-slate-400">
+                        {activeInteriorKit.followBiome
+                          ? t(`e28.biomes.${blueprint.biome}`)
+                          : t('worldStudioInterior.fixedPaletteLabel')}
+                      </span>
+                      <div
+                        data-testid="world-gen-interior-biome-swatches"
+                        className="flex items-center gap-1"
+                      >
+                        {(
+                          [
+                            ['wood', interiorSwatches.wood, 'swatchWood'],
+                            ['plaster', interiorSwatches.plaster, 'swatchPlaster'],
+                            ['stone', interiorSwatches.stone, 'swatchStone'],
+                            ['textile', interiorSwatches.textile, 'swatchTextile'],
+                          ] as const
+                        ).map(([swatchId, hex, labelKey]) => (
+                          <span
+                            key={swatchId}
+                            title={`${t(`worldStudioInterior.${labelKey}`)}: ${hex}`}
+                            aria-label={`${t(`worldStudioInterior.${labelKey}`)} ${hex}`}
+                            className="h-3.5 w-5 rounded-sm border border-white/20"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 5 Building Archetypes */}
+                  <div className="space-y-1.5 border-t border-[#23364a]/70 pt-2.5">
                     <span className="block text-[11px] font-semibold text-slate-300">
                       {t('worldStudioInterior.archetypeLabel')}
                     </span>
                     <div className="grid grid-cols-2 gap-1">
                       {INTERIOR_ARCHETYPE_IDS.map((arch: InteriorArchetypeId) => {
-                        const active = interiorPreview.archetype === arch;
+                        const active = activeInteriorKit.archetype === arch;
                         return (
                           <button
                             key={arch}
                             type="button"
                             data-testid={`world-gen-interior-arch-${arch}`}
+                            aria-pressed={active}
                             onClick={() =>
-                              setInteriorPreview((prev) => ({
+                              updateInteriorKit((prev) => ({
                                 ...prev,
-                                enabled: true,
                                 archetype: arch,
                               }))
                             }
-                            className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold cursor-pointer transition-colors ${
-                              active && interiorPreview.enabled
+                            className={`rounded-lg border px-2 py-1.5 text-left text-[11px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70 ${
+                              active
                                 ? 'border-amber-400/70 bg-amber-600/75 text-white'
                                 : 'border-[#293e54] bg-[#1b2c3e] text-slate-200 hover:bg-[#23374d]'
                             }`}
@@ -1894,7 +2022,8 @@ export function WorldGeneratorStudio({
                     </div>
                   </div>
 
-                  <div className="space-y-1.5">
+                  {/* Variant Seed + Randomize + Sync With Map Seed */}
+                  <div className="space-y-1.5 border-t border-[#23364a]/70 pt-2.5">
                     <span className="block text-[11px] font-semibold text-slate-300">
                       {t('worldStudioInterior.seedLabel')}
                     </span>
@@ -1904,39 +2033,192 @@ export function WorldGeneratorStudio({
                         min={1}
                         max={99999}
                         data-testid="world-gen-interior-seed-input"
-                        value={interiorPreview.seed}
+                        value={activeInteriorKit.seed}
                         onChange={(e) => {
                           const parsed = Math.max(
                             1,
-                            Math.min(99999, Number(e.target.value) || 101)
+                            Math.min(
+                              99999,
+                              Number(e.target.value) || DEFAULT_INTERIOR_VARIANT_SEED
+                            )
                           );
-                          setInteriorPreview((prev) => ({
+                          updateInteriorKit((prev) => ({
                             ...prev,
-                            enabled: true,
                             seed: parsed,
                           }));
                         }}
-                        className="w-full rounded-lg border border-[#2f455c] bg-[#101c28] px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-400/70"
+                        className="w-full rounded-lg border border-[#2f455c] bg-[#101c28] px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 focus:outline-none focus:border-amber-400/70"
                       />
                       <button
                         type="button"
                         data-testid="world-gen-interior-seed-random-btn"
                         title={t('worldStudioInterior.randomizeSeed')}
+                        aria-label={t('worldStudioInterior.randomizeSeed')}
                         onClick={() =>
-                          setInteriorPreview((prev) => ({
+                          updateInteriorKit((prev) => ({
                             ...prev,
-                            enabled: true,
                             seed: ((prev.seed * 73 + 19) % 9000) + 100,
                           }))
                         }
-                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#304860] bg-[#1e3145] hover:bg-[#28405a] text-slate-100 cursor-pointer"
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#304860] bg-[#1e3145] hover:bg-[#28405a] text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70"
                       >
                         <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="world-gen-interior-seed-sync-btn"
+                        title={t('worldStudioInterior.syncMapSeed')}
+                        aria-label={t('worldStudioInterior.syncMapSeed')}
+                        onClick={() =>
+                          updateInteriorKit((prev) => ({
+                            ...prev,
+                            seed: Math.max(
+                              1,
+                              Math.min(99999, Math.floor(blueprint.seed))
+                            ),
+                          }))
+                        }
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#304860] bg-[#1e3145] hover:bg-[#28405a] text-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70"
+                      >
+                        <Target className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
 
-                  <p className="rounded-lg border border-[#263c52] bg-[#101c28] px-2.5 py-2 text-[10px] leading-snug text-slate-300">
+                  {/* 5 Furniture Module Overrides */}
+                  <div className="space-y-2 border-t border-[#23364a]/70 pt-2.5">
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      {t('worldStudioInterior.modulesTitle')}
+                    </span>
+                    {(
+                      [
+                        ['headboardStyle', INTERIOR_HEADBOARD_STYLES],
+                        ['hearthStorageStyle', INTERIOR_HEARTH_STORAGE_STYLES],
+                        ['bookcaseCurioSet', INTERIOR_BOOKCASE_CURIO_SETS],
+                        ['tableCenterpiece', INTERIOR_TABLE_CENTERPIECES],
+                        ['rugMotifVariant', INTERIOR_RUG_MOTIF_VARIANTS],
+                      ] as const
+                    ).map(([modKey, options]) => {
+                      const currentVal = activeInteriorKit.modules[modKey];
+                      const resolvedAuto = resolvedSeedInteriorVariant[modKey];
+                      return (
+                        <label key={modKey} className="block space-y-1">
+                          <span className="block text-[10px] font-semibold text-slate-400">
+                            {t(`worldStudioInterior.modules.${modKey}`)}
+                          </span>
+                          <select
+                            data-testid={`world-gen-interior-mod-${modKey}`}
+                            value={currentVal}
+                            onChange={(e) =>
+                              updateInteriorModule(
+                                modKey,
+                                e.target
+                                  .value as WorldInteriorModuleOverrides[typeof modKey]
+                              )
+                            }
+                            className="w-full rounded-lg border border-[#2f455c] bg-[#101c28] px-2 py-1.5 text-[11px] font-medium text-slate-100 focus:outline-none focus:border-amber-400/70"
+                          >
+                            <option value="auto" className="bg-[#162434] text-slate-100">
+                              {t('worldStudioInterior.autoLabel')} (
+                              {t(`worldStudioInterior.options.${resolvedAuto}`)})
+                            </option>
+                            {options.map((opt) => (
+                              <option
+                                key={opt}
+                                value={opt}
+                                className="bg-[#162434] text-slate-100"
+                              >
+                                {t(`worldStudioInterior.options.${opt}`)}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  {/* 4 Accent & Textile Tri-State Toggles */}
+                  <div className="space-y-2 border-t border-[#23364a]/70 pt-2.5">
+                    <span className="block text-[11px] font-semibold text-slate-300">
+                      {t('worldStudioInterior.accentsTitle')}
+                    </span>
+                    {(
+                      [
+                        'hasMacrameHangingPlant',
+                        'hasMantelRunner',
+                        'hasBookcaseBanner',
+                        'hasCushionedChairs',
+                      ] as const
+                    ).map((toggleKey) => {
+                      const currentVal = activeInteriorKit.modules[toggleKey];
+                      const resolvedBool = resolvedSeedInteriorVariant[toggleKey];
+                      const choices: readonly WorldInteriorToggleOverride[] = [
+                        'auto',
+                        'on',
+                        'off',
+                      ];
+                      return (
+                        <div
+                          key={toggleKey}
+                          className="flex items-center justify-between gap-2"
+                        >
+                          <span className="truncate text-[10px] font-semibold text-slate-300">
+                            {t(`worldStudioInterior.modules.${toggleKey}`)}
+                          </span>
+                          <div className="inline-flex shrink-0 rounded-md border border-[#293e54] bg-[#101c28] p-0.5">
+                            {choices.map((choice) => {
+                              const active = currentVal === choice;
+                              const label =
+                                choice === 'auto'
+                                  ? `${t('worldStudioInterior.autoLabel')}·${
+                                      resolvedBool
+                                        ? t('worldStudioInterior.toggleOn')
+                                        : t('worldStudioInterior.toggleOff')
+                                    }`
+                                  : choice === 'on'
+                                    ? t('worldStudioInterior.toggleOn')
+                                    : t('worldStudioInterior.toggleOff');
+                              return (
+                                <button
+                                  key={choice}
+                                  type="button"
+                                  data-testid={`world-gen-interior-toggle-${toggleKey}-${choice}`}
+                                  aria-pressed={active}
+                                  onClick={() => updateInteriorModule(toggleKey, choice)}
+                                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70 ${
+                                    active
+                                      ? 'bg-amber-600/80 text-white'
+                                      : 'text-slate-400 hover:text-slate-100'
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Reset Overrides to Seed */}
+                  <button
+                    type="button"
+                    data-testid="world-gen-interior-reset-modules-btn"
+                    disabled={!hasCustomInteriorModules}
+                    onClick={() =>
+                      updateInteriorKit((prev) => ({
+                        ...prev,
+                        modules: { ...DEFAULT_INTERIOR_MODULE_OVERRIDES },
+                      }))
+                    }
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#304860] bg-[#1b2c3e] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition-colors hover:bg-[#243950] disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-400/70"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>{t('worldStudioInterior.resetModules')}</span>
+                  </button>
+
+                  <p className="text-[10px] leading-snug text-slate-400">
                     {t('worldStudioInterior.lightsHint')}
                   </p>
                 </div>

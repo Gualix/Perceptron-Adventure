@@ -26,13 +26,13 @@ export function validateOriginHeader(
 ): boolean {
   const origin = request.headers.origin;
   if (typeof origin === 'string') {
-    return origin === config.corsOrigin;
+    return config.allowedOrigins.includes(origin);
   }
   const referer = request.headers.referer;
   if (typeof referer === 'string') {
     try {
       const parsed = new URL(referer);
-      return parsed.origin === config.corsOrigin;
+      return config.allowedOrigins.includes(parsed.origin);
     } catch {
       return false;
     }

@@ -29,11 +29,15 @@ import {
   buildCozyBroadleafTrunkGeometry,
   buildCozyRockArchetype,
 } from '../cozyNatureCatalog';
-import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
+import {
+  applyCozyPainterlySurface,
+  bakeSolidColorToGeometry,
+} from '../cozySurfaceMaterials';
 import {
   buildHighAltitudeClouds,
   buildScenicArenalHorizon,
   mergeStaticGeometries,
+  mergeVertexColoredGeometries,
   type DioramaPaletteTheme,
 } from '../dioramaProps';
 import { createBeveledBoxGeometry } from '../mitoRigBuilder';
@@ -318,21 +322,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
     pillar.translate(mx, my + h * 0.5 - 0.25, mz);
     ringGeos.push(pillar);
   }
-  const ringMesh = new THREE.Mesh(
-    mergeStaticGeometries(ringGeos),
-    new THREE.MeshStandardMaterial({
-      color: '#5a6b78',
-      roughness: 0.88,
-      metalness: 0.06,
-      flatShading: true,
-    })
-  );
-  ringMesh.castShadow = true;
-  ringMesh.receiveShadow = true;
-  root.add(ringMesh);
-  assetManager.trackInScope(scopeId, ringMesh);
-
-  // Floating Perception Prism Marker above ring center
+  // Floating Perception Prism Marker above ring center (animated separately, shadowless micro-prop)
   const prismMarker = new THREE.Mesh(
     new THREE.OctahedronGeometry(0.36, 0),
     new THREE.MeshStandardMaterial({
@@ -343,7 +333,7 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
     })
   );
   prismMarker.position.set(8.6, ringCenterY + 2.4, -5.8);
-  prismMarker.castShadow = true;
+  prismMarker.castShadow = false;
   root.add(prismMarker);
   assetManager.trackInScope(scopeId, prismMarker);
 
@@ -353,51 +343,13 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
   termBase.translate(-9.8, termY + 0.1, -6.4);
   const termTop = createBeveledBoxGeometry(2.4, 1.4, 1.8, 0.08);
   termTop.translate(-9.8, termY + 1.65, -6.4);
-  const termMesh = new THREE.Mesh(
-    mergeStaticGeometries([termBase, termTop]),
-    new THREE.MeshStandardMaterial({
-      color: '#d8d4c8',
-      roughness: 0.86,
-      metalness: 0.05,
-      flatShading: true,
-    })
-  );
-  termMesh.castShadow = true;
-  termMesh.receiveShadow = true;
-  root.add(termMesh);
-  assetManager.trackInScope(scopeId, termMesh);
-
   const screenGeo = createBeveledBoxGeometry(1.5, 0.85, 0.14, 0.03);
   screenGeo.translate(-9.8, termY + 1.7, -5.45);
-  const screenMesh = new THREE.Mesh(
-    screenGeo,
-    new THREE.MeshStandardMaterial({
-      color: '#2a9d8f',
-      roughness: 0.8,
-      metalness: 0.08,
-      flatShading: true,
-    })
-  );
-  root.add(screenMesh);
-  assetManager.trackInScope(scopeId, screenMesh);
 
   // 6. Ancient Data Tree (N: 0.0, -13.6)
   const treeY = computeBosqueDatosGroundHeight(0.0, -13.6);
   const trunkGeo = new THREE.CylinderGeometry(0.85, 1.45, 5.2, 6);
   trunkGeo.translate(0.0, treeY + 2.1, -13.6);
-  const trunkMesh = new THREE.Mesh(
-    trunkGeo,
-    new THREE.MeshStandardMaterial({
-      color: '#5b3f2b',
-      roughness: 0.92,
-      metalness: 0.02,
-      flatShading: true,
-    })
-  );
-  trunkMesh.castShadow = true;
-  trunkMesh.receiveShadow = true;
-  root.add(trunkMesh);
-  assetManager.trackInScope(scopeId, trunkMesh);
 
   const crownParts: THREE.BufferGeometry[] = [];
   const mainCrown = new THREE.IcosahedronGeometry(3.4, 0);
@@ -412,19 +364,35 @@ export function buildBosqueDatosZone(ctx: ZoneBuildContext): WorldZoneInstance {
   subCrownB.scale(1.1, 0.62, 1.1);
   subCrownB.translate(2.3, treeY + 4.5, -13.0);
   crownParts.push(subCrownB);
-  const bigCrownMesh = new THREE.Mesh(
-    mergeStaticGeometries(crownParts),
+
+  // Merge all 5 static landmark meshes (Ring + Terminal + Screen + Ancient Tree) into 1 draw call (-4 DC)
+  const landmarkMergedParts: THREE.BufferGeometry[] = [];
+  const pushLandmark = (geos: THREE.BufferGeometry[], hex: string) => {
+    const merged = mergeStaticGeometries(geos);
+    landmarkMergedParts.push(bakeSolidColorToGeometry(merged, hex));
+    merged.dispose();
+  };
+  pushLandmark(ringGeos, '#5a6b78');
+  pushLandmark([termBase, termTop], '#d8d4c8');
+  pushLandmark([screenGeo], '#2a9d8f');
+  pushLandmark([trunkGeo], '#5b3f2b');
+  pushLandmark(crownParts, '#2d7d5e');
+
+  const staticLandmarksMesh = new THREE.Mesh(
+    mergeVertexColoredGeometries(landmarkMergedParts),
     new THREE.MeshStandardMaterial({
-      color: '#2d7d5e',
+      color: '#ffffff',
+      vertexColors: true,
       roughness: 0.88,
-      metalness: 0.03,
+      metalness: 0.05,
       flatShading: true,
     })
   );
-  bigCrownMesh.castShadow = true;
-  bigCrownMesh.receiveShadow = true;
-  root.add(bigCrownMesh);
-  assetManager.trackInScope(scopeId, bigCrownMesh);
+  staticLandmarksMesh.name = 'BosqueDatosStaticLandmarks';
+  staticLandmarksMesh.castShadow = true;
+  staticLandmarksMesh.receiveShadow = true;
+  root.add(staticLandmarksMesh);
+  assetManager.trackInScope(scopeId, staticLandmarksMesh);
 
   // 7. Instanced Hex-Canopy Forest, Boulders & Grass Tufts (filtered outside paths)
   const treeCoords: [number, number, number][] = [];

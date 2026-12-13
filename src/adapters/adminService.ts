@@ -1,7 +1,7 @@
 /**
- * Real Admin API adapter (Stage E13, PLAN_MAESTRO_PERCEPTRON.md §4, §8, §10).
+ * Real Admin API adapter (Stage E13 -> Server Persistence).
  * - Communicates with Fastify `/api/v1/admin/*` using HttpOnly session cookies
- *   (`credentials: 'include'`) and an in-memory `X-CSRF-Token` (never persisted
+ *   (`credentials: 'include'`) and shared in-memory `X-CSRF-Token` (never persisted
  *   in localStorage or sessionStorage).
  * - Zero 3D engine or diorama dependencies.
  */
@@ -19,8 +19,18 @@ import type {
   AdminMetricsQuery,
   AdminUpdateAccountRoleRequest,
   AdminUpdateAccountStatusRequest,
+  AdminUpsertSettingsRequest,
+  AdminUpsertSettingsResponse,
+  HealthResponse,
+  PublicWorldSettingsResponse,
 } from '../../packages/contracts/src/index';
-import type { ApiAuthResult, RealAuthUser } from './authService';
+import {
+  ensureSharedCsrfToken,
+  getSharedCsrfToken,
+  setSharedCsrfToken,
+  type ApiAuthResult,
+  type RealAuthUser,
+} from './authService';
 
 export interface AdminExportPayload {
   readonly content: string;
@@ -52,7 +62,12 @@ export interface ApiAdminService {
   getAuditLogs(
     query: Partial<AdminAuditLogsQuery>
   ): Promise<ApiAuthResult<AdminAuditLogsResponse>>;
+  getHealth(): Promise<ApiAuthResult<HealthResponse>>;
   getContentOverview(): Promise<ApiAuthResult<AdminContentOverviewResponse>>;
+  getGlobalSettings(): Promise<ApiAuthResult<PublicWorldSettingsResponse>>;
+  updateGlobalSettings(
+    payload: AdminUpsertSettingsRequest
+  ): Promise<ApiAuthResult<AdminUpsertSettingsResponse>>;
 }
 
 interface RawErrorPayload {
@@ -78,48 +93,48 @@ function buildQueryString(
   return encoded ? `?${encoded}` : '';
 }
 
+export async function fetchPublicWorldSettings(
+  baseUrl: string
+): Promise<PublicWorldSettingsResponse | null> {
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  try {
+    const response = await fetch(`${normalizedBaseUrl}/api/v1/world-settings`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      return null;
+    }
+    return (await response.json()) as PublicWorldSettingsResponse;
+  } catch {
+    return null;
+  }
+}
+
 export function createApiAdminService(baseUrl: string): ApiAdminService {
   const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
-  let inMemoryCsrfToken: string | null = null;
-
-  async function refreshCsrfToken(): Promise<void> {
-    try {
-      const response = await fetch(`${normalizedBaseUrl}/api/v1/me`, {
-        method: 'GET',
-        credentials: 'include',
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) {
-        inMemoryCsrfToken = null;
-        return;
-      }
-      const parsed = (await response.json()) as RawSessionPayload;
-      inMemoryCsrfToken = typeof parsed.csrfToken === 'string' ? parsed.csrfToken : null;
-    } catch {
-      inMemoryCsrfToken = null;
-    }
-  }
 
   async function requestJson<T>(
     path: string,
     options: {
-      readonly method: 'GET' | 'PATCH';
+      readonly method: 'GET' | 'PATCH' | 'PUT';
       readonly body?: unknown;
       readonly requireCsrf?: boolean;
     }
   ): Promise<ApiAuthResult<T>> {
-    if (options.requireCsrf && !inMemoryCsrfToken) {
-      await refreshCsrfToken();
-    }
-
     const headers: Record<string, string> = {
       Accept: 'application/json',
     };
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    if (options.requireCsrf && inMemoryCsrfToken) {
-      headers['X-CSRF-Token'] = inMemoryCsrfToken;
+    if (options.requireCsrf) {
+      const token =
+        getSharedCsrfToken() ?? (await ensureSharedCsrfToken(normalizedBaseUrl));
+      if (token) {
+        headers['X-CSRF-Token'] = token;
+      }
     }
 
     try {
@@ -137,7 +152,7 @@ export function createApiAdminService(baseUrl: string): ApiAdminService {
 
       if (!response.ok) {
         if (response.status === 401) {
-          inMemoryCsrfToken = null;
+          setSharedCsrfToken(null);
         }
         return {
           ok: false,
@@ -170,7 +185,7 @@ export function createApiAdminService(baseUrl: string): ApiAdminService {
         method: 'GET',
       });
       if (res.ok && res.data) {
-        inMemoryCsrfToken = res.data.csrfToken;
+        setSharedCsrfToken(res.data.csrfToken);
         return { ok: true, status: res.status, data: res.data.user };
       }
       return {
@@ -182,7 +197,7 @@ export function createApiAdminService(baseUrl: string): ApiAdminService {
     },
 
     async checkAdminGuard() {
-      return requestJson<AdminGuardResponse>('/api/v1/admin/guard', {
+      return requestJson<AdminGuardResponse>('/api/v1/admin/guard-check', {
         method: 'GET',
       });
     },
@@ -310,9 +325,29 @@ export function createApiAdminService(baseUrl: string): ApiAdminService {
       });
     },
 
+    async getHealth() {
+      return requestJson<HealthResponse>('/api/health', {
+        method: 'GET',
+      });
+    },
+
     async getContentOverview() {
       return requestJson<AdminContentOverviewResponse>('/api/v1/admin/content/overview', {
         method: 'GET',
+      });
+    },
+
+    async getGlobalSettings() {
+      return requestJson<PublicWorldSettingsResponse>('/api/v1/admin/settings', {
+        method: 'GET',
+      });
+    },
+
+    async updateGlobalSettings(payload) {
+      return requestJson<AdminUpsertSettingsResponse>('/api/v1/admin/settings', {
+        method: 'PUT',
+        body: payload,
+        requireCsrf: true,
       });
     },
   };

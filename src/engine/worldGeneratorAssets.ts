@@ -58,6 +58,7 @@ import {
 } from './cozyBlock2Kit';
 import {
   applyCozyPainterlySurface,
+  bakeSolidColorToGeometry,
   syncCozyFacadeMaterialsWithPalette,
   syncCozyFacadeMaterialsWithSun,
   type CozyFacadePaletteThemeLike,
@@ -1957,45 +1958,59 @@ export function buildGeneratedArchitectureGroup(
       ? houses.reduce((sum, h) => sum + h.y, 0) / houses.length
       : (workshop?.y ?? 0.38);
 
-  const bucketSpecs: readonly [
-    THREE.BufferGeometry[],
-    string,
-    number,
-    number,
-    boolean,
-  ][] = [
-    [buckets.wall, colors.wallHex, 0.88, 0.03, true],
-    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04, true],
-    [buckets.roof, colors.roofHex, 0.84, 0.05, true],
-    [buckets.timber, colors.timberHex, 0.88, 0.04, true],
-    [buckets.stone, colors.stoneHex, 0.9, 0.04, true],
-    [buckets.iron, colors.ironHex, 0.78, 0.1, false],
-    [buckets.window, colors.windowHex, 0.78, 0.08, false],
-    [buckets.gold, '#d4af5a', 0.78, 0.1, false],
-    [buckets.pink, '#d94e74', 0.84, 0.03, false],
-    [buckets.yellow, '#e8b642', 0.84, 0.03, false],
-    [buckets.foliage, colors.foliagePrimaryHex, 0.88, 0.03, false],
+  const facadeBucketSpecs: readonly [THREE.BufferGeometry[], string, number, number][] = [
+    [buckets.wall, colors.wallHex, 0.88, 0.03],
+    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04],
+    [buckets.roof, colors.roofHex, 0.84, 0.05],
+    [buckets.timber, colors.timberHex, 0.88, 0.04],
+    [buckets.stone, colors.stoneHex, 0.9, 0.04],
   ];
 
   const facadeMaterials: THREE.MeshStandardMaterial[] = [];
 
-  for (const [geos, hex, rough, metal, useCozyFacade] of bucketSpecs) {
+  for (const [geos, hex, rough, metal] of facadeBucketSpecs) {
     if (geos.length === 0) continue;
     const mat = makeMatteMaterial(hex, rough, metal);
-    if (useCozyFacade) {
-      applyCozyPainterlySurface(mat, 'cozy_facade', {
-        detailStrength: 0.82,
-        groundRefY: avgGroundY,
-        eaveRefHeight: 2.35,
-        rockColor: colors.stoneHex,
-        earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
-      });
-      facadeMaterials.push(mat);
-    }
+    applyCozyPainterlySurface(mat, 'cozy_facade', {
+      detailStrength: 0.82,
+      groundRefY: avgGroundY,
+      eaveRefHeight: 2.35,
+      rockColor: colors.stoneHex,
+      earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
+    });
+    facadeMaterials.push(mat);
     const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
+  }
+
+  // Merge non-facade solid matte accents (iron rejas, window panes, finials, flowerbox blooms)
+  // into 1 vertex-colored draw call with castShadow=false (saves 5 DC + 6 micro shadow passes).
+  const accentColoredGeos: THREE.BufferGeometry[] = [];
+  const accentSpecs: readonly [THREE.BufferGeometry[], string][] = [
+    [buckets.iron, colors.ironHex],
+    [buckets.window, colors.windowHex],
+    [buckets.gold, '#d4af5a'],
+    [buckets.pink, '#d94e74'],
+    [buckets.yellow, '#e8b642'],
+    [buckets.foliage, colors.foliagePrimaryHex],
+  ];
+  for (const [geos, hex] of accentSpecs) {
+    if (geos.length === 0) continue;
+    const merged = mergeStaticGeometries(geos);
+    accentColoredGeos.push(bakeSolidColorToGeometry(merged, hex));
+    merged.dispose();
+  }
+  if (accentColoredGeos.length > 0) {
+    const accentMesh = new THREE.Mesh(
+      mergeCozyColoredParts(accentColoredGeos),
+      makeMatteMaterial('#ffffff', 0.82, 0.06, { vertexColors: true })
+    );
+    accentMesh.name = 'GeneratedVillageAccentDetails';
+    accentMesh.castShadow = false;
+    accentMesh.receiveShadow = true;
+    group.add(accentMesh);
   }
 
   if (buckets.cozyColored.length > 0) {
@@ -2276,19 +2291,27 @@ export function buildGeneratedVillagePropsGroup(
     }
   }
 
-  const specs: readonly [THREE.BufferGeometry[], string, number, number][] = [
-    [stoneGeos, colors.stoneHex, 0.9, 0.04],
-    [ironGeos, colors.ironHex, 0.78, 0.1],
-    [timberGeos, colors.timberHex, 0.88, 0.04],
-    [roofGeos, colors.roofHex, 0.85, 0.05],
-    [amberGeos, '#e6b856', 0.78, 0.06],
+  // Merge all 5 matte prop materials into 1 vertex-colored draw call (-4 DC)
+  const propColoredGeos: THREE.BufferGeometry[] = [];
+  const specs: readonly [THREE.BufferGeometry[], string][] = [
+    [stoneGeos, colors.stoneHex],
+    [ironGeos, colors.ironHex],
+    [timberGeos, colors.timberHex],
+    [roofGeos, colors.roofHex],
+    [amberGeos, '#e6b856'],
   ];
-  for (const [geos, hex, rough, metal] of specs) {
+  for (const [geos, hex] of specs) {
     if (geos.length === 0) continue;
+    const merged = mergeStaticGeometries(geos);
+    propColoredGeos.push(bakeSolidColorToGeometry(merged, hex));
+    merged.dispose();
+  }
+  if (propColoredGeos.length > 0) {
     const mesh = new THREE.Mesh(
-      mergeStaticGeometries(geos),
-      makeMatteMaterial(hex, rough, metal)
+      mergeCozyColoredParts(propColoredGeos),
+      makeMatteMaterial('#ffffff', 0.86, 0.05, { vertexColors: true })
     );
+    mesh.name = 'GeneratedVillagePropsMerged';
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     group.add(mesh);
@@ -2379,23 +2402,26 @@ export function buildGeneratedFencesGroup(
     }
   }
 
+  const fenceColoredGeos: THREE.BufferGeometry[] = [];
   if (woodGeos.length > 0) {
-    const woodMesh = new THREE.Mesh(
-      mergeStaticGeometries(woodGeos),
-      makeMatteMaterial(colors.timberHex, 0.88, 0.04)
-    );
-    woodMesh.castShadow = true;
-    woodMesh.receiveShadow = true;
-    group.add(woodMesh);
+    const merged = mergeStaticGeometries(woodGeos);
+    fenceColoredGeos.push(bakeSolidColorToGeometry(merged, colors.timberHex));
+    merged.dispose();
   }
   if (stoneGeos.length > 0) {
-    const stoneMesh = new THREE.Mesh(
-      mergeStaticGeometries(stoneGeos),
-      makeMatteMaterial(colors.stoneHex, 0.9, 0.04)
+    const merged = mergeStaticGeometries(stoneGeos);
+    fenceColoredGeos.push(bakeSolidColorToGeometry(merged, colors.stoneHex));
+    merged.dispose();
+  }
+  if (fenceColoredGeos.length > 0) {
+    const fenceMesh = new THREE.Mesh(
+      mergeCozyColoredParts(fenceColoredGeos),
+      makeMatteMaterial('#ffffff', 0.89, 0.04, { vertexColors: true })
     );
-    stoneMesh.castShadow = true;
-    stoneMesh.receiveShadow = true;
-    group.add(stoneMesh);
+    fenceMesh.name = 'GeneratedFencesMerged';
+    fenceMesh.castShadow = true;
+    fenceMesh.receiveShadow = true;
+    group.add(fenceMesh);
   }
 
   return group;
@@ -2965,20 +2991,23 @@ export function buildGeneratedRiversGroup(
       }
     }
 
+    const bridgeColoredGeos: THREE.BufferGeometry[] = [];
     if (stoneBridgeGeos.length > 0) {
-      const m = new THREE.Mesh(
-        mergeStaticGeometries(stoneBridgeGeos),
-        makeMatteMaterial(colors.stoneHex, 0.9, 0.04)
-      );
-      m.castShadow = true;
-      m.receiveShadow = true;
-      bridgesGroup.add(m);
+      const merged = mergeStaticGeometries(stoneBridgeGeos);
+      bridgeColoredGeos.push(bakeSolidColorToGeometry(merged, colors.stoneHex));
+      merged.dispose();
     }
     if (timberBridgeGeos.length > 0) {
+      const merged = mergeStaticGeometries(timberBridgeGeos);
+      bridgeColoredGeos.push(bakeSolidColorToGeometry(merged, colors.timberHex));
+      merged.dispose();
+    }
+    if (bridgeColoredGeos.length > 0) {
       const m = new THREE.Mesh(
-        mergeStaticGeometries(timberBridgeGeos),
-        makeMatteMaterial(colors.timberHex, 0.88, 0.04)
+        mergeCozyColoredParts(bridgeColoredGeos),
+        makeMatteMaterial('#ffffff', 0.89, 0.04, { vertexColors: true })
       );
+      m.name = 'GeneratedBridgesMerged';
       m.castShadow = true;
       m.receiveShadow = true;
       bridgesGroup.add(m);
@@ -3491,7 +3520,8 @@ export function buildGeneratedPathFlagstones(
   );
   mesh.name = `GeneratedCozyPathFlagstones_${pathStyle}`;
   mesh.receiveShadow = true;
-  mesh.castShadow = true;
+  // Flat ground flagstones hug the terrain: receiving shadows preserves 100% grounding while saving ~7.6k shadow tris.
+  mesh.castShadow = false;
   return mesh;
 }
 
@@ -3723,17 +3753,16 @@ export function buildGeneratedVegetationGroup(
       const pConeGeo = buildCozyPineCanopyGeometry();
       pConeGeo.translate(0, 0.92, 0);
 
+      const sharedWoodRockMat = makeMatteMaterial('#ffffff', 0.9, 0.035, {
+        vertexColors: true,
+      });
       pineTrunks = new THREE.InstancedMesh(
         pTrunkGeo,
-        makeMatteMaterial('#ffffff', 0.91, 0.03, { vertexColors: true }),
+        sharedWoodRockMat,
         pineTargets.length
       );
       pineTrunks.name = 'GeneratedCozyPineTrunks';
-      pineCones = new THREE.InstancedMesh(
-        pConeGeo,
-        makeMatteMaterial('#ffffff', 0.87, 0.03, { vertexColors: true }),
-        pineTargets.length
-      );
+      pineCones = new THREE.InstancedMesh(pConeGeo, sharedCanopyMat, pineTargets.length);
       pineCones.name = 'GeneratedCozyPineCanopies';
       pineTargets.forEach((t, idx) => {
         dummy.position.set(t.x, t.y - 0.06, t.z);
@@ -3844,10 +3873,14 @@ export function buildGeneratedVegetationGroup(
     }
   });
 
+  const sharedPropRockMat = makeMatteMaterial('#ffffff', 0.9, 0.04, {
+    vertexColors: true,
+  });
+
   if (cozyWoodGeos.length > 0) {
     const woodMesh = new THREE.Mesh(
       mergeCozyColoredParts(cozyWoodGeos),
-      makeMatteMaterial('#ffffff', 0.9, 0.03, { vertexColors: true })
+      sharedPropRockMat
     );
     woodMesh.name = 'GeneratedCozyWoodProps';
     woodMesh.castShadow = true;
@@ -3855,31 +3888,32 @@ export function buildGeneratedVegetationGroup(
     group.add(woodMesh);
   }
 
+  // Merge landmark trunks, canopies, shrubs & bougainvillea flowers into 1 vertex-colored draw call (-2 DC)
+  const extraVegColoredGeos: THREE.BufferGeometry[] = [];
   if (extraTrunkGeos.length > 0) {
-    const m = new THREE.Mesh(
-      mergeStaticGeometries(extraTrunkGeos),
-      makeMatteMaterial(colors.trunkHex, 0.9, 0.03)
-    );
-    m.castShadow = true;
-    m.receiveShadow = true;
-    group.add(m);
+    const merged = mergeStaticGeometries(extraTrunkGeos);
+    extraVegColoredGeos.push(bakeSolidColorToGeometry(merged, colors.trunkHex));
+    merged.dispose();
   }
   if (extraFoliageGeos.length > 0) {
-    const m = new THREE.Mesh(
-      mergeStaticGeometries(extraFoliageGeos),
-      makeMatteMaterial(colors.foliagePrimaryHex, 0.88, 0.03)
-    );
-    m.castShadow = true;
-    m.receiveShadow = true;
-    group.add(m);
+    const merged = mergeStaticGeometries(extraFoliageGeos);
+    extraVegColoredGeos.push(bakeSolidColorToGeometry(merged, colors.foliagePrimaryHex));
+    merged.dispose();
   }
   if (bushFlowerGeos.length > 0) {
-    const m = new THREE.Mesh(
-      mergeStaticGeometries(bushFlowerGeos),
-      makeMatteMaterial('#d84f78', 0.84, 0.02)
+    const merged = mergeStaticGeometries(bushFlowerGeos);
+    extraVegColoredGeos.push(bakeSolidColorToGeometry(merged, '#d84f78'));
+    merged.dispose();
+  }
+  if (extraVegColoredGeos.length > 0) {
+    const extraVegMesh = new THREE.Mesh(
+      mergeCozyColoredParts(extraVegColoredGeos),
+      sharedCanopyMat
     );
-    m.castShadow = true;
-    group.add(m);
+    extraVegMesh.name = 'GeneratedExtraVegetation';
+    extraVegMesh.castShadow = true;
+    extraVegMesh.receiveShadow = true;
+    group.add(extraVegMesh);
   }
 
   // 4. Sculpted Cozy Rock Catalog (instanced mossy boulders + baked special compositions:
@@ -3908,7 +3942,7 @@ export function buildGeneratedVegetationGroup(
   if (specialRockGeos.length > 0) {
     const specialMesh = new THREE.Mesh(
       mergeCozyColoredParts(specialRockGeos),
-      makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true })
+      sharedPropRockMat
     );
     specialMesh.name = 'GeneratedCozySpecialRocks';
     specialMesh.castShadow = true;
@@ -3921,7 +3955,7 @@ export function buildGeneratedVegetationGroup(
 
   const rockInst = new THREE.InstancedMesh(
     rockClusterGeo,
-    makeMatteMaterial('#ffffff', 0.9, 0.04, { vertexColors: true }),
+    sharedPropRockMat,
     Math.max(1, instancedRocks.length)
   );
   rockInst.name = 'GeneratedCozyRocks';

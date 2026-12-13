@@ -16,7 +16,7 @@ import type {
   NpcIndicatorState,
   NpcPersonalityId,
 } from '../core/narrativeEngine';
-import { batchGroupMeshesByMaterial, mergeStaticGeometries } from './dioramaProps';
+import { batchSolidGroupMeshes, mergeStaticGeometries } from './dioramaProps';
 import {
   buildFacetedHairCapGeometry,
   buildFacetedHandGeometry,
@@ -423,7 +423,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
       leatherDarkMat
     );
     bootSole.position.set(side * 0.118, 0.03, 0.025);
-    bootSole.castShadow = true;
+    bootSole.castShadow = false;
     lowerGroup.add(bootSole);
 
     const bootUpper = new THREE.Mesh(
@@ -442,7 +442,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     leg.castShadow = true;
     lowerGroup.add(leg);
   }
-  batchGroupMeshesByMaterial(lowerGroup);
+  batchSolidGroupMeshes(lowerGroup);
   bodyScaleGroup.add(lowerGroup);
 
   // 2) Articulated Hips & Waist Group (world Y = 0.48, YXZ order matching Mito)
@@ -488,7 +488,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     outfitStyle === 'cardigan_blouse' ? bootMat : leatherDarkMat
   );
   belt.position.y = 0.055;
-  belt.castShadow = true;
+  belt.castShadow = false;
   hipsVisuals.add(belt);
 
   const buckle = new THREE.Mesh(
@@ -506,7 +506,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     );
     satchel.position.set(-0.245, 0.015, 0.05);
     satchel.rotation.y = 0.22;
-    satchel.castShadow = true;
+    satchel.castShadow = false;
     hipsVisuals.add(satchel);
 
     const charm = new THREE.Mesh(
@@ -518,7 +518,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     hipsVisuals.add(charm);
   }
 
-  batchGroupMeshesByMaterial(hipsVisuals);
+  batchSolidGroupMeshes(hipsVisuals);
   hipsGroup.add(hipsVisuals);
   bodyScaleGroup.add(hipsGroup);
 
@@ -661,7 +661,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     );
     folio.position.set(0.32, 0.09, 0.13);
     folio.rotation.set(-0.28, -0.42, 0.16);
-    folio.castShadow = true;
+    folio.castShadow = false;
     torsoVisuals.add(folio);
 
     const folioClasp = new THREE.Mesh(
@@ -673,7 +673,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     torsoVisuals.add(folioClasp);
   }
 
-  batchGroupMeshesByMaterial(torsoVisuals);
+  batchSolidGroupMeshes(torsoVisuals);
   torsoGroup.add(torsoVisuals);
   hipsGroup.add(torsoGroup);
 
@@ -710,7 +710,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
   headStatic.add(innerEars);
 
   const nose = new THREE.Mesh(buildPrismaticNoseGeometry(), noseMat);
-  nose.castShadow = true;
+  nose.castShadow = false;
   headStatic.add(nose);
 
   // Earrings anchored cleanly to the real earlobes of buildFacetedHeadGeometry()
@@ -885,7 +885,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     }
   }
 
-  batchGroupMeshesByMaterial(headStatic);
+  batchSolidGroupMeshes(headStatic);
   headGroup.add(headStatic);
 
   // Full Mito-standard expressive eyes inside the orbital shelf
@@ -951,6 +951,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     new THREE.Mesh(mergeStaticGeometries(pupilAndLashGeos), pupilMat),
     new THREE.Mesh(mergeStaticGeometries(catchlightGeos), catchlightMat)
   );
+  batchSolidGroupMeshes(eyeGazeGroup);
   headGroup.add(scleraMesh, eyeGazeGroup);
 
   // Beveled expressive eyebrows
@@ -965,7 +966,7 @@ export function createProceduralNpcRig(def: NpcDef): ProceduralNpcRig {
     brow.rotation.set(0.06, side * 0.2, side * -0.07);
     eyebrowsGroup.add(brow);
   }
-  batchGroupMeshesByMaterial(eyebrowsGroup);
+  batchSolidGroupMeshes(eyebrowsGroup);
   headGroup.add(eyebrowsGroup);
 
   // Crisp beveled upper & lower lips

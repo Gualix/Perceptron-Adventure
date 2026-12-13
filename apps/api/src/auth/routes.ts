@@ -1,28 +1,47 @@
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   AdminGuardResponseSchema,
   AuthSessionResponseSchema,
   EmailVerifyConfirmSchema,
   GenericActionResponseSchema,
+  GoogleAuthUrlResponseSchema,
   LoginRequestSchema,
   MfaSetupResponseSchema,
   MfaVerifyRequestSchema,
+  PlayerSettingsResponseSchema,
   RecoveryConfirmSchema,
   RecoveryRequestSchema,
   RegisterRequestSchema,
+  UpdatePlayerSettingsRequestSchema,
   UpdateProfileRequestSchema,
 } from '../../../../packages/contracts/src/index';
+import { getGlobalWorldSettings } from '../admin/settings';
 import type { ApiConfig } from '../config';
 import type { DatabaseClient } from '../db/client';
+import {
+  deterministicServerEventUuid,
+  recordServerVerifiedEvent,
+} from '../telemetry/service';
+import {
+  consumeGoogleOAuthState,
+  createGoogleOAuthRequest,
+  exchangeGoogleAuthorizationCode,
+  isGoogleOAuthConfigured,
+  OAUTH_NONCE_COOKIE_NAME,
+  renderOAuthCallbackHtml,
+  type GoogleCodeExchangeFn,
+} from './googleOAuth';
 import { requireAuthenticatedSession, sendError, validateOriginHeader } from './guard';
 import type { MailDeliveryAdapter } from './mailer';
 import {
   ADMIN_ROLES,
   AuthDomainError,
+  authenticateOrRegisterWithGoogle,
   authenticateWithPassword,
   confirmEmailVerification,
   confirmPasswordRecovery,
   createUserSession,
+  getPlayerSettings,
   registerPlayerAccount,
   requestEmailVerification,
   requestPasswordRecovery,
@@ -30,17 +49,15 @@ import {
   revokeSessionById,
   setupTotpMfa,
   updateOwnProfile,
+  updatePlayerSettings,
   verifyTotpMfaAndElevateSession,
 } from './service';
-import {
-  deterministicServerEventUuid,
-  recordServerVerifiedEvent,
-} from '../telemetry/service';
 
 export interface RegisterAuthRoutesOptions {
   readonly db: DatabaseClient;
   readonly config: ApiConfig;
   readonly mailer: MailDeliveryAdapter;
+  readonly googleCodeExchange?: GoogleCodeExchangeFn;
 }
 
 function setSessionCookie(
@@ -52,7 +69,7 @@ function setSessionCookie(
   reply.setCookie(config.sessionCookieName, sessionToken, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'lax',
+    sameSite: config.cookieSameSite,
     path: '/',
     expires: expiresAt,
   });
@@ -62,7 +79,7 @@ function clearSessionCookie(reply: FastifyReply, config: ApiConfig): void {
   reply.clearCookie(config.sessionCookieName, {
     httpOnly: true,
     secure: config.cookieSecure,
-    sameSite: 'lax',
+    sameSite: config.cookieSameSite,
     path: '/',
   });
 }
@@ -71,7 +88,13 @@ export function registerAuthRoutes(
   app: FastifyInstance,
   options: RegisterAuthRoutesOptions
 ): void {
-  const { db, config, mailer } = options;
+  const {
+    db,
+    config,
+    mailer,
+    googleCodeExchange = (params) => exchangeGoogleAuthorizationCode(params),
+  } = options;
+
   const authRateLimit = {
     rateLimit: {
       max: config.authRateLimitMax,
@@ -82,6 +105,17 @@ export function registerAuthRoutes(
   app.post('/api/v1/auth/register', { config: authRateLimit }, async (request, reply) => {
     if (!validateOriginHeader(request, config)) {
       return sendError(reply, request, 403, 'ORIGIN_MISMATCH', 'Origin not allowed.');
+    }
+
+    const worldSettings = await getGlobalWorldSettings(db);
+    if (!worldSettings.value.allowNewRegistrations) {
+      return sendError(
+        reply,
+        request,
+        403,
+        'REGISTRATIONS_PAUSED',
+        'New account registrations are temporarily paused by the administrator.'
+      );
     }
 
     const parsed = RegisterRequestSchema.safeParse(request.body);
@@ -201,6 +235,130 @@ export function registerAuthRoutes(
     }
   });
 
+  // --- Google OAuth 2.0 Popup Flow (PKCE + Browser-Bound Nonce State) ---
+  app.get(
+    '/api/v1/auth/google/url',
+    { config: authRateLimit },
+    async (_request, reply) => {
+      if (!isGoogleOAuthConfigured(config)) {
+        return reply.code(200).send(
+          GoogleAuthUrlResponseSchema.parse({
+            configured: false,
+            url: null,
+          })
+        );
+      }
+
+      const oauthRequest = createGoogleOAuthRequest(config);
+      reply.setCookie(OAUTH_NONCE_COOKIE_NAME, oauthRequest.nonceCookieValue, {
+        httpOnly: true,
+        secure: config.cookieSecure,
+        sameSite: config.cookieSameSite,
+        path: '/auth/callback',
+        maxAge: 600,
+      });
+
+      return reply.code(200).send(
+        GoogleAuthUrlResponseSchema.parse({
+          configured: true,
+          url: oauthRequest.url,
+        })
+      );
+    }
+  );
+
+  const handleGoogleCallback = async (request: FastifyRequest, reply: FastifyReply) => {
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    const clearNonce = () =>
+      reply.clearCookie(OAUTH_NONCE_COOKIE_NAME, {
+        httpOnly: true,
+        secure: config.cookieSecure,
+        sameSite: config.cookieSameSite,
+        path: '/auth/callback',
+      });
+
+    const query = (request.query ?? {}) as Record<string, unknown>;
+    const oauthError = typeof query.error === 'string' ? query.error : undefined;
+    const code = typeof query.code === 'string' ? query.code : undefined;
+    const state = typeof query.state === 'string' ? query.state : undefined;
+
+    if (oauthError) {
+      clearNonce();
+      return reply
+        .code(200)
+        .send(renderOAuthCallbackHtml({ ok: false, errorCode: 'GOOGLE_AUTH_CANCELLED' }));
+    }
+
+    if (!isGoogleOAuthConfigured(config)) {
+      clearNonce();
+      return reply
+        .code(400)
+        .send(renderOAuthCallbackHtml({ ok: false, errorCode: 'GOOGLE_NOT_CONFIGURED' }));
+    }
+
+    const nonceCookie = request.cookies[OAUTH_NONCE_COOKIE_NAME];
+    clearNonce();
+
+    const stateCheck = consumeGoogleOAuthState(state, nonceCookie);
+    if (!code || !stateCheck.ok) {
+      return reply
+        .code(400)
+        .send(renderOAuthCallbackHtml({ ok: false, errorCode: 'OAUTH_STATE_INVALID' }));
+    }
+
+    try {
+      const googleProfile = await googleCodeExchange({
+        config,
+        code,
+        codeVerifier: stateCheck.codeVerifier,
+      });
+
+      const { userId, isNewRegistration } = await authenticateOrRegisterWithGoogle(
+        db,
+        googleProfile,
+        { adminEmail: config.adminEmail }
+      );
+
+      const createdSession = await createUserSession(db, {
+        userId,
+        ttlHours: config.sessionTtlHours,
+        userAgent: request.headers['user-agent'],
+      });
+      const resolved = await resolveActiveSession(db, createdSession.sessionToken);
+      if (!resolved) {
+        return reply
+          .code(400)
+          .send(renderOAuthCallbackHtml({ ok: false, errorCode: 'SESSION_ERROR' }));
+      }
+
+      await recordServerVerifiedEvent(db, {
+        uuid: deterministicServerEventUuid(`session_started:${resolved.sessionId}`),
+        userId: resolved.user.id,
+        eventType: 'session_started',
+        locale: resolved.user.profile.locale,
+        gameVersion: config.appVersion,
+        sessionId: resolved.sessionId,
+        isNewRegistration,
+        payload: { authFlow: 'google_oauth' },
+      });
+
+      setSessionCookie(
+        reply,
+        config,
+        createdSession.sessionToken,
+        createdSession.expiresAt
+      );
+      return reply.code(200).send(renderOAuthCallbackHtml({ ok: true }));
+    } catch (error: unknown) {
+      const errorCode =
+        error instanceof AuthDomainError ? error.code : 'GOOGLE_AUTH_FAILED';
+      return reply.code(400).send(renderOAuthCallbackHtml({ ok: false, errorCode }));
+    }
+  };
+
+  app.get('/auth/callback', { config: authRateLimit }, handleGoogleCallback);
+  app.get('/auth/callback/', { config: authRateLimit }, handleGoogleCallback);
+
   app.post('/api/v1/auth/logout', async (request, reply) => {
     const session = await requireAuthenticatedSession(request, reply, db, config, true);
     if (!session) {
@@ -243,12 +401,21 @@ export function registerAuthRoutes(
         );
       }
 
-      await requestPasswordRecovery(db, mailer, parsed.data.identifier);
+      const delivery = await requestPasswordRecovery(db, mailer, parsed.data.identifier);
+      const includeDevPreview =
+        config.nodeEnv === 'development' && mailer.mode === 'dev-preview' && delivery;
+
       // Always generic 200 to prevent account enumeration
       const body = GenericActionResponseSchema.parse({
         ok: true,
         message:
           'If an eligible recovery email exists for that account, reset instructions have been issued.',
+        ...(includeDevPreview && delivery.devPreviewToken
+          ? {
+              devPreviewToken: delivery.devPreviewToken,
+              devPreviewUrl: delivery.devPreviewUrl,
+            }
+          : {}),
       });
       return reply.code(200).send(body);
     }
@@ -298,10 +465,18 @@ export function registerAuthRoutes(
       if (!session) {
         return;
       }
-      await requestEmailVerification(db, mailer, session.user.id);
+      const delivery = await requestEmailVerification(db, mailer, session.user.id);
+      const includeDevPreview =
+        config.nodeEnv === 'development' && mailer.mode === 'dev-preview' && delivery;
       const body = GenericActionResponseSchema.parse({
         ok: true,
         message: 'Verification email requested if a recovery email is configured.',
+        ...(includeDevPreview && delivery.devPreviewToken
+          ? {
+              devPreviewToken: delivery.devPreviewToken,
+              devPreviewUrl: delivery.devPreviewUrl,
+            }
+          : {}),
       });
       return reply.code(200).send(body);
     }
@@ -322,7 +497,7 @@ export function registerAuthRoutes(
         );
       }
       try {
-        await confirmEmailVerification(db, parsed.data.token);
+        await confirmEmailVerification(db, parsed.data.token, config.adminEmail);
         const body = GenericActionResponseSchema.parse({
           ok: true,
           message: 'Recovery email verified.',
@@ -462,6 +637,34 @@ export function registerAuthRoutes(
       csrfToken: refreshed.csrfToken,
     });
     return reply.code(200).send(body);
+  });
+
+  app.get('/api/v1/me/settings', async (request, reply) => {
+    const session = await requireAuthenticatedSession(request, reply, db, config, false);
+    if (!session) {
+      return;
+    }
+    const settings = await getPlayerSettings(db, session.user.id);
+    return reply.code(200).send(PlayerSettingsResponseSchema.parse({ settings }));
+  });
+
+  app.patch('/api/v1/me/settings', async (request, reply) => {
+    const session = await requireAuthenticatedSession(request, reply, db, config, true);
+    if (!session) {
+      return;
+    }
+    const parsed = UpdatePlayerSettingsRequestSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return sendError(
+        reply,
+        request,
+        400,
+        'VALIDATION_ERROR',
+        'Invalid settings update payload.'
+      );
+    }
+    const settings = await updatePlayerSettings(db, session.user.id, parsed.data);
+    return reply.code(200).send(PlayerSettingsResponseSchema.parse({ settings }));
   });
 
   // RBAC + mandatory Admin MFA verification gate (PLAN_MAESTRO §8 & §10)

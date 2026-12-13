@@ -5,7 +5,8 @@
  */
 
 import * as THREE from 'three';
-import { mergeStaticGeometries } from './dioramaProps';
+import { bakeSolidColorToGeometry } from './cozySurfaceMaterials';
+import { mergeStaticGeometries, mergeVertexColoredGeometries } from './dioramaProps';
 
 export interface NimboRigHandle {
   readonly root: THREE.Group;
@@ -45,42 +46,24 @@ export function buildNimboRig(): NimboRigHandle {
   backPuff.scale(1.05, 0.85, 1.0);
   backPuff.translate(0.0, -0.04, -0.24);
 
-  const cloudGeo = mergeStaticGeometries([
+  const cloudRawGeo = mergeStaticGeometries([
     corePuff,
     leftPuff,
     rightPuff,
     topPuff,
     backPuff,
   ]);
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: '#eaf4fb',
-    roughness: 0.86,
-    metalness: 0.04,
-    flatShading: true,
-  });
-  const cloudMesh = new THREE.Mesh(cloudGeo, cloudMat);
-  cloudMesh.castShadow = true;
-  cloudMesh.receiveShadow = true;
-  bodyPivot.add(cloudMesh);
-  geometries.push(cloudGeo);
-  materials.push(cloudMat);
+  const cloudColored = bakeSolidColorToGeometry(cloudRawGeo, '#eaf4fb');
+  cloudRawGeo.dispose();
 
   // 2. Forehead Information Crystal Emblem (subtle sky-cyan matte crystal)
-  const crestGeo = new THREE.OctahedronGeometry(0.095, 0);
-  crestGeo.scale(0.85, 1.25, 0.65);
-  crestGeo.translate(0, 0.27, 0.25);
-  const crestMat = new THREE.MeshStandardMaterial({
-    color: '#4fc3f7',
-    roughness: 0.78,
-    metalness: 0.08,
-    flatShading: true,
-  });
-  const crestMesh = new THREE.Mesh(crestGeo, crestMat);
-  bodyPivot.add(crestMesh);
-  geometries.push(crestGeo);
-  materials.push(crestMat);
+  const crestRawGeo = new THREE.OctahedronGeometry(0.095, 0);
+  crestRawGeo.scale(0.85, 1.25, 0.65);
+  crestRawGeo.translate(0, 0.27, 0.25);
+  const crestColored = bakeSolidColorToGeometry(crestRawGeo, '#4fc3f7');
+  crestRawGeo.dispose();
 
-  // 3. Expressive Matte Eyes + Rosy Cheeks (merged into 2 tiny meshes)
+  // 3. Expressive Matte Eyes + Rosy Cheeks (baked into the same static body draw call)
   const leftEye = new THREE.OctahedronGeometry(0.048, 0);
   leftEye.scale(0.85, 1.15, 0.55);
   leftEye.translate(-0.13, 0.04, 0.35);
@@ -89,17 +72,9 @@ export function buildNimboRig(): NimboRigHandle {
   rightEye.scale(0.85, 1.15, 0.55);
   rightEye.translate(0.13, 0.04, 0.35);
 
-  const eyesGeo = mergeStaticGeometries([leftEye, rightEye]);
-  const eyesMat = new THREE.MeshStandardMaterial({
-    color: '#1b2b3b',
-    roughness: 0.82,
-    metalness: 0.05,
-    flatShading: true,
-  });
-  const eyesMesh = new THREE.Mesh(eyesGeo, eyesMat);
-  bodyPivot.add(eyesMesh);
-  geometries.push(eyesGeo);
-  materials.push(eyesMat);
+  const eyesRawGeo = mergeStaticGeometries([leftEye, rightEye]);
+  const eyesColored = bakeSolidColorToGeometry(eyesRawGeo, '#1b2b3b');
+  eyesRawGeo.dispose();
 
   const leftCheek = new THREE.OctahedronGeometry(0.044, 0);
   leftCheek.scale(1.15, 0.68, 0.45);
@@ -109,17 +84,29 @@ export function buildNimboRig(): NimboRigHandle {
   rightCheek.scale(1.15, 0.68, 0.45);
   rightCheek.translate(0.22, -0.04, 0.31);
 
-  const cheeksGeo = mergeStaticGeometries([leftCheek, rightCheek]);
-  const cheeksMat = new THREE.MeshStandardMaterial({
-    color: '#f2a4b0',
-    roughness: 0.88,
-    metalness: 0.02,
+  const cheeksRawGeo = mergeStaticGeometries([leftCheek, rightCheek]);
+  const cheeksColored = bakeSolidColorToGeometry(cheeksRawGeo, '#f2a4b0');
+  cheeksRawGeo.dispose();
+
+  const cloudBodyGeo = mergeVertexColoredGeometries([
+    cloudColored,
+    crestColored,
+    eyesColored,
+    cheeksColored,
+  ]);
+  const cloudBodyMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    vertexColors: true,
+    roughness: 0.85,
+    metalness: 0.04,
     flatShading: true,
   });
-  const cheeksMesh = new THREE.Mesh(cheeksGeo, cheeksMat);
-  bodyPivot.add(cheeksMesh);
-  geometries.push(cheeksGeo);
-  materials.push(cheeksMat);
+  const cloudMesh = new THREE.Mesh(cloudBodyGeo, cloudBodyMat);
+  cloudMesh.castShadow = true;
+  cloudMesh.receiveShadow = true;
+  bodyPivot.add(cloudMesh);
+  geometries.push(cloudBodyGeo);
+  materials.push(cloudBodyMat);
 
   // 4. Orbiting Data Sparkles (2 tiny matte diamonds)
   const sparkPivot = new THREE.Group();
@@ -158,7 +145,7 @@ export function buildNimboRig(): NimboRigHandle {
     flatShading: true,
   });
   const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-  haloMesh.castShadow = true;
+  haloMesh.castShadow = false;
   haloPivot.add(haloMesh);
   haloPivot.visible = false;
   bodyPivot.add(haloPivot);
@@ -182,7 +169,7 @@ export function buildNimboRig(): NimboRigHandle {
     flatShading: true,
   });
   const crownMesh = new THREE.Mesh(crownGeo, crownMat);
-  crownMesh.castShadow = true;
+  crownMesh.castShadow = false;
   crownPivot.add(crownMesh);
   crownPivot.visible = false;
   bodyPivot.add(crownPivot);

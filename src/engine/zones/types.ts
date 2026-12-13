@@ -1,4 +1,8 @@
 import type * as THREE from 'three';
+import type {
+  WorldBiomeKind,
+  WorldInteriorModuleOverrides,
+} from '../../../packages/contracts/src/index';
 import type { InteriorArchetypeId } from '../../core/cozyInteriorThemes';
 import type { RenderQualityPreset } from '../../core/engineBenchmark';
 import type { WorldZoneId } from '../../core/worldManifest';
@@ -14,6 +18,8 @@ export interface ZoneBuildContext {
   readonly isSoftwareWebGL: boolean;
   readonly interiorArchetype?: InteriorArchetypeId;
   readonly interiorVariantSeed?: number;
+  readonly interiorBiome?: WorldBiomeKind | null;
+  readonly interiorModuleOverrides?: Partial<WorldInteriorModuleOverrides> | null;
 }
 
 export interface WorldZoneInstance {
@@ -32,7 +38,10 @@ export interface WorldZoneInstance {
   ): void;
   setInteriorArchetype?(archetype: InteriorArchetypeId): void;
   getInteriorArchetype?(): InteriorArchetypeId;
+  setInteriorBiome?(biome: WorldBiomeKind | null): void;
+  getInteriorBiome?(): WorldBiomeKind | null;
   getInteriorVariantSeed?(): number;
+  getInteriorStructuralKey?(): string;
   getLocalPointLightCount?(): number;
   getInteriorLightingBias?(): {
     readonly sunTint: string;

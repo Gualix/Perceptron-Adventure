@@ -16,6 +16,13 @@ import {
   type RenderQualityPreset,
   type SceneTelemetrySnapshot,
 } from '../core/engineBenchmark';
+import {
+  createAdaptivePerformanceState,
+  resolveAdaptivePerformance,
+  shouldUpdateShadowMap,
+  stepAdaptivePerformanceState,
+  type AdaptivePerformanceState,
+} from '../core/adaptivePerformance';
 import type { InteriorArchetypeId } from '../core/cozyInteriorThemes';
 import type { NpcIndicatorState } from '../core/narrativeEngine';
 import type { DioramaPalette } from '../core/settings';
@@ -51,6 +58,10 @@ import {
   type ProjectedTriggerAnchor,
   type ZoneTrigger,
 } from '../core/worldCollision';
+import {
+  getEffectiveZoneBlueprint,
+  hasRuntimeZoneBlueprintOverride,
+} from '../core/worldGenerator';
 import {
   ALPHA_ZONE_IDS,
   evaluateZoneTransitionLeak,
@@ -323,6 +334,7 @@ export function createWorldSceneManager(
   );
   let activeZone: WorldZoneInstance | null = null;
   let activeInteriorArchetype: InteriorArchetypeId = 'home';
+  let hasExplicitInteriorArchetypeOverride = false;
   let activeScopeId: string | null = null;
   let activeNpcRigs: readonly ProceduralNpcRig[] = [];
   let npcIndicators: Readonly<Record<string, NpcIndicatorState>> =
@@ -422,6 +434,14 @@ export function createWorldSceneManager(
   sunLight.shadow.normalBias = 0.046;
   sunLight.shadow.radius = 3.6;
   scene.add(sunLight);
+
+  // Adaptive 60+ FPS governor & explicit shadow cadence state
+  let adaptivePerfState: AdaptivePerformanceState = createAdaptivePerformanceState();
+  let appliedPixelRatio = -1;
+  let appliedShadowMapSize = initialShadowSize;
+  let shadowMapDirty = true;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const hemiLight = new THREE.HemisphereLight(
     activeTheme.hemiSky,
@@ -659,7 +679,16 @@ export function createWorldSceneManager(
     return null;
   };
 
-  const applyDynamicSolarLighting = () => {
+  let lastSolarStateKey = '';
+
+  const applyDynamicSolarLighting = (force = false) => {
+    const solarKey = `${activeZoneId}|${activeInteriorArchetype}|${currentPalette}|${ambientParticlesEnabled ? 1 : 0}|${weatherState.timeOfDayHours.toFixed(3)}|${weatherState.fogFactor.toFixed(3)}|${weatherState.rainFactor.toFixed(3)}|${weatherState.windStrength.toFixed(3)}`;
+    if (!force && solarKey === lastSolarStateKey) {
+      return;
+    }
+    lastSolarStateKey = solarKey;
+    shadowMapDirty = true;
+
     const evaluation = evaluateWorldAtmosphere(weatherState, {
       zoneId: activeZoneId,
       ambientParticlesEnabled,
@@ -1026,23 +1055,31 @@ export function createWorldSceneManager(
     };
   };
 
+  let cachedZoneTriangles = 0;
+  let cachedZoneMeshes = 0;
+  let cachedMitoTriangles = countObjectTriangles(mitoRig.root);
+
+  const recomputeCachedZoneStats = () => {
+    if (!activeZone) {
+      cachedZoneTriangles = 0;
+      cachedZoneMeshes = 0;
+      return;
+    }
+    cachedZoneTriangles = countObjectTriangles(activeZone.root);
+    let meshCount = 0;
+    activeZone.root.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        meshCount += 1;
+      }
+    });
+    cachedZoneMeshes = meshCount;
+  };
+
   const buildTelemetry = (): SceneManagerTelemetry => {
     const stats = computeFrameTimeStats(rollingFrameDeltas);
     const scopeStats = assetManager.getScopeStats();
-    const activeTriangles =
-      (activeZone ? countObjectTriangles(activeZone.root) : 0) +
-      countObjectTriangles(mitoRig.root);
-    const totalMeshes = activeZone
-      ? (() => {
-          let count = 0;
-          activeZone.root.traverse((obj) => {
-            if ((obj as THREE.Mesh).isMesh) {
-              count += 1;
-            }
-          });
-          return count;
-        })()
-      : 0;
+    const activeTriangles = cachedZoneTriangles + cachedMitoTriangles;
+    const totalMeshes = cachedZoneMeshes;
 
     return {
       activeZoneId,
@@ -1120,13 +1157,42 @@ export function createWorldSceneManager(
       unloadActiveZone();
       scopeSequence += 1;
       const nextScopeId = `zone:${zoneId}:${scopeSequence}`;
+      const runtimeInteriorBlueprint =
+        zoneId === 'aldea_brisa_casa'
+          ? hasRuntimeZoneBlueprintOverride('aldea_brisa_casa')
+            ? getEffectiveZoneBlueprint('aldea_brisa_casa')
+            : hasRuntimeZoneBlueprintOverride('aldea_brisa_plaza')
+              ? getEffectiveZoneBlueprint('aldea_brisa_plaza')
+              : null
+          : null;
+      const runtimeInteriorKit = runtimeInteriorBlueprint?.interiorKit ?? null;
+      const resolvedInteriorArchetype =
+        runtimeInteriorKit && !hasExplicitInteriorArchetypeOverride
+          ? runtimeInteriorKit.archetype
+          : activeInteriorArchetype;
+      if (
+        zoneId === 'aldea_brisa_casa' &&
+        runtimeInteriorKit &&
+        !hasExplicitInteriorArchetypeOverride
+      ) {
+        activeInteriorArchetype = resolvedInteriorArchetype;
+      }
+
       const nextZone = await buildZoneLazily(zoneId, {
         assetManager,
         scopeId: nextScopeId,
         theme: activeTheme,
         quality: currentQuality,
         isSoftwareWebGL,
-        interiorArchetype: activeInteriorArchetype,
+        interiorArchetype: resolvedInteriorArchetype,
+        interiorVariantSeed: runtimeInteriorKit?.seed,
+        interiorBiome:
+          runtimeInteriorKit && runtimeInteriorBlueprint
+            ? runtimeInteriorKit.followBiome
+              ? runtimeInteriorBlueprint.biome
+              : null
+            : null,
+        interiorModuleOverrides: runtimeInteriorKit?.modules ?? null,
       });
 
       // If another loadZone() or dispose() superseded this load, discard cleanly
@@ -1177,9 +1243,11 @@ export function createWorldSceneManager(
       activeTrigger = findNearestActiveTrigger(zoneId, playerState.x, playerState.z);
 
       scene.add(nextZone.root);
+      recomputeCachedZoneStats();
       footstepParticles.reset();
       pendingJumpLandingTimer = -1;
-      applyDynamicSolarLighting();
+      applyDynamicSolarLighting(true);
+      shadowMapDirty = true;
       transitionCount += 1;
       lastZoneLoadMs = Number((performance.now() - started).toFixed(2));
       transitionState = 'active';
@@ -1189,6 +1257,8 @@ export function createWorldSceneManager(
         if (!isSoftwareWebGL) {
           renderer.compile(scene, camera);
         }
+        renderer.shadowMap.needsUpdate = sunLight.castShadow;
+        shadowMapDirty = false;
         renderer.render(scene, camera);
       }
 
@@ -1241,25 +1311,40 @@ export function createWorldSceneManager(
     return triggered;
   };
 
-  const applyQualitySettings = (nextQuality: RenderQualityPreset) => {
-    currentQuality = nextQuality;
-    const cfg = QUALITY_PRESETS[nextQuality];
-    const maxDpr = nextQuality === 'high' ? 2 : nextQuality === 'medium' ? 1.5 : 1;
-    renderer.setPixelRatio(
-      isSoftwareWebGL
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, maxDpr) /
-            (nextQuality === 'low' ? cfg.hardwareScaling : 1)
-    );
-    sunLight.castShadow = !isSoftwareWebGL && cfg.enableShadows;
-    if (cfg.shadowMapSize > 0 && !isSoftwareWebGL) {
-      sunLight.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize);
+  const applyAdaptiveResolution = (forceShadowRebuild = false) => {
+    const resolved = resolveAdaptivePerformance(adaptivePerfState, {
+      preset: currentQuality,
+      devicePixelRatio: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      isSoftwareWebGL,
+    });
+    if (Math.abs(resolved.effectivePixelRatio - appliedPixelRatio) > 0.005) {
+      appliedPixelRatio = resolved.effectivePixelRatio;
+      renderer.setPixelRatio(resolved.effectivePixelRatio);
+    }
+    const wantShadows = !isSoftwareWebGL && resolved.shadowMapSize > 0;
+    sunLight.castShadow = wantShadows;
+    if (
+      wantShadows &&
+      (forceShadowRebuild || resolved.shadowMapSize !== appliedShadowMapSize)
+    ) {
+      appliedShadowMapSize = resolved.shadowMapSize;
+      sunLight.shadow.mapSize.set(resolved.shadowMapSize, resolved.shadowMapSize);
       sunLight.shadow.map?.dispose();
       sunLight.shadow.map = null;
+      shadowMapDirty = true;
     }
+    return resolved;
+  };
+
+  const applyQualitySettings = (nextQuality: RenderQualityPreset) => {
+    currentQuality = nextQuality;
+    adaptivePerfState = createAdaptivePerformanceState();
+    applyAdaptiveResolution(true);
     footstepParticles.applyQuality(nextQuality);
     weatherParticles.applyQuality(nextQuality, isSoftwareWebGL);
     activeZone?.applyQuality(nextQuality);
+    recomputeCachedZoneStats();
+    shadowMapDirty = true;
   };
 
   const applyPaletteTheme = (nextPalette: DioramaPalette) => {
@@ -1267,7 +1352,7 @@ export function createWorldSceneManager(
     activeTheme = DIORAMA_PALETTE_THEMES[nextPalette];
     footstepParticles.applyPalette(activeTheme);
     activeZone?.applyPalette(activeTheme);
-    applyDynamicSolarLighting();
+    applyDynamicSolarLighting(true);
   };
 
   const runLeakStressTest = async (): Promise<LeakStressTestReport> => {
@@ -1336,6 +1421,8 @@ export function createWorldSceneManager(
     contextLost = false;
     options.onContextLostChange(false);
     if (!disposed) {
+      shadowMapDirty = true;
+      renderer.shadowMap.needsUpdate = sunLight.castShadow;
       renderer.render(scene, camera);
     }
   };
@@ -1536,6 +1623,14 @@ export function createWorldSceneManager(
     weatherState = stepWeatherState(weatherState, dt, currentReducedMotion);
     applyDynamicSolarLighting();
 
+    // Adaptive 60+ FPS governor (DPR + shadow cadence + emergency 1024 shadow fallback)
+    adaptivePerfState = stepAdaptivePerformanceState(
+      adaptivePerfState,
+      deltaMs,
+      isSoftwareWebGL
+    );
+    const adaptiveResolution = applyAdaptiveResolution(false);
+
     particlePerfState = stepParticlePerformanceState(particlePerfState, dt * 1000, {
       isMobileViewport: typeof window !== 'undefined' && window.innerWidth < 768,
       isSoftwareWebGL,
@@ -1552,7 +1647,7 @@ export function createWorldSceneManager(
       windStrength: lastAtmosphereEval.windStrength,
       fireflyIntensity: lastAtmosphereEval.fireflyIntensity,
       plazaDustIntensity: lastAtmosphereEval.plazaDustIntensity,
-      densityScale: particlePerfState.densityScale,
+      densityScale: particlePerfState.densityScale * adaptiveResolution.particleScale,
       visible: activeZone !== null && transitionState === 'active',
       reducedMotion: currentReducedMotion,
       groundHeightAt: (x, z) => activeZone?.groundHeightAt(x, z) ?? playerGroundY,
@@ -1739,6 +1834,17 @@ export function createWorldSceneManager(
     syncCompanionAndEcoVisuals(dt, elapsedSeconds, false);
 
     if (!contextLost) {
+      if (
+        sunLight.castShadow &&
+        shouldUpdateShadowMap(
+          adaptivePerfState.frameCounter,
+          adaptiveResolution.shadowUpdateStride,
+          shadowMapDirty
+        )
+      ) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowMapDirty = false;
+      }
       renderer.render(scene, camera);
     }
 
@@ -1875,17 +1981,20 @@ export function createWorldSceneManager(
       options.onTelemetry(buildTelemetry());
     },
     setInteriorArchetype(archetype) {
+      hasExplicitInteriorArchetypeOverride = true;
       if (activeInteriorArchetype === archetype) {
         return;
       }
       activeInteriorArchetype = archetype;
       activeZone?.setInteriorArchetype?.(archetype);
-      applyDynamicSolarLighting();
+      recomputeCachedZoneStats();
+      applyDynamicSolarLighting(true);
       options.onTelemetry(buildTelemetry());
     },
     setAppearance(appearance) {
       if (!disposed) {
         mitoRig.updateAppearance(appearance);
+        cachedMitoTriangles = countObjectTriangles(mitoRig.root);
       }
     },
     setInputPaused(paused) {

@@ -44,9 +44,13 @@ import {
 import type { StoryFlagMap } from './core/narrativeEngine';
 import { NarrativeProvider, useNarrative } from './components/world/NarrativeContext';
 import {
+  SAVE_CONTENT_VERSION,
+  SAVE_SCHEMA_VERSION,
+  applyServerSaveToSlot,
   extractProfileFromSaveSlot,
   resolveWorldResumePoint,
   saveProfileToDemoSlot,
+  toServerSavePayload,
   type DemoSaveSlot,
   type SaveSlotNumber,
 } from './core/saves';
@@ -55,9 +59,19 @@ import {
   createApiTelemetryClient,
   type ApiTelemetryClient,
 } from './adapters/analyticsService';
-import { resolveConfiguredApiBaseUrl } from './adapters/authService';
+import {
+  createApiAuthService,
+  resolveConfiguredApiBaseUrl,
+  type ApiAuthService,
+  type RealAuthUser,
+} from './adapters/authService';
+import { fetchPublicWorldSettings } from './adapters/adminService';
 import { prototypeAssetLoader } from './adapters/assetLoader';
-import { demoSaveRepository } from './adapters/saveRepository';
+import {
+  createApiSaveClient,
+  demoSaveRepository,
+  type ApiSaveClient,
+} from './adapters/saveRepository';
 import {
   detectSystemReducedMotion,
   loadIntroCompleted,
@@ -131,10 +145,53 @@ function AppContent() {
   const [workshopState, setWorkshopState] = useState<WorkshopState>(() =>
     createInitialWorkshopState()
   );
-  const [nav, setNav] = useState<NavigationState>(() =>
-    createInitialNavigation(typeof window !== 'undefined' ? window.location.search : '')
-  );
+  const [initialUrlAuthTokens] = useState<{
+    readonly resetToken: string | null;
+    readonly verifyEmailToken: string | null;
+  }>(() => {
+    if (typeof window === 'undefined') {
+      return { resetToken: null, verifyEmailToken: null };
+    }
+    const params = new URLSearchParams(window.location.search);
+    const resetToken = params.get('resetToken')?.trim() || null;
+    const verifyEmailToken = params.get('verifyEmailToken')?.trim() || null;
+    return { resetToken, verifyEmailToken };
+  });
+
+  const [nav, setNav] = useState<NavigationState>(() => {
+    const initial = createInitialNavigation(
+      typeof window !== 'undefined' ? window.location.search : ''
+    );
+    if (
+      typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).has('resetToken') ||
+        new URLSearchParams(window.location.search).has('verifyEmailToken'))
+    ) {
+      return navigateToScreen(initial, 'account-mock');
+    }
+    return initial;
+  });
   const navRef = useRef<NavigationState>(nav);
+  const [authUser, setAuthUser] = useState<RealAuthUser | null>(null);
+  const authUserRef = useRef<RealAuthUser | null>(null);
+
+  const [apiClients] = useState<{
+    readonly auth: ApiAuthService | null;
+    readonly save: ApiSaveClient | null;
+  }>(() => {
+    const apiBaseUrl = resolveConfiguredApiBaseUrl();
+    if (!apiBaseUrl) {
+      return { auth: null, save: null };
+    }
+    return {
+      auth: createApiAuthService(apiBaseUrl),
+      save: createApiSaveClient(apiBaseUrl),
+    };
+  });
+  const authApiRef = useRef<ApiAuthService | null>(apiClients.auth);
+  const saveApiRef = useRef<ApiSaveClient | null>(apiClients.save);
+  const settingsSyncTimerRef = useRef<number | null>(null);
+
   const [worldVeil, setWorldVeil] = useState<{
     readonly phase: ScreenTransitionPhase;
     readonly direction: ScreenTransitionDirection;
@@ -157,6 +214,125 @@ function AppContent() {
   useEffect(() => {
     navRef.current = nav;
   }, [nav]);
+
+  useEffect(() => {
+    authUserRef.current = authUser;
+  }, [authUser]);
+
+  // Strip one-time recovery/verification tokens from the address bar after capturing them
+  useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      (initialUrlAuthTokens.resetToken || initialUrlAuthTokens.verifyEmailToken)
+    ) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('resetToken');
+      url.searchParams.delete('verifyEmailToken');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [initialUrlAuthTokens.resetToken, initialUrlAuthTokens.verifyEmailToken]);
+
+  const hydrateAuthenticatedUser = useCallback(async (user: RealAuthUser | null) => {
+    setAuthUser(user);
+    if (!user) {
+      return;
+    }
+
+    if (user.profile.protagonistName && user.profile.protagonistName.trim().length > 0) {
+      setProfile((prev) => {
+        if (prev.name === user.profile.protagonistName) {
+          return prev;
+        }
+        const next: ProtagonistProfile = {
+          ...prev,
+          name: user.profile.protagonistName,
+        };
+        saveStoredProtagonistProfile(next);
+        return next;
+      });
+    }
+    if (user.profile.locale) {
+      setLocale(user.profile.locale);
+      saveStoredLocale(user.profile.locale);
+    }
+    if (user.profile.introCompleted) {
+      setIntroCompleted(true);
+      saveIntroCompleted(true);
+    }
+
+    const authApi = authApiRef.current;
+    if (authApi) {
+      const settingsRes = await authApi.getSettings();
+      if (settingsRes.ok && settingsRes.data?.settings) {
+        const remote = settingsRes.data.settings;
+        setSettings((prev) => {
+          const merged: AppSettings = {
+            ...prev,
+            dioramaPalette: remote.dioramaPalette ?? prev.dioramaPalette,
+            reducedMotion: remote.reducedMotion ?? prev.reducedMotion,
+            highContrast: remote.highContrast ?? prev.highContrast,
+            textScale: remote.textScale ?? prev.textScale,
+            masterVolume: remote.masterVolume ?? prev.masterVolume,
+            musicVolume: remote.musicVolume ?? prev.musicVolume,
+            sfxVolume: remote.sfxVolume ?? prev.sfxVolume,
+          };
+          saveStoredSettings(merged);
+          return merged;
+        });
+      }
+    }
+
+    const saveApi = saveApiRef.current;
+    if (saveApi) {
+      const remoteSaves = await saveApi.list();
+      if (remoteSaves.ok && remoteSaves.data && remoteSaves.data.length > 0) {
+        const local = await demoSaveRepository.loadAll();
+        const remoteBySlot = new Map(
+          remoteSaves.data.map((s) => [s.slotNumber, s] as const)
+        );
+        const mergedSlots = local.slots.map((slot) => {
+          const remote = remoteBySlot.get(slot.slotNumber);
+          if (!remote) {
+            return slot;
+          }
+          if (!slot.isOccupied || remote.revision >= (slot.syncedRevision ?? 0)) {
+            return applyServerSaveToSlot(remote);
+          }
+          return slot;
+        });
+        await demoSaveRepository.saveAll(mergedSlots);
+      }
+    }
+  }, []);
+
+  const scheduleServerSettingsSync = useCallback((nextSettings: AppSettings) => {
+    if (!authUserRef.current || !authApiRef.current) {
+      return;
+    }
+    if (settingsSyncTimerRef.current !== null) {
+      window.clearTimeout(settingsSyncTimerRef.current);
+    }
+    settingsSyncTimerRef.current = window.setTimeout(() => {
+      settingsSyncTimerRef.current = null;
+      void authApiRef.current?.updateSettings({
+        dioramaPalette: nextSettings.dioramaPalette,
+        reducedMotion: nextSettings.reducedMotion,
+        highContrast: nextSettings.highContrast,
+        textScale: nextSettings.textScale,
+        masterVolume: nextSettings.masterVolume,
+        musicVolume: nextSettings.musicVolume,
+        sfxVolume: nextSettings.sfxVolume,
+      });
+    }, 350);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (settingsSyncTimerRef.current !== null) {
+        window.clearTimeout(settingsSyncTimerRef.current);
+      }
+    };
+  }, []);
 
   const clearVeilTimers = useCallback(() => {
     if (coverTimerRef.current !== null) {
@@ -184,26 +360,68 @@ function AppContent() {
   const handleChangeLocale = useCallback((nextLocale: LocaleCode) => {
     setLocale(nextLocale);
     saveStoredLocale(nextLocale);
+    if (authUserRef.current && authApiRef.current) {
+      void authApiRef.current.updateProfile({ locale: nextLocale });
+    }
   }, []);
 
   useEffect(() => {
     void loadAllPublishedWorldMaps();
     void loadAllCustomNpcs();
-  }, []);
 
-  const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => {
-      const updated: AppSettings = { ...prev, ...patch };
-      saveStoredSettings(updated);
-      return updated;
-    });
-  }, []);
+    const apiBaseUrl = resolveConfiguredApiBaseUrl();
+    if (apiBaseUrl) {
+      void fetchPublicWorldSettings(apiBaseUrl).then((worldCfg) => {
+        if (!worldCfg?.settings?.value) return;
+        const hasLocalCustom =
+          typeof window !== 'undefined' &&
+          window.localStorage.getItem('perceptron.settings.v1') !== null;
+        if (!hasLocalCustom) {
+          const serverVal = worldCfg.settings.value;
+          const mappedWeather =
+            serverVal.defaultWorldWeather === 'sunny'
+              ? 'clear'
+              : serverVal.defaultWorldWeather === 'rainy'
+                ? 'light_rain'
+                : serverVal.defaultWorldWeather === 'misty'
+                  ? 'mist'
+                  : 'auto';
+          setSettings((prev) => ({
+            ...prev,
+            dioramaPalette: serverVal.defaultDioramaPalette,
+            weatherMode: mappedWeather,
+          }));
+        }
+      });
+    }
+
+    if (authApiRef.current) {
+      void authApiRef.current.getSession().then((res) => {
+        if (res.ok && res.data) {
+          void hydrateAuthenticatedUser(res.data);
+        }
+      });
+    }
+  }, [hydrateAuthenticatedUser]);
+
+  const handleUpdateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      setSettings((prev) => {
+        const updated: AppSettings = { ...prev, ...patch };
+        saveStoredSettings(updated);
+        scheduleServerSettingsSync(updated);
+        return updated;
+      });
+    },
+    [scheduleServerSettingsSync]
+  );
 
   const handleResetSettings = useCallback(() => {
     const reset = createDefaultSettings(detectSystemReducedMotion());
     setSettings(reset);
     saveStoredSettings(reset);
-  }, []);
+    scheduleServerSettingsSync(reset);
+  }, [scheduleServerSettingsSync]);
 
   const menuAudioRef = useRef<MenuAudioEngine | null>(null);
 
@@ -310,6 +528,11 @@ function AppContent() {
     (nextProfile: ProtagonistProfile) => {
       setProfile(nextProfile);
       saveStoredProtagonistProfile(nextProfile);
+      if (authUserRef.current && authApiRef.current) {
+        void authApiRef.current.updateProfile({
+          protagonistName: nextProfile.name,
+        });
+      }
       const client = telemetryClientRef.current;
       if (client && settings.telemetryConsent) {
         // Strictly non-PII payload: never include protagonist name
@@ -387,7 +610,7 @@ function AppContent() {
         profile,
         introCompleted,
         new Date().toISOString(),
-        false,
+        Boolean(saveApiRef.current && authUserRef.current),
         {
           zoneId,
           safePointId,
@@ -399,7 +622,39 @@ function AppContent() {
         }
       );
       await demoSaveRepository.saveAll(updatedSlots);
-      const savedSlot = updatedSlots.find((s) => s.slotNumber === targetSlot);
+      let savedSlot = updatedSlots.find((s) => s.slotNumber === targetSlot);
+
+      // Push directly to PostgreSQL server when signed in
+      if (saveApiRef.current && authUserRef.current && savedSlot) {
+        const serverPayload = toServerSavePayload(savedSlot);
+        if (serverPayload) {
+          const idempotencyKey = `sp-slot${targetSlot}-rev${savedSlot.revision}-${Date.now()}`;
+          const res = savedSlot.remoteId
+            ? await saveApiRef.current.update(savedSlot.remoteId, {
+                expectedRevision: savedSlot.syncedRevision ?? 0,
+                schemaVersion: SAVE_SCHEMA_VERSION,
+                contentVersion: SAVE_CONTENT_VERSION,
+                payload: serverPayload,
+                idempotencyKey,
+              })
+            : await saveApiRef.current.create({
+                slotNumber: targetSlot,
+                schemaVersion: SAVE_SCHEMA_VERSION,
+                contentVersion: SAVE_CONTENT_VERSION,
+                payload: serverPayload,
+                idempotencyKey,
+              });
+          if (res.ok && res.data) {
+            const synced = applyServerSaveToSlot(res.data);
+            const syncedList = updatedSlots.map((s) =>
+              s.slotNumber === targetSlot ? synced : s
+            );
+            await demoSaveRepository.saveAll(syncedList);
+            savedSlot = synced;
+          }
+        }
+      }
+
       setActiveSlotNumber(targetSlot);
       setActiveWorldTarget({ zoneId, spawnPointId: safePointId });
       return {
@@ -500,6 +755,9 @@ function AppContent() {
   const handleFinishIntro = useCallback(() => {
     setIntroCompleted(true);
     saveIntroCompleted(true);
+    if (authUserRef.current && authApiRef.current) {
+      void authApiRef.current.updateProfile({ introCompleted: true });
+    }
     const client = telemetryClientRef.current;
     if (client && settings.telemetryConsent) {
       client.track({
@@ -699,6 +957,9 @@ function AppContent() {
           {nav.current === 'account-mock' ? (
             <AccountMockScreen
               locale={locale}
+              initialRecoveryToken={initialUrlAuthTokens.resetToken}
+              initialVerifyEmailToken={initialUrlAuthTokens.verifyEmailToken}
+              onSessionChanged={(nextUser) => void hydrateAuthenticatedUser(nextUser)}
               onBack={handleBack}
               onGoHome={handleGoHome}
               t={t}

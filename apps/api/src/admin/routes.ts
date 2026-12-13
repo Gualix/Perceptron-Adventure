@@ -15,11 +15,14 @@ import {
   AdminUpdateAccountStatusRequestSchema,
   AdminUpsertNpcRequestSchema,
   AdminUpsertNpcResponseSchema,
+  AdminUpsertSettingsRequestSchema,
+  AdminUpsertSettingsResponseSchema,
   AdminUpsertWorldMapRequestSchema,
   AdminUpsertWorldMapResponseSchema,
   CustomNpcIdSchema,
   PublicNpcsResponseSchema,
   PublicWorldMapsResponseSchema,
+  PublicWorldSettingsResponseSchema,
   WorldMapIdSchema,
   type AdminStaffRole,
 } from '../../../../packages/contracts/src/index';
@@ -44,6 +47,7 @@ import {
   upsertWorldMapBlueprint,
 } from './worldMaps';
 import { deleteNpcDefinition, listNpcDefinitions, upsertNpcDefinition } from './npcs';
+import { getGlobalWorldSettings, upsertGlobalWorldSettings } from './settings';
 
 export interface RegisterAdminRoutesOptions {
   readonly db: DatabaseClient;
@@ -680,6 +684,81 @@ export function registerAdminRoutes(
       });
 
       return reply.code(200).send({ ok: true, deleted });
+    }
+  );
+
+  // Public read-only endpoint for global world settings
+  app.get(
+    '/api/v1/world-settings',
+    { config: adminRateLimit },
+    async (_request, reply) => {
+      const settings = await getGlobalWorldSettings(db);
+      return reply.code(200).send(
+        PublicWorldSettingsResponseSchema.parse({
+          generatedAtUtc: new Date().toISOString(),
+          settings,
+        })
+      );
+    }
+  );
+
+  app.get(
+    '/api/v1/admin/settings',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: false,
+      });
+      if (!verified) {
+        return;
+      }
+      const settings = await getGlobalWorldSettings(db);
+      return reply.code(200).send(
+        PublicWorldSettingsResponseSchema.parse({
+          generatedAtUtc: new Date().toISOString(),
+          settings,
+        })
+      );
+    }
+  );
+
+  app.put(
+    '/api/v1/admin/settings',
+    { config: adminRateLimit },
+    async (request, reply) => {
+      const verified = await requireAdminSession(request, reply, db, config, {
+        allowedRoles: ['editor', 'admin'],
+        requireCsrf: true,
+      });
+      if (!verified) {
+        return;
+      }
+
+      const parsedBody = AdminUpsertSettingsRequestSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        return sendError(
+          reply,
+          request,
+          400,
+          'VALIDATION_ERROR',
+          'Invalid administrative settings payload.'
+        );
+      }
+
+      const record = await upsertGlobalWorldSettings(db, {
+        settings: parsedBody.data.settings,
+        actorUserId: verified.session.user.id,
+        actorRole: verified.actorRole,
+        reason: parsedBody.data.reason,
+      });
+
+      return reply.code(200).send(
+        AdminUpsertSettingsResponseSchema.parse({
+          ok: true,
+          record,
+        })
+      );
     }
   );
 }

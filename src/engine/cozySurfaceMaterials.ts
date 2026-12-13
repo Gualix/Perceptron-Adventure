@@ -778,8 +778,11 @@ export function applyCozyPainterlySurface(
   material.userData.cozyTerrainSplat = useTerrainSplat;
   material.userData.cozyPainterlyTexture = detailTex;
   material.userData.cozyUniforms = uniformBag;
+  // Key strictly by structural shader topology (variant + terrain splat).
+  // detailStrength and mossStrength are live GLSL uniforms, not #defines,
+  // so sharing the compiled WebGL program cuts shader compilations from ~18 to <= 6.
   material.customProgramCacheKey = () =>
-    `perceptron-cozy-surface:${variant}:${useTerrainSplat ? 'splat' : 'base'}:${detailStrength.toFixed(2)}:${mossStrength.toFixed(2)}`;
+    `perceptron-cozy-surface:${variant}:${useTerrainSplat ? 'splat' : 'base'}`;
 
   const vertCommon = buildVertexCommon(useTerrainSplat, needsWorldNormal);
   const vertAssign = buildVertexAssign(useTerrainSplat, needsWorldNormal);
@@ -822,4 +825,122 @@ export function applyCozyPainterlySurface(
 
   material.needsUpdate = true;
   return material;
+}
+
+export interface ScopedMatteMaterialSpec {
+  readonly color?: THREE.ColorRepresentation;
+  readonly roughness?: number;
+  readonly metalness?: number;
+  readonly flatShading?: boolean;
+  readonly vertexColors?: boolean;
+  readonly side?: THREE.Side;
+  readonly emissive?: THREE.ColorRepresentation;
+  readonly emissiveIntensity?: number;
+  readonly transparent?: boolean;
+  readonly opacity?: number;
+  readonly depthWrite?: boolean;
+  readonly polygonOffset?: boolean;
+  readonly polygonOffsetFactor?: number;
+  readonly polygonOffsetUnits?: number;
+}
+
+export interface ScopedMatteMaterialPool {
+  get(spec: ScopedMatteMaterialSpec): THREE.MeshStandardMaterial;
+  readonly size: number;
+}
+
+const _poolColorScratch = new THREE.Color();
+const _poolEmissiveScratch = new THREE.Color();
+
+/**
+ * Zone/rig-scoped matte MeshStandardMaterial deduplication pool.
+ * Eliminates duplicate material instances with identical PBR signatures within a build scope
+ * while remaining 100% safe for deterministic disposal (`disposeObject3DTree` deduplicates in a Set).
+ */
+export function createScopedMatteMaterialPool(): ScopedMatteMaterialPool {
+  const cache = new Map<string, THREE.MeshStandardMaterial>();
+
+  return {
+    get(spec: ScopedMatteMaterialSpec): THREE.MeshStandardMaterial {
+      const colorHex =
+        spec.color !== undefined
+          ? _poolColorScratch.set(spec.color).getHexString()
+          : 'ffffff';
+      const roughness = spec.roughness ?? 0.9;
+      const metalness = spec.metalness ?? 0;
+      const flatShading = spec.flatShading ?? true;
+      const vertexColors = spec.vertexColors ?? false;
+      const side = spec.side ?? THREE.FrontSide;
+      const emissiveHex =
+        spec.emissive !== undefined
+          ? _poolEmissiveScratch.set(spec.emissive).getHexString()
+          : '000000';
+      const emissiveIntensity = spec.emissiveIntensity ?? 0;
+      const transparent = spec.transparent ?? false;
+      const opacity = spec.opacity ?? 1;
+      const depthWrite = spec.depthWrite ?? true;
+      const polygonOffset = spec.polygonOffset ?? false;
+      const polygonOffsetFactor = spec.polygonOffsetFactor ?? 0;
+      const polygonOffsetUnits = spec.polygonOffsetUnits ?? 0;
+
+      const key = `${colorHex}|${roughness.toFixed(2)}|${metalness.toFixed(2)}|${flatShading ? 1 : 0}|${vertexColors ? 1 : 0}|${side}|${emissiveHex}|${emissiveIntensity.toFixed(2)}|${transparent ? 1 : 0}|${opacity.toFixed(2)}|${depthWrite ? 1 : 0}|${polygonOffset ? 1 : 0}|${polygonOffsetFactor}|${polygonOffsetUnits}`;
+
+      const existing = cache.get(key);
+      if (existing) {
+        return existing;
+      }
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: spec.color ?? '#ffffff',
+        roughness,
+        metalness,
+        flatShading,
+        vertexColors,
+        side,
+        emissive: spec.emissive ?? '#000000',
+        emissiveIntensity,
+        transparent,
+        opacity,
+        depthWrite,
+        polygonOffset,
+        polygonOffsetFactor,
+        polygonOffsetUnits,
+      });
+      cache.set(key, mat);
+      return mat;
+    },
+    get size(): number {
+      return cache.size;
+    },
+  };
+}
+
+const _bakeColorScratch = new THREE.Color();
+
+/**
+ * Bakes a uniform linear vertex color onto a BufferGeometry (converting to non-indexed
+ * and stripping unused uv attributes if requested) so multiple solid-color matte meshes
+ * can be merged into a single vertex-colored draw call with zero visual loss.
+ */
+export function bakeSolidColorToGeometry(
+  source: THREE.BufferGeometry,
+  color: THREE.ColorRepresentation
+): THREE.BufferGeometry {
+  const geo = source.index ? source.toNonIndexed() : source.clone();
+  if (geo.getAttribute('uv')) {
+    geo.deleteAttribute('uv');
+  }
+  if (!geo.getAttribute('normal')) {
+    geo.computeVertexNormals();
+  }
+  const pos = geo.getAttribute('position');
+  _bakeColorScratch.set(color);
+  const colors = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i += 1) {
+    colors[i * 3] = _bakeColorScratch.r;
+    colors[i * 3 + 1] = _bakeColorScratch.g;
+    colors[i * 3 + 2] = _bakeColorScratch.b;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
 }

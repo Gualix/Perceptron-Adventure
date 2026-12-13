@@ -319,11 +319,14 @@ export function WorldBlueprintViewport3D({
         {interiorPreview?.enabled ? (
           <div
             data-testid="world-gen-interior-badge"
-            className="rounded-lg border border-amber-400/40 bg-[#2b1f15]/90 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 shadow-md"
+            className="rounded-lg border border-amber-400/40 bg-[#2b1f15]/92 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 shadow-md"
           >
             {t('worldStudioInterior.interiorMode')} ·{' '}
-            {t(`developerMode.interiorThemes.${interiorPreview.archetype}`)} · #
-            {interiorPreview.seed}
+            {t(`developerMode.interiorThemes.${interiorPreview.archetype}`)}
+            {interiorPreview.followBiome !== false
+              ? ` · ${t(`e28.biomes.${interiorPreview.biome ?? blueprint.biome}`)}`
+              : ''}{' '}
+            · <span className="tabular-nums">#{interiorPreview.seed}</span>
           </div>
         ) : sculptEnabled && navMode === 'select' ? (
           <div

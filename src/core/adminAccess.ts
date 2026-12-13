@@ -19,10 +19,17 @@ export type AdminCapability =
   | 'view_audit_logs'
   | 'view_content_overview'
   | 'manage_world_generator'
-  | 'manage_npcs';
+  | 'manage_npcs'
+  | 'manage_system_settings';
 
 export type AdminSectionId =
-  'metrics' | 'accounts' | 'content' | 'world_generator' | 'npc_studio' | 'audit';
+  | 'metrics'
+  | 'accounts'
+  | 'content'
+  | 'world_generator'
+  | 'npc_studio'
+  | 'settings'
+  | 'audit';
 
 export const ADMIN_STAFF_ROLES: readonly AdminStaffRole[] = [
   'analyst',
@@ -40,6 +47,7 @@ const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly AdminCapability[]>> 
     'view_content_overview',
     'manage_world_generator',
     'manage_npcs',
+    'manage_system_settings',
   ],
   admin: [
     'view_metrics',
@@ -51,6 +59,7 @@ const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly AdminCapability[]>> 
     'view_content_overview',
     'manage_world_generator',
     'manage_npcs',
+    'manage_system_settings',
   ],
 };
 
@@ -80,6 +89,9 @@ export function getAllowedAdminSections(role: UserRole): readonly AdminSectionId
   }
   if (hasAdminCapability(role, 'manage_npcs')) {
     sections.push('npc_studio');
+  }
+  if (hasAdminCapability(role, 'manage_system_settings')) {
+    sections.push('settings');
   }
   if (hasAdminCapability(role, 'view_audit_logs')) {
     sections.push('audit');

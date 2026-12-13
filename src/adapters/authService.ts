@@ -1,12 +1,19 @@
 /**
- * AuthService boundary (E06 -> E10, PLAN_MAESTRO_PERCEPTRON.md §8 & §13).
- * - Prototype mode (default when VITE_API_BASE_URL is unset): `demoAuthService` never
- *   accepts passwords, never creates sessions, and requires no PostgreSQL/API server.
- * - Real platform mode (when VITE_API_BASE_URL is configured): `createApiAuthService`
- *   communicates with Fastify `/api/v1/auth/*` using HttpOnly session cookies and an
- *   in-memory `X-CSRF-Token` (never persisted in localStorage).
+ * AuthService boundary (E06 -> E10 -> Server Persistence).
+ * - Real platform mode (active automatically against same-origin unified server on port 3000,
+ *   or explicit VITE_API_BASE_URL): `createApiAuthService` communicates with Fastify `/api/v1/*`
+ *   using HttpOnly session cookies and an in-memory `X-CSRF-Token` (never persisted in storage).
+ * - Prototype demo mode (when VITE_FORCE_DEMO_MODE=true or in non-browser unit tests without URL):
+ *   `demoAuthService` never accepts passwords and never creates sessions.
  */
 
+import type {
+  AuthProvider,
+  GenericActionResponse,
+  GoogleAuthUrlResponse,
+  PlayerSettingsContract,
+  PlayerSettingsResponse,
+} from '../../packages/contracts/src/index';
 import type { LocaleCode } from '../core/i18n';
 
 export type AuthFlowKind = 'login' | 'register' | 'recovery';
@@ -33,10 +40,13 @@ export interface AuthService {
 export interface RealAuthUser {
   readonly id: string;
   readonly username: string;
+  readonly email?: string | null;
   readonly role: 'player' | 'analyst' | 'support' | 'editor' | 'admin';
   readonly mfaEnabled: boolean;
   readonly mfaVerified: boolean;
   readonly recoveryEmailVerified: boolean;
+  readonly authProviders?: readonly AuthProvider[];
+  readonly hasPassword?: boolean;
   readonly profile: {
     readonly protagonistName: string;
     readonly locale: LocaleCode;
@@ -72,16 +82,64 @@ export interface ApiAuthService {
     readonly username: string;
     readonly password: string;
   }): Promise<ApiAuthResult<RealAuthUser>>;
+  getGoogleAuthUrl(): Promise<ApiAuthResult<GoogleAuthUrlResponse>>;
   logout(): Promise<ApiAuthResult<{ readonly ok: true }>>;
-  requestRecovery(
-    identifier: string
-  ): Promise<ApiAuthResult<{ readonly message: string }>>;
+  requestRecovery(identifier: string): Promise<ApiAuthResult<GenericActionResponse>>;
   confirmRecovery(
     token: string,
     newPassword: string
-  ): Promise<ApiAuthResult<{ readonly message: string }>>;
+  ): Promise<ApiAuthResult<GenericActionResponse>>;
+  requestEmailVerification(): Promise<ApiAuthResult<GenericActionResponse>>;
+  verifyEmail(token: string): Promise<ApiAuthResult<GenericActionResponse>>;
+  updateProfile(patch: {
+    readonly protagonistName?: string;
+    readonly locale?: LocaleCode;
+    readonly introCompleted?: boolean;
+  }): Promise<ApiAuthResult<RealAuthUser>>;
+  getSettings(): Promise<ApiAuthResult<PlayerSettingsResponse>>;
+  updateSettings(
+    settings: PlayerSettingsContract
+  ): Promise<ApiAuthResult<PlayerSettingsResponse>>;
   setupMfa(): Promise<ApiAuthResult<MfaSetupPayload>>;
   verifyMfa(code: string): Promise<ApiAuthResult<RealAuthUser>>;
+}
+
+// Strictly in-memory shared CSRF token across all API adapters; never stored in localStorage/sessionStorage.
+let sharedInMemoryCsrfToken: string | null = null;
+
+export function getSharedCsrfToken(): string | null {
+  return sharedInMemoryCsrfToken;
+}
+
+export function setSharedCsrfToken(token: string | null): void {
+  sharedInMemoryCsrfToken =
+    typeof token === 'string' && token.length >= 32 ? token : null;
+}
+
+export async function ensureSharedCsrfToken(baseUrl: string): Promise<string | null> {
+  if (sharedInMemoryCsrfToken) {
+    return sharedInMemoryCsrfToken;
+  }
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
+  try {
+    const res = await fetch(`${normalizedBaseUrl}/api/v1/me`, {
+      method: 'GET',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) {
+      sharedInMemoryCsrfToken = null;
+      return null;
+    }
+    const data = (await res.json()) as { csrfToken?: unknown };
+    if (typeof data.csrfToken === 'string' && data.csrfToken.length >= 32) {
+      sharedInMemoryCsrfToken = data.csrfToken;
+      return sharedInMemoryCsrfToken;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export const demoAuthService: AuthService = {
@@ -111,19 +169,28 @@ export const demoAuthService: AuthService = {
 export function resolveConfiguredApiBaseUrl(
   rawValue: unknown = import.meta.env.VITE_API_BASE_URL
 ): string | null {
-  if (typeof rawValue !== 'string') {
+  if (import.meta.env.VITE_FORCE_DEMO_MODE === 'true') {
     return null;
   }
-  const trimmed = rawValue.trim().replace(/\/+$/, '');
-  if (!trimmed || (!trimmed.startsWith('http://') && !trimmed.startsWith('https://'))) {
-    return null;
+  if (typeof rawValue === 'string') {
+    const trimmed = rawValue.trim().replace(/\/+$/, '');
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
   }
-  return trimmed;
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.location?.origin === 'string' &&
+    (window.location.origin.startsWith('http://') ||
+      window.location.origin.startsWith('https://'))
+  ) {
+    return window.location.origin.replace(/\/+$/, '');
+  }
+  return null;
 }
 
 export function createApiAuthService(baseUrl: string): ApiAuthService {
-  // Strictly in-memory CSRF token; never persisted in localStorage or sessionStorage.
-  let inMemoryCsrfToken: string | null = null;
+  const normalizedBaseUrl = baseUrl.replace(/\/+$/, '');
 
   async function requestJson<T>(
     path: string,
@@ -133,16 +200,22 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
       readonly includeCsrf?: boolean;
     }
   ): Promise<ApiAuthResult<T>> {
-    const headers: Record<string, string> = {};
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+    };
     if (init.body !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
-    if (init.includeCsrf && inMemoryCsrfToken) {
-      headers['X-CSRF-Token'] = inMemoryCsrfToken;
+    if (init.includeCsrf) {
+      const token =
+        getSharedCsrfToken() ?? (await ensureSharedCsrfToken(normalizedBaseUrl));
+      if (token) {
+        headers['X-CSRF-Token'] = token;
+      }
     }
 
     try {
-      const response = await fetch(`${baseUrl}${path}`, {
+      const response = await fetch(`${normalizedBaseUrl}${path}`, {
         method: init.method,
         credentials: 'include',
         headers,
@@ -155,6 +228,9 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
       > | null;
 
       if (!response.ok) {
+        if (response.status === 401) {
+          setSharedCsrfToken(null);
+        }
         return {
           ok: false,
           status: response.status,
@@ -184,7 +260,7 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
     res: ApiAuthResult<{ readonly user: RealAuthUser; readonly csrfToken: string }>
   ): ApiAuthResult<RealAuthUser> {
     if (res.ok && res.data) {
-      inMemoryCsrfToken = res.data.csrfToken;
+      setSharedCsrfToken(res.data.csrfToken);
       return { ok: true, status: res.status, data: res.data.user };
     }
     return {
@@ -197,7 +273,7 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
 
   return {
     mode: 'api-real',
-    baseUrl,
+    baseUrl: normalizedBaseUrl,
 
     async getSession() {
       const res = await requestJson<{
@@ -234,28 +310,85 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
       return captureSessionResponse(res);
     },
 
+    async getGoogleAuthUrl() {
+      return requestJson<GoogleAuthUrlResponse>('/api/v1/auth/google/url', {
+        method: 'GET',
+      });
+    },
+
     async logout() {
       const res = await requestJson<{ readonly ok: true }>('/api/v1/auth/logout', {
         method: 'POST',
         includeCsrf: true,
       });
       if (res.ok) {
-        inMemoryCsrfToken = null;
+        setSharedCsrfToken(null);
       }
       return res;
     },
 
     async requestRecovery(identifier) {
-      return requestJson<{ readonly message: string }>('/api/v1/auth/recovery/request', {
+      return requestJson<GenericActionResponse>('/api/v1/auth/recovery/request', {
         method: 'POST',
         body: { identifier },
       });
     },
 
     async confirmRecovery(token, newPassword) {
-      return requestJson<{ readonly message: string }>('/api/v1/auth/recovery/confirm', {
+      return requestJson<GenericActionResponse>('/api/v1/auth/recovery/confirm', {
         method: 'POST',
         body: { token, newPassword },
+      });
+    },
+
+    async requestEmailVerification() {
+      return requestJson<GenericActionResponse>(
+        '/api/v1/auth/email/request-verification',
+        {
+          method: 'POST',
+          includeCsrf: true,
+        }
+      );
+    },
+
+    async verifyEmail(token) {
+      return requestJson<GenericActionResponse>('/api/v1/auth/email/verify', {
+        method: 'POST',
+        body: { token },
+      });
+    },
+
+    async updateProfile(patch) {
+      const res = await requestJson<{ readonly user: RealAuthUser }>(
+        '/api/v1/me/profile',
+        {
+          method: 'PATCH',
+          body: patch as Record<string, unknown>,
+          includeCsrf: true,
+        }
+      );
+      if (res.ok && res.data) {
+        return { ok: true, status: res.status, data: res.data.user };
+      }
+      return {
+        ok: false,
+        status: res.status,
+        errorCode: res.errorCode,
+        errorMessage: res.errorMessage,
+      };
+    },
+
+    async getSettings() {
+      return requestJson<PlayerSettingsResponse>('/api/v1/me/settings', {
+        method: 'GET',
+      });
+    },
+
+    async updateSettings(settings) {
+      return requestJson<PlayerSettingsResponse>('/api/v1/me/settings', {
+        method: 'PATCH',
+        body: settings as unknown as Record<string, unknown>,
+        includeCsrf: true,
       });
     },
 

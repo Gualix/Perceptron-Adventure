@@ -4,6 +4,7 @@ import type {
   SaveRevisionRecord,
   UpdateSaveRequest,
 } from '../../packages/contracts/src/index';
+import { ensureSharedCsrfToken, setSharedCsrfToken } from './authService';
 import {
   createSeedDemoSaveSlots,
   sanitizeDemoSaveSlots,
@@ -236,32 +237,6 @@ export interface ApiSaveClient {
 }
 
 export function createApiSaveClient(baseUrl: string): ApiSaveClient {
-  // Strictly in-memory CSRF token fetched from /api/v1/me; never stored in localStorage.
-  let csrfToken: string | null = null;
-
-  async function ensureCsrfToken(): Promise<string | null> {
-    if (csrfToken) {
-      return csrfToken;
-    }
-    try {
-      const res = await fetch(`${baseUrl}/api/v1/me`, {
-        method: 'GET',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        return null;
-      }
-      const data = (await res.json()) as { csrfToken?: unknown };
-      if (typeof data.csrfToken === 'string' && data.csrfToken.length >= 32) {
-        csrfToken = data.csrfToken;
-        return csrfToken;
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }
-
   async function request<T>(
     path: string,
     init: {
@@ -278,7 +253,7 @@ export function createApiSaveClient(baseUrl: string): ApiSaveClient {
       headers['Content-Type'] = 'application/json';
     }
     if (init.requireCsrf) {
-      const token = await ensureCsrfToken();
+      const token = await ensureSharedCsrfToken(baseUrl);
       if (token) {
         headers['X-CSRF-Token'] = token;
       }
@@ -316,7 +291,7 @@ export function createApiSaveClient(baseUrl: string): ApiSaveClient {
       }
 
       if (response.status === 401 || response.status === 403) {
-        csrfToken = null;
+        setSharedCsrfToken(null);
       }
 
       if (!response.ok) {

@@ -1,17 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import {
+  WorldMapBlueprintSchema,
+  type WorldBiomeKind,
+} from '../../packages/contracts/src/index';
 import { LOCALE_CATALOGS } from '../content/locales';
 import {
+  BIOME_INTERIOR_PROFILES,
+  computeInteriorVariantStructuralKey,
   COZY_INTERIOR_THEMES,
+  createDefaultWorldInteriorKit,
+  DEFAULT_INTERIOR_MODULE_OVERRIDES,
   DEFAULT_INTERIOR_VARIANT_SEED,
+  getBiomeInteriorSwatches,
   getCozyInteriorTheme,
+  hasCustomInteriorModuleOverrides,
   INTERIOR_ARCHETYPE_IDS,
+  INTERIOR_BOOKCASE_CURIO_SETS,
+  INTERIOR_HEADBOARD_STYLES,
+  INTERIOR_HEARTH_STORAGE_STYLES,
+  INTERIOR_RUG_MOTIF_VARIANTS,
+  INTERIOR_TABLE_CENTERPIECES,
   isValidInteriorArchetype,
+  normalizeWorldInteriorKit,
+  resolveCozyInteriorTheme,
   resolveCozyInteriorVariant,
   resolveInteriorLightingProfile,
 } from '../core/cozyInteriorThemes';
 import { SUPPORTED_LOCALES } from '../core/i18n';
+import { getDefaultTerritoryBlueprint } from '../core/worldGenerator';
 import { ProceduralAssetManager } from './assetManager';
 import {
   addCozyWindowToBatch,
@@ -285,7 +303,7 @@ test('Cozy interior material kit swaps procedural textures and updates window vi
   kit.disposeTextures();
 });
 
-test('All 5 canonical locales define Developer Mode and World Studio interior preview keys', () => {
+test('All 5 canonical locales define Developer Mode and World Studio modular interior kit keys', () => {
   const expectedStudioKeys = [
     'sectionTitle',
     'exteriorMode',
@@ -293,7 +311,40 @@ test('All 5 canonical locales define Developer Mode and World Studio interior pr
     'archetypeLabel',
     'seedLabel',
     'randomizeSeed',
+    'syncMapSeed',
+    'followBiomeLabel',
+    'fixedPaletteLabel',
+    'swatchWood',
+    'swatchPlaster',
+    'swatchStone',
+    'swatchTextile',
+    'modulesTitle',
+    'accentsTitle',
+    'resetModules',
+    'autoLabel',
+    'toggleOn',
+    'toggleOff',
     'lightsHint',
+  ] as const;
+
+  const expectedModuleKeys = [
+    'headboardStyle',
+    'hearthStorageStyle',
+    'bookcaseCurioSet',
+    'tableCenterpiece',
+    'rugMotifVariant',
+    'hasMacrameHangingPlant',
+    'hasMantelRunner',
+    'hasBookcaseBanner',
+    'hasCushionedChairs',
+  ] as const;
+
+  const expectedOptionKeys = [
+    ...INTERIOR_HEADBOARD_STYLES,
+    ...INTERIOR_HEARTH_STORAGE_STYLES,
+    ...INTERIOR_BOOKCASE_CURIO_SETS,
+    ...INTERIOR_TABLE_CENTERPIECES,
+    ...INTERIOR_RUG_MOTIF_VARIANTS,
   ] as const;
 
   for (const locale of SUPPORTED_LOCALES) {
@@ -308,12 +359,34 @@ test('All 5 canonical locales define Developer Mode and World Studio interior pr
 
     const studioInt = LOCALE_CATALOGS[locale.code].worldStudioInterior as Record<
       string,
-      string
+      unknown
     >;
     assert.ok(studioInt, `Missing worldStudioInterior in locale ${locale.code}`);
     for (const key of expectedStudioKeys) {
-      assert.equal(typeof studioInt[key], 'string');
-      assert.ok(studioInt[key].length > 0);
+      assert.equal(typeof studioInt[key], 'string', `Missing ${key} in ${locale.code}`);
+      assert.ok((studioInt[key] as string).length > 0);
+    }
+
+    const modMap = studioInt.modules as Record<string, string>;
+    assert.ok(modMap, `Missing worldStudioInterior.modules in ${locale.code}`);
+    for (const modKey of expectedModuleKeys) {
+      assert.equal(
+        typeof modMap[modKey],
+        'string',
+        `Missing module ${modKey} in ${locale.code}`
+      );
+      assert.ok(modMap[modKey].length > 0);
+    }
+
+    const optMap = studioInt.options as Record<string, string>;
+    assert.ok(optMap, `Missing worldStudioInterior.options in ${locale.code}`);
+    for (const optKey of expectedOptionKeys) {
+      assert.equal(
+        typeof optMap[optKey],
+        'string',
+        `Missing option ${optKey} in ${locale.code}`
+      );
+      assert.ok(optMap[optKey].length > 0);
     }
   }
 });
@@ -481,4 +554,155 @@ test('Hollow bookcase leaves open shelf bays unoccluded and Casa de Mito preserv
   zone.dispose();
   disposeObject3DTree(zone.root);
   assetManager.disposeScope(scopeId);
+});
+
+test('Modular interior kit adapts palettes across all 7 biomes, applies module overrides, and persists in WorldMapBlueprint', () => {
+  const biomes = Object.keys(BIOME_INTERIOR_PROFILES) as WorldBiomeKind[];
+  assert.equal(biomes.length, 7);
+
+  // Canonical breeze_plaza matches base theme 100%
+  for (const arch of INTERIOR_ARCHETYPE_IDS) {
+    assert.deepEqual(
+      resolveCozyInteriorTheme(arch, 'breeze_plaza'),
+      COZY_INTERIOR_THEMES[arch]
+    );
+    assert.deepEqual(resolveCozyInteriorTheme(arch, null), COZY_INTERIOR_THEMES[arch]);
+  }
+
+  // Non-canonical biomes produce distinct wood, plaster, stone, and textile swatches
+  const hexRegex = /^#[0-9a-f]{6}$/i;
+  const woodSet = new Set<string>();
+  const stoneSet = new Set<string>();
+  const textileSet = new Set<string>();
+  for (const biome of biomes) {
+    const swatches = getBiomeInteriorSwatches('home', biome);
+    assert.match(swatches.wood, hexRegex);
+    assert.match(swatches.plaster, hexRegex);
+    assert.match(swatches.stone, hexRegex);
+    assert.match(swatches.textile, hexRegex);
+    woodSet.add(swatches.wood.toLowerCase());
+    stoneSet.add(swatches.stone.toLowerCase());
+    textileSet.add(swatches.textile.toLowerCase());
+  }
+  assert.ok(woodSet.size >= 6);
+  assert.ok(stoneSet.size >= 6);
+  assert.ok(textileSet.size >= 6);
+
+  // Per-module overrides take deterministic precedence over seed values
+  const overridden = resolveCozyInteriorVariant(
+    'workshop',
+    307,
+    {
+      headboardStyle: 'spindle_frame',
+      hearthStorageStyle: 'woven_basket',
+      bookcaseCurioSet: 'crystals_scrolls',
+      tableCenterpiece: 'ceramic_tea',
+      rugMotifVariant: 'compass_medallion',
+      hasMacrameHangingPlant: 'off',
+      hasMantelRunner: 'on',
+      hasBookcaseBanner: 'off',
+      hasCushionedChairs: 'on',
+    },
+    'thermo_forge'
+  );
+  assert.equal(overridden.headboardStyle, 'spindle_frame');
+  assert.equal(overridden.hearthStorageStyle, 'woven_basket');
+  assert.equal(overridden.bookcaseCurioSet, 'crystals_scrolls');
+  assert.equal(overridden.tableCenterpiece, 'ceramic_tea');
+  assert.equal(overridden.rugMotifVariant, 'compass_medallion');
+  assert.equal(overridden.hasMacrameHangingPlant, false);
+  assert.equal(overridden.hasMantelRunner, true);
+  assert.equal(overridden.hasBookcaseBanner, false);
+  assert.equal(overridden.hasCushionedChairs, true);
+  assert.equal(
+    hasCustomInteriorModuleOverrides(DEFAULT_INTERIOR_MODULE_OVERRIDES),
+    false
+  );
+  assert.equal(
+    hasCustomInteriorModuleOverrides({
+      ...DEFAULT_INTERIOR_MODULE_OVERRIDES,
+      rugMotifVariant: 'stepped_border',
+    }),
+    true
+  );
+
+  // WorldMapBlueprintSchema backward compatibility + round-trip
+  const baseBlueprint = getDefaultTerritoryBlueprint('plaza_ciencia');
+  const legacyRaw = { ...baseBlueprint } as Record<string, unknown>;
+  delete legacyRaw.interiorKit;
+  const parsedLegacy = WorldMapBlueprintSchema.parse(legacyRaw);
+  assert.equal(parsedLegacy.interiorKit, null);
+
+  const normalizedDefault = normalizeWorldInteriorKit(null, baseBlueprint.seed);
+  assert.equal(normalizedDefault.archetype, 'home');
+  assert.equal(normalizedDefault.followBiome, true);
+
+  const customKit = {
+    ...createDefaultWorldInteriorKit(777, 'library'),
+    followBiome: true,
+    modules: {
+      ...DEFAULT_INTERIOR_MODULE_OVERRIDES,
+      headboardStyle: 'paneled_crown' as const,
+      hasBookcaseBanner: 'off' as const,
+    },
+  };
+  const parsedWithKit = WorldMapBlueprintSchema.parse({
+    ...baseBlueprint,
+    interiorKit: customKit,
+  });
+  assert.deepEqual(parsedWithKit.interiorKit, customKit);
+
+  const invalidSeedRes = WorldMapBlueprintSchema.safeParse({
+    ...baseBlueprint,
+    interiorKit: { ...customKit, seed: 0 },
+  });
+  assert.equal(invalidSeedRes.success, false);
+
+  // Live 3D build with biome + module overrides maintains matte PBR, low DC, and 0 leaks
+  const assetManager = new ProceduralAssetManager();
+  const scopeId = 'test:biome_modular_interior';
+  const zone = buildAldeaBrisaCasaZone({
+    assetManager,
+    scopeId,
+    theme: DIORAMA_PALETTE_THEMES.adventure,
+    quality: 'medium',
+    isSoftwareWebGL: false,
+    interiorArchetype: 'laboratory',
+    interiorVariantSeed: 777,
+    interiorBiome: 'glacial_valley',
+    interiorModuleOverrides: customKit.modules,
+  });
+
+  assert.equal(zone.getInteriorBiome?.(), 'glacial_valley');
+  const expectedKey = computeInteriorVariantStructuralKey(
+    resolveCozyInteriorVariant('laboratory', 777, customKit.modules, 'glacial_valley')
+  );
+  assert.equal(zone.getInteriorStructuralKey?.(), expectedKey);
+
+  const glacialBias = zone.getInteriorLightingBias?.();
+  zone.setInteriorBiome?.('thermo_forge');
+  assert.equal(zone.getInteriorBiome?.(), 'thermo_forge');
+  const forgeBias = zone.getInteriorLightingBias?.();
+  assert.notEqual(glacialBias?.sunTint, forgeBias?.sunTint);
+
+  let meshCount = 0;
+  zone.root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    meshCount += 1;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const mat of mats) {
+      if (mat instanceof THREE.MeshStandardMaterial) {
+        assert.ok(mat.roughness >= 0.74);
+        assert.ok(mat.metalness <= 0.12);
+        assert.equal(mat.emissive.getHex(), 0x000000);
+      }
+    }
+  });
+  assert.ok(meshCount < 55, `Expected < 55 meshes, got ${meshCount}`);
+
+  zone.dispose();
+  disposeObject3DTree(zone.root);
+  assetManager.disposeScope(scopeId);
+  assert.equal(assetManager.getScopeStats().activeScopeCount, 0);
 });

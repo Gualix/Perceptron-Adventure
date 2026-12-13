@@ -14,7 +14,7 @@ import {
   type AdminNpcRecord,
   type CustomNpcDefinition,
 } from '../../packages/contracts/src/index';
-import { resolveConfiguredApiBaseUrl } from './authService';
+import { ensureSharedCsrfToken, resolveConfiguredApiBaseUrl } from './authService';
 import {
   getRuntimeCustomNpcs,
   removeRuntimeCustomNpc,
@@ -23,7 +23,6 @@ import {
 } from '../core/npcStudio';
 
 const LOCAL_NPCS_KEY = 'perceptron.customNpcs.v1';
-const CSRF_COOKIE_NAME = 'perceptron_csrf';
 
 export interface SaveCustomNpcResult {
   readonly ok: boolean;
@@ -36,18 +35,6 @@ export interface DeleteCustomNpcResult {
   readonly ok: boolean;
   readonly deletedFromServer: boolean;
   readonly errorMessage?: string;
-}
-
-function readCsrfCookie(): string | null {
-  if (typeof document === 'undefined') return null;
-  const parts = document.cookie.split(';');
-  for (const part of parts) {
-    const [rawKey, ...rest] = part.trim().split('=');
-    if (rawKey === CSRF_COOKIE_NAME) {
-      return decodeURIComponent(rest.join('='));
-    }
-  }
-  return null;
 }
 
 function readLocalRecords(): Record<string, AdminNpcRecord> {
@@ -151,7 +138,6 @@ export async function saveCustomNpc(
   const prevRev = localMap[definition.id]?.revision ?? 0;
 
   let persistedToServer = false;
-  let errorMessage: string | undefined;
   let finalRecord: AdminNpcRecord = {
     npcId: definition.id,
     zoneId: definition.zoneId,
@@ -168,10 +154,16 @@ export async function saveCustomNpc(
         'Content-Type': 'application/json',
         Accept: 'application/json',
       };
-      const csrf = readCsrfCookie();
-      if (csrf) {
-        headers['x-csrf-token'] = csrf;
+      const csrf = await ensureSharedCsrfToken(apiBaseUrl);
+      if (!csrf) {
+        return {
+          ok: false,
+          persistedToServer: false,
+          record: finalRecord,
+          errorMessage: 'UNAUTHENTICATED',
+        };
       }
+      headers['X-CSRF-Token'] = csrf;
       const response = await fetch(
         `${apiBaseUrl}/api/v1/admin/npcs/${encodeURIComponent(definition.id)}`,
         {
@@ -192,10 +184,23 @@ export async function saveCustomNpc(
           persistedToServer = true;
         }
       } else {
-        errorMessage = `HTTP ${response.status}`;
+        const errPayload = (await response.json().catch(() => null)) as {
+          message?: string;
+        } | null;
+        return {
+          ok: false,
+          persistedToServer: false,
+          record: finalRecord,
+          errorMessage: errPayload?.message ?? `HTTP ${response.status}`,
+        };
       }
     } catch (err) {
-      errorMessage = err instanceof Error ? err.message : 'Network error';
+      return {
+        ok: false,
+        persistedToServer: false,
+        record: finalRecord,
+        errorMessage: err instanceof Error ? err.message : 'Network error',
+      };
     }
   }
 
@@ -207,7 +212,6 @@ export async function saveCustomNpc(
     ok: true,
     persistedToServer,
     record: finalRecord,
-    errorMessage,
   };
 }
 
@@ -221,15 +225,19 @@ export async function deleteCustomNpc(
       : resolveConfiguredApiBaseUrl();
 
   let deletedFromServer = false;
-  let errorMessage: string | undefined;
 
   if (apiBaseUrl) {
     try {
       const headers: Record<string, string> = { Accept: 'application/json' };
-      const csrf = readCsrfCookie();
-      if (csrf) {
-        headers['x-csrf-token'] = csrf;
+      const csrf = await ensureSharedCsrfToken(apiBaseUrl);
+      if (!csrf) {
+        return {
+          ok: false,
+          deletedFromServer: false,
+          errorMessage: 'UNAUTHENTICATED',
+        };
       }
+      headers['X-CSRF-Token'] = csrf;
       const response = await fetch(
         `${apiBaseUrl}/api/v1/admin/npcs/${encodeURIComponent(npcId)}`,
         {
@@ -241,10 +249,21 @@ export async function deleteCustomNpc(
       if (response.ok) {
         deletedFromServer = true;
       } else {
-        errorMessage = `HTTP ${response.status}`;
+        const errPayload = (await response.json().catch(() => null)) as {
+          message?: string;
+        } | null;
+        return {
+          ok: false,
+          deletedFromServer: false,
+          errorMessage: errPayload?.message ?? `HTTP ${response.status}`,
+        };
       }
     } catch (err) {
-      errorMessage = err instanceof Error ? err.message : 'Network error';
+      return {
+        ok: false,
+        deletedFromServer: false,
+        errorMessage: err instanceof Error ? err.message : 'Network error',
+      };
     }
   }
 
@@ -258,7 +277,6 @@ export async function deleteCustomNpc(
   return {
     ok: true,
     deletedFromServer,
-    errorMessage,
   };
 }
 
@@ -295,17 +313,24 @@ export async function importCustomNpcsJson(
     }
 
     let importedCount = 0;
+    let firstError: string | undefined;
     for (const item of rawArray) {
       const validated = CustomNpcDefinitionSchema.safeParse(item);
       if (validated.success) {
-        await saveCustomNpc(validated.data, {
+        const res = await saveCustomNpc(validated.data, {
           apiBaseUrl,
           reason: `Imported NPC ${validated.data.name}`,
         });
-        importedCount += 1;
+        if (res.ok) {
+          importedCount += 1;
+        } else if (!firstError) {
+          firstError = res.errorMessage ?? 'Unauthorized';
+        }
       }
     }
-    return { importedCount };
+    return firstError && importedCount === 0
+      ? { importedCount: 0, error: firstError }
+      : { importedCount };
   } catch (err) {
     return {
       importedCount: 0,

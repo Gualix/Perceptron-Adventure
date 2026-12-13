@@ -23,7 +23,7 @@ import {
   type OutfitPatternId,
   type ResolvedAccessoryPalette,
 } from '../content/avatarCatalog';
-import { batchGroupMeshesByMaterial, mergeStaticGeometries } from './dioramaProps';
+import { batchSolidGroupMeshes, mergeStaticGeometries } from './dioramaProps';
 import {
   createAccessoryFabricTexture,
   createProceduralFabricTexture,
@@ -4431,7 +4431,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   // 3) Signature warm rosy-tinted beveled prismatic nose (Images 1-3, 1 draw call)
   const noseMesh = new THREE.Mesh(buildPrismaticNoseGeometry(), noseMat);
   noseMesh.name = 'MitoPrismaticNose';
-  noseMesh.castShadow = true;
+  noseMesh.castShadow = false;
   noseMesh.receiveShadow = true;
   headGroup.add(noseMesh);
 
@@ -4836,7 +4836,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     // Eyebrows & facial features
     clearGroup(eyebrowSlot);
     const builtBrows = buildEyebrowsMesh(appearance.eyebrowStyle, browMat);
-    batchGroupMeshesByMaterial(builtBrows);
+    batchSolidGroupMeshes(builtBrows);
     eyebrowSlot.add(builtBrows);
 
     clearGroup(facialFeatureSlot);
@@ -4845,7 +4845,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       hairColor.primaryHex,
       hairColor.shadeHex
     );
-    batchGroupMeshesByMaterial(builtFeature);
+    batchSolidGroupMeshes(builtFeature);
     facialFeatureSlot.add(builtFeature);
 
     // Hair slot
@@ -4857,12 +4857,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       hairColor.shadeHex,
       finish
     );
-    batchGroupMeshesByMaterial(
+    batchSolidGroupMeshes(
       builtHair.group,
       builtHair.ponytailGroup ? new Set([builtHair.ponytailGroup]) : undefined
     );
     if (builtHair.ponytailGroup) {
-      batchGroupMeshesByMaterial(builtHair.ponytailGroup);
+      batchSolidGroupMeshes(builtHair.ponytailGroup);
     }
     hairSlot.add(builtHair.group);
     activePonytail = builtHair.ponytailGroup;
@@ -4878,8 +4878,8 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       appearance.outfitPattern,
       finish
     );
-    batchGroupMeshesByMaterial(builtOutfit.torsoGroup);
-    batchGroupMeshesByMaterial(builtOutfit.waistGroup);
+    batchSolidGroupMeshes(builtOutfit.torsoGroup);
+    batchSolidGroupMeshes(builtOutfit.waistGroup);
     outfitSlot.add(builtOutfit.torsoGroup);
     waistSlot.add(builtOutfit.waistGroup);
 
@@ -4932,7 +4932,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       skin.primaryHex,
       -1
     );
-    batchGroupMeshesByMaterial(builtLeftFoot);
+    batchSolidGroupMeshes(builtLeftFoot);
     leftLegRig.footSlot.add(builtLeftFoot);
 
     const builtRightFoot = buildSingleFootwearMesh(
@@ -4943,7 +4943,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       skin.primaryHex,
       1
     );
-    batchGroupMeshesByMaterial(builtRightFoot);
+    batchSolidGroupMeshes(builtRightFoot);
     rightLegRig.footSlot.add(builtRightFoot);
 
     // Back gear slot (outfit-aware harness clearance + accessory palette harmony)
@@ -4955,7 +4955,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       appearance.outfit,
       accessoryPalette
     );
-    batchGroupMeshesByMaterial(
+    batchSolidGroupMeshes(
       builtBackGear.group,
       builtBackGear.capePanel ? new Set([builtBackGear.capePanel]) : undefined
     );
@@ -4968,12 +4968,15 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     clearGroup(headAccessorySlot);
     clearGroup(accessorySlot);
     const builtAcc = buildAccessoryMeshes(appearance.accessory, finish, accessoryPalette);
-    batchGroupMeshesByMaterial(builtAcc.headGroup);
+    batchSolidGroupMeshes(builtAcc.headGroup);
     const skipAcc = new Set<THREE.Object3D>([
       ...builtAcc.scarfTails,
       ...(builtAcc.compassMesh ? [builtAcc.compassMesh] : []),
     ]);
-    batchGroupMeshesByMaterial(builtAcc.chestGroup, skipAcc);
+    if (builtAcc.compassMesh) {
+      batchSolidGroupMeshes(builtAcc.compassMesh);
+    }
+    batchSolidGroupMeshes(builtAcc.chestGroup, skipAcc);
     headAccessorySlot.add(builtAcc.headGroup);
     accessorySlot.add(builtAcc.chestGroup);
     activeScarfTails = builtAcc.scarfTails;

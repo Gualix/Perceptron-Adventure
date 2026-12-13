@@ -14,7 +14,7 @@ import {
   type AdminWorldMapRecord,
   type WorldMapBlueprint,
 } from '../../packages/contracts/src/index';
-import { resolveConfiguredApiBaseUrl } from './authService';
+import { ensureSharedCsrfToken, resolveConfiguredApiBaseUrl } from './authService';
 import { isWorldZoneId } from '../core/worldManifest';
 import {
   clearRuntimeZoneBlueprintOverrides,
@@ -167,20 +167,6 @@ export function applyRecordsToRuntimeWorld(
   }
 }
 
-async function fetchCsrfToken(apiBaseUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(`${apiBaseUrl}/api/v1/me`, {
-      method: 'GET',
-      credentials: 'include',
-    });
-    if (!res.ok) return null;
-    const json = (await res.json()) as { csrfToken?: unknown };
-    return typeof json.csrfToken === 'string' ? json.csrfToken : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function loadAllPublishedWorldMaps(
   explicitApiBaseUrl?: string
 ): Promise<AdminWorldMapRecord[]> {
@@ -236,16 +222,15 @@ export async function saveWorldMapBlueprint(
     updatedAt: new Date().toISOString(),
   };
 
-  localMap[blueprint.id] = localRecord;
-  writeLocalRecords(localMap);
-  clearWorldMapDraft(blueprint.targetZoneId ?? blueprint.id);
-  applyRecordsToRuntimeWorld(Object.values(localMap));
-
   const apiBase = (options?.apiBaseUrl ?? resolveConfiguredApiBaseUrl())?.replace(
     /\/+$/,
     ''
   );
   if (!apiBase || typeof fetch === 'undefined') {
+    localMap[blueprint.id] = localRecord;
+    writeLocalRecords(localMap);
+    clearWorldMapDraft(blueprint.targetZoneId ?? blueprint.id);
+    applyRecordsToRuntimeWorld(Object.values(localMap));
     return {
       ok: true,
       persistedToServer: false,
@@ -254,12 +239,13 @@ export async function saveWorldMapBlueprint(
   }
 
   try {
-    const csrfToken = await fetchCsrfToken(apiBase);
+    const csrfToken = await ensureSharedCsrfToken(apiBase);
     if (!csrfToken) {
       return {
-        ok: true,
+        ok: false,
         persistedToServer: false,
         record: localRecord,
+        errorMessage: 'UNAUTHENTICATED',
       };
     }
     const res = await fetch(
@@ -282,6 +268,7 @@ export async function saveWorldMapBlueprint(
       if (parsed.success) {
         localMap[blueprint.id] = parsed.data.record;
         writeLocalRecords(localMap);
+        clearWorldMapDraft(blueprint.targetZoneId ?? blueprint.id);
         applyRecordsToRuntimeWorld(Object.values(localMap));
         return {
           ok: true,
@@ -290,16 +277,30 @@ export async function saveWorldMapBlueprint(
         };
       }
     }
+    const errPayload = (await res.json().catch(() => null)) as {
+      code?: string;
+      message?: string;
+    } | null;
+    if (res.status === 401 || res.status === 403) {
+      return {
+        ok: false,
+        persistedToServer: false,
+        record: localRecord,
+        errorMessage: errPayload?.message ?? errPayload?.code ?? `HTTP ${res.status}`,
+      };
+    }
     return {
-      ok: true,
+      ok: false,
       persistedToServer: false,
       record: localRecord,
+      errorMessage: errPayload?.message ?? errPayload?.code ?? `HTTP ${res.status}`,
     };
-  } catch {
+  } catch (err) {
     return {
-      ok: true,
+      ok: false,
       persistedToServer: false,
       record: localRecord,
+      errorMessage: err instanceof Error ? err.message : 'Network error',
     };
   }
 }
@@ -308,30 +309,33 @@ export async function removeWorldMapBlueprint(
   mapId: string,
   options?: { readonly apiBaseUrl?: string }
 ): Promise<void> {
+  const apiBase = (options?.apiBaseUrl ?? resolveConfiguredApiBaseUrl())?.replace(
+    /\/+$/,
+    ''
+  );
+  if (apiBase && typeof fetch !== 'undefined') {
+    const csrfToken = await ensureSharedCsrfToken(apiBase);
+    if (!csrfToken) {
+      return;
+    }
+    const res = await fetch(
+      `${apiBase}/api/v1/admin/world-maps/${encodeURIComponent(mapId)}`,
+      {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: {
+          'X-CSRF-Token': csrfToken,
+        },
+      }
+    );
+    if (!res.ok) {
+      return;
+    }
+  }
+
   const localMap = readLocalRecords();
   delete localMap[mapId];
   writeLocalRecords(localMap);
   clearWorldMapDraft(mapId);
   applyRecordsToRuntimeWorld(Object.values(localMap));
-
-  const apiBase = (options?.apiBaseUrl ?? resolveConfiguredApiBaseUrl())?.replace(
-    /\/+$/,
-    ''
-  );
-  if (!apiBase || typeof fetch === 'undefined') {
-    return;
-  }
-  try {
-    const csrfToken = await fetchCsrfToken(apiBase);
-    if (!csrfToken) return;
-    await fetch(`${apiBase}/api/v1/admin/world-maps/${encodeURIComponent(mapId)}`, {
-      method: 'DELETE',
-      credentials: 'include',
-      headers: {
-        'X-CSRF-Token': csrfToken,
-      },
-    });
-  } catch {
-    // Local reset already applied
-  }
 }

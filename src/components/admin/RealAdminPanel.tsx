@@ -10,7 +10,10 @@ import {
   BookOpen,
   ClipboardList,
   Compass,
+  Database,
   Home,
+  KeyRound,
+  Sliders,
 } from 'lucide-react';
 import type {
   AdminAccountsResponse,
@@ -19,10 +22,17 @@ import type {
   AdminContentOverviewResponse,
   AdminMetricsOverviewResponse,
   AdminStaffRole,
+  AdminSystemSettingsPayload,
+  AdminSystemSettingsRecord,
+  HealthResponse,
   UserRole,
 } from '../../../packages/contracts/src/index';
 import { createApiAdminService } from '../../adapters/adminService';
-import type { RealAuthUser } from '../../adapters/authService';
+import {
+  createApiAuthService,
+  type MfaSetupPayload,
+  type RealAuthUser,
+} from '../../adapters/authService';
 import {
   computeUtcDateWindow,
   getAllowedAdminSections,
@@ -88,11 +98,18 @@ export function RealAdminPanel({
   t,
 }: RealAdminPanelProps) {
   const adminService = useMemo(() => createApiAdminService(apiBaseUrl), [apiBaseUrl]);
+  const authService = useMemo(() => createApiAuthService(apiBaseUrl), [apiBaseUrl]);
 
   const [gateState, setGateState] = useState<GateState>('loading');
-  const [localStudioOpen, setLocalStudioOpen] = useState(false);
+  const [serverHealth, setServerHealth] = useState<HealthResponse | null>(null);
   const [actor, setActor] = useState<RealAuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<AdminSectionId>('metrics');
+
+  // Inline MFA gate state
+  const [inlineMfaSetup, setInlineMfaSetup] = useState<MfaSetupPayload | null>(null);
+  const [inlineMfaCode, setInlineMfaCode] = useState('');
+  const [inlineMfaBusy, setInlineMfaBusy] = useState(false);
+  const [inlineMfaError, setInlineMfaError] = useState<string | null>(null);
 
   // Metrics filters & payload
   const [dateWindow, setDateWindow] = useState<DateWindow>('30d');
@@ -114,6 +131,18 @@ export function RealAdminPanel({
   const [contentData, setContentData] = useState<AdminContentOverviewResponse | null>(
     null
   );
+
+  // Global server settings payload
+  const [serverSettingsRecord, setServerSettingsRecord] =
+    useState<AdminSystemSettingsRecord | null>(null);
+  const [settingsDraft, setSettingsDraft] = useState<AdminSystemSettingsPayload>({
+    defaultDioramaPalette: 'adventure',
+    defaultWorldWeather: 'sunny',
+    allowNewRegistrations: true,
+    worldAnnouncement: '',
+  });
+  const [settingsReason, setSettingsReason] = useState('');
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
 
   // Audit logs filters & payload
   const [auditRoleFilter, setAuditRoleFilter] = useState<AdminStaffRole | 'all'>('all');
@@ -178,7 +207,13 @@ export function RealAdminPanel({
       setActiveTab((prev) =>
         sections.includes(prev) ? prev : (sections[0] ?? 'metrics')
       );
-      setGateState('ready');
+      const healthRes = await adminService.getHealth();
+      if (!cancelled && healthRes.ok && healthRes.data) {
+        setServerHealth(healthRes.data);
+      }
+      if (!cancelled) {
+        setGateState('ready');
+      }
     })();
 
     return () => {
@@ -247,6 +282,19 @@ export function RealAdminPanel({
         }
         setErrorMessage(null);
         setContentData(res.data);
+      } else if (activeTab === 'settings') {
+        const res = await adminService.getGlobalSettings();
+        if (cancelled) {
+          return;
+        }
+        setBusy(false);
+        if (!res.ok || !res.data) {
+          setErrorMessage(res.errorMessage ?? t('adminReal.gates.networkBody'));
+          return;
+        }
+        setErrorMessage(null);
+        setServerSettingsRecord(res.data.settings);
+        setSettingsDraft(res.data.settings.value);
       } else if (activeTab === 'audit') {
         const res = await adminService.getAuditLogs({
           actorRole: auditRoleFilter === 'all' ? undefined : auditRoleFilter,
@@ -364,6 +412,60 @@ export function RealAdminPanel({
     setDataReloadNonce((n) => n + 1);
   };
 
+  const handleInlineSetupMfa = async () => {
+    setInlineMfaBusy(true);
+    setInlineMfaError(null);
+    const res = await authService.setupMfa();
+    setInlineMfaBusy(false);
+    if (res.ok && res.data) {
+      setInlineMfaSetup(res.data);
+    } else {
+      setInlineMfaError(res.errorMessage ?? 'Unable to initialize TOTP MFA.');
+    }
+  };
+
+  const handleInlineVerifyMfa = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setInlineMfaBusy(true);
+    setInlineMfaError(null);
+    const res = await authService.verifyMfa(inlineMfaCode.trim());
+    setInlineMfaBusy(false);
+    if (res.ok && res.data) {
+      setInlineMfaCode('');
+      setInlineMfaSetup(null);
+      triggerVerifyAccess();
+    } else {
+      setInlineMfaError(res.errorMessage ?? 'Invalid MFA code.');
+    }
+  };
+
+  const handleSaveGlobalSettings = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedReason = settingsReason.trim();
+    if (trimmedReason.length < 8) {
+      setErrorMessage(t('adminReal.settings.reasonLabel'));
+      return;
+    }
+    setIsSavingSettings(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    const res = await adminService.updateGlobalSettings({
+      settings: settingsDraft,
+      reason: trimmedReason,
+    });
+    setIsSavingSettings(false);
+    if (!res.ok || !res.data) {
+      setErrorMessage(res.errorMessage ?? t('adminReal.gates.networkBody'));
+      return;
+    }
+    setServerSettingsRecord(res.data.record);
+    setSettingsDraft(res.data.record.value);
+    setSettingsReason('');
+    setStatusMessage(
+      t('adminReal.settings.savedSuccess', { rev: res.data.record.revision })
+    );
+  };
+
   const canExport = actor ? hasAdminCapability(actor.role, 'export_metrics') : false;
   const canManageRoles = actor
     ? hasAdminCapability(actor.role, 'manage_account_roles')
@@ -404,19 +506,18 @@ export function RealAdminPanel({
           >
             {t('adminReal.refreshCta')}
           </button>
-          <button
-            type="button"
-            data-testid="open-local-world-studio-btn"
-            onClick={() => setLocalStudioOpen(true)}
-            className="btn-tactile pill-option inline-flex items-center gap-2 min-h-[42px] px-4 py-2 text-xs sm:text-sm font-bold text-[var(--accent-sky)] cursor-pointer"
-          >
-            <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{t('e28.tabLabel')} (Local)</span>
-          </button>
         </div>
       </div>
     </main>
   );
+
+  const dbEngineDisplay = serverHealth
+    ? serverHealth.database.engine === 'postgresql'
+      ? t('adminReal.runtime.storageRemote')
+      : serverHealth.database.storageMode === 'persistent-disk'
+        ? t('adminReal.runtime.storageDisk')
+        : t('adminReal.runtime.storageMemory')
+    : null;
 
   return (
     <div className="relative z-20 min-h-screen w-full bg-[var(--admin-bg)] text-[var(--ink-primary)]">
@@ -450,6 +551,26 @@ export function RealAdminPanel({
 
           {gateState === 'ready' ? (
             <div className="flex flex-wrap items-center gap-2">
+              {serverHealth && dbEngineDisplay ? (
+                <div
+                  data-testid="admin-db-engine-indicator"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface-1)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]"
+                >
+                  <Database
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--accent-sky)]"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {t('adminReal.runtime.engineLabel')}: {dbEngineDisplay}
+                  </span>
+                  <span className="text-[var(--ink-muted)]">
+                    ·{' '}
+                    {t('adminReal.runtime.migrationsCount', {
+                      count: serverHealth.database.appliedMigrations,
+                    })}
+                  </span>
+                </div>
+              ) : null}
               <button
                 type="button"
                 onClick={handleRefreshCurrent}
@@ -489,18 +610,7 @@ export function RealAdminPanel({
         </div>
       </header>
 
-      {gateState !== 'ready' && localStudioOpen ? (
-        <WorldGeneratorStudio
-          initialAtmosphere={atmosphere}
-          onAtmosphereChange={onUpdateAtmosphere}
-          reducedMotion={reducedMotion}
-          onWalkTestZone={onWalkTestZone}
-          onExit={() => setLocalStudioOpen(false)}
-          t={t}
-        />
-      ) : null}
-
-      {!localStudioOpen && gateState === 'loading' ? (
+      {gateState === 'loading' ? (
         <main className="mx-auto max-w-xl px-4 py-12">
           <div className="glass-panel glass-panel-solid p-6 text-sm text-[var(--ink-muted)]">
             {t('adminReal.gates.loading')}
@@ -508,25 +618,128 @@ export function RealAdminPanel({
         </main>
       ) : null}
 
-      {!localStudioOpen && gateState === 'unauthenticated'
+      {gateState === 'unauthenticated'
         ? renderGateCard(
             t('adminReal.gates.unauthenticatedTitle'),
             t('adminReal.gates.unauthenticatedBody')
           )
         : null}
 
-      {!localStudioOpen && gateState === 'forbidden'
+      {gateState === 'forbidden'
         ? renderGateCard(
             t('adminReal.gates.forbiddenTitle'),
             t('adminReal.gates.forbiddenBody')
           )
         : null}
 
-      {!localStudioOpen && gateState === 'mfa_required'
-        ? renderGateCard(t('adminReal.gates.mfaTitle'), t('adminReal.gates.mfaBody'))
-        : null}
+      {gateState === 'mfa_required' ? (
+        <main className="mx-auto max-w-xl px-4 py-12">
+          <div className="glass-panel glass-panel-solid p-6 sm:p-8 space-y-5">
+            <div className="flex items-start gap-3">
+              <KeyRound
+                className="h-6 w-6 shrink-0 text-[var(--accent-gold)] mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1.5">
+                <h1 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)]">
+                  {t('adminReal.gates.mfaTitle')}
+                </h1>
+                <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
+                  {t('adminReal.mfaInline.description')}
+                </p>
+              </div>
+            </div>
 
-      {!localStudioOpen && gateState === 'network_error'
+            <div className="border-t glass-divider pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)]">
+                  {t('adminReal.mfaInline.title')}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleInlineSetupMfa()}
+                  disabled={inlineMfaBusy}
+                  className="btn-tactile pill-option min-h-[38px] px-3.5 py-1.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {t('adminReal.mfaInline.setupCta')}
+                </button>
+              </div>
+
+              {inlineMfaSetup ? (
+                <div className="glass-subcard p-3.5 space-y-2 text-xs">
+                  <p className="font-bold text-[var(--ink-primary)]">
+                    {t('accountReal.mfaManualSecret')}:{' '}
+                    <code className="font-mono text-[var(--accent-gold)]">
+                      {inlineMfaSetup.manualSecret}
+                    </code>
+                  </p>
+                  <p className="break-all text-[var(--ink-muted)]">
+                    URI: <code className="font-mono">{inlineMfaSetup.otpauthUri}</code>
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 font-mono text-[var(--accent-sky)] tabular-nums">
+                    {inlineMfaSetup.recoveryCodes.map((code) => (
+                      <span key={code}>{code}</span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <form
+                onSubmit={(event) => void handleInlineVerifyMfa(event)}
+                className="flex flex-wrap gap-2 items-end"
+              >
+                <div className="flex-1 min-w-[200px]">
+                  <label
+                    htmlFor="admin-inline-mfa-code"
+                    className="block text-xs font-semibold text-[var(--ink-muted)] mb-1"
+                  >
+                    {t('adminReal.mfaInline.codeLabel')}
+                  </label>
+                  <input
+                    id="admin-inline-mfa-code"
+                    type="text"
+                    required
+                    autoComplete="one-time-code"
+                    value={inlineMfaCode}
+                    onChange={(event) => setInlineMfaCode(event.target.value)}
+                    className="glass-input w-full min-h-[42px] px-3 py-2 text-sm font-semibold tabular-nums"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={inlineMfaBusy || inlineMfaCode.trim().length < 6}
+                  className="btn-tactile btn-lime-cta min-h-[42px] px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap disabled:opacity-60"
+                >
+                  {t('adminReal.mfaInline.verifyCta')}
+                </button>
+              </form>
+
+              {inlineMfaError ? (
+                <p
+                  role="alert"
+                  className="text-xs font-bold text-[var(--accent-terracotta)]"
+                >
+                  {inlineMfaError}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap gap-3 pt-2 border-t glass-divider">
+              {onOpenAccount ? (
+                <button
+                  type="button"
+                  onClick={onOpenAccount}
+                  className="btn-tactile pill-option min-h-[40px] px-4 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  {t('adminReal.openAccountCta')}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </main>
+      ) : null}
+
+      {gateState === 'network_error'
         ? renderGateCard(
             t('adminReal.gates.networkTitle'),
             t('adminReal.gates.networkBody')
@@ -587,7 +800,9 @@ export function RealAdminPanel({
                             ? Compass
                             : sectionId === 'npc_studio'
                               ? Users
-                              : ClipboardList;
+                              : sectionId === 'settings'
+                                ? Sliders
+                                : ClipboardList;
                   const tabTitle =
                     sectionId === 'world_generator'
                       ? t('e28.tabLabel')
@@ -1352,6 +1567,161 @@ export function RealAdminPanel({
                   onWalkTestZone={onWalkTestZone}
                   t={t}
                 />
+              ) : null}
+
+              {activeTab === 'settings' ? (
+                <section className="glass-panel glass-panel-solid p-5 sm:p-6 space-y-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-base sm:text-lg font-bold text-[var(--accent-sky)]">
+                        {t('adminReal.settings.title')}
+                      </h2>
+                      <p className="text-xs text-[var(--ink-muted)] mt-0.5">
+                        {t('adminReal.settings.subtitle')}
+                      </p>
+                    </div>
+                    {serverSettingsRecord ? (
+                      <span className="text-xs font-mono font-semibold text-[var(--accent-emerald-deep)] tabular-nums">
+                        {t('adminReal.settings.revisionLabel', {
+                          rev: serverSettingsRecord.revision,
+                        })}
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <form
+                    onSubmit={(event) => void handleSaveGlobalSettings(event)}
+                    className="space-y-4 max-w-2xl"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label
+                          htmlFor="admin-settings-palette"
+                          className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)] mb-1.5"
+                        >
+                          {t('adminReal.settings.defaultPaletteLabel')}
+                        </label>
+                        <select
+                          id="admin-settings-palette"
+                          value={settingsDraft.defaultDioramaPalette}
+                          onChange={(event) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              defaultDioramaPalette: event.target.value as
+                                'adventure' | 'dusk' | 'frost',
+                            }))
+                          }
+                          className="glass-input w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm"
+                        >
+                          <option value="adventure">Adventure</option>
+                          <option value="dusk">Dusk</option>
+                          <option value="frost">Frost</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="admin-settings-weather"
+                          className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)] mb-1.5"
+                        >
+                          {t('adminReal.settings.defaultWeatherLabel')}
+                        </label>
+                        <select
+                          id="admin-settings-weather"
+                          value={settingsDraft.defaultWorldWeather}
+                          onChange={(event) =>
+                            setSettingsDraft((prev) => ({
+                              ...prev,
+                              defaultWorldWeather: event.target.value as
+                                'sunny' | 'cloudy' | 'rainy' | 'misty',
+                            }))
+                          }
+                          className="glass-input w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm"
+                        >
+                          <option value="sunny">Sunny</option>
+                          <option value="cloudy">Cloudy</option>
+                          <option value="rainy">Rainy</option>
+                          <option value="misty">Misty</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <label className="flex items-start gap-3 glass-subcard p-3.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={settingsDraft.allowNewRegistrations}
+                        onChange={(event) =>
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            allowNewRegistrations: event.target.checked,
+                          }))
+                        }
+                        className="mt-1 h-4 w-4 accent-[var(--accent-emerald-deep)]"
+                      />
+                      <span className="space-y-0.5">
+                        <span className="block text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                          {t('adminReal.settings.allowRegistrationsLabel')}
+                        </span>
+                        <span className="block text-xs text-[var(--ink-muted)]">
+                          {t('adminReal.settings.allowRegistrationsHint')}
+                        </span>
+                      </span>
+                    </label>
+
+                    <div>
+                      <label
+                        htmlFor="admin-settings-announcement"
+                        className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)] mb-1.5"
+                      >
+                        {t('adminReal.settings.announcementLabel')}
+                      </label>
+                      <input
+                        id="admin-settings-announcement"
+                        type="text"
+                        maxLength={240}
+                        value={settingsDraft.worldAnnouncement}
+                        onChange={(event) =>
+                          setSettingsDraft((prev) => ({
+                            ...prev,
+                            worldAnnouncement: event.target.value,
+                          }))
+                        }
+                        placeholder={t('adminReal.settings.announcementPlaceholder')}
+                        className="glass-input w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="admin-settings-reason"
+                        className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)] mb-1.5"
+                      >
+                        {t('adminReal.settings.reasonLabel')}
+                      </label>
+                      <input
+                        id="admin-settings-reason"
+                        type="text"
+                        required
+                        minLength={8}
+                        maxLength={200}
+                        value={settingsReason}
+                        onChange={(event) => setSettingsReason(event.target.value)}
+                        placeholder={t('adminReal.settings.reasonPlaceholder')}
+                        className="glass-input w-full min-h-[42px] px-3 py-2 text-xs sm:text-sm"
+                      />
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={isSavingSettings}
+                      className="btn-tactile btn-lime-cta min-h-[42px] px-5 py-2 text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {isSavingSettings
+                        ? t('adminReal.settings.savingCta')
+                        : t('adminReal.settings.saveCta')}
+                    </button>
+                  </form>
+                </section>
               ) : null}
 
               {activeTab === 'audit' ? (

@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import type {
   AuthenticatedUser,
+  AuthProvider,
   ContractLocaleCode,
   MfaSetupResponse,
+  PlayerSettingsContract,
+  UpdatePlayerSettingsRequest,
   UserRole,
 } from '../../../../packages/contracts/src/index';
 import type { DatabaseClient } from '../db/client';
@@ -20,7 +23,8 @@ import {
   verifyPassword,
   verifyTotpCode,
 } from './crypto';
-import type { MailDeliveryAdapter } from './mailer';
+import type { GoogleUserProfile } from './googleOAuth';
+import type { MailDeliveryAdapter, MailDeliveryResult } from './mailer';
 
 export const ADMIN_ROLES: ReadonlySet<UserRole> = new Set<UserRole>([
   'analyst',
@@ -47,9 +51,12 @@ interface SessionQueryRow extends Record<string, unknown> {
   mfa_verified_at: Date | string | null;
   user_id: string;
   username_normalized: string;
+  recovery_email_normalized: string | null;
   role: UserRole;
   mfa_enabled: boolean;
   recovery_email_verified: boolean;
+  has_password: boolean;
+  has_google: boolean;
   protagonist_name: string;
   locale: ContractLocaleCode;
   intro_completed: boolean;
@@ -59,9 +66,20 @@ interface AuthLookupRow extends Record<string, unknown> {
   id: string;
   username_normalized: string;
   is_active: boolean;
-  password_hash: string;
-  failed_attempts: number;
+  password_hash: string | null;
+  failed_attempts: number | null;
   locked_until: Date | string | null;
+}
+
+interface PlayerSettingsRow extends Record<string, unknown> {
+  reduced_motion: boolean;
+  high_contrast: boolean;
+  text_scale: 'normal' | 'large';
+  diorama_palette: 'adventure' | 'dusk' | 'frost';
+  master_volume: number;
+  music_volume: number;
+  sfx_volume: number;
+  updated_at: Date | string;
 }
 
 export function normalizeUsername(username: string): string {
@@ -141,6 +159,241 @@ export async function registerPlayerAccount(
   return { userId };
 }
 
+/**
+ * Grants the persistent PostgreSQL `admin` role strictly on the server when
+ * an identity has been cryptographically or token-verified and matches ADMIN_EMAIL.
+ * Never callable directly from client input.
+ */
+async function syncVerifiedAdminRole(
+  tx: DatabaseClient,
+  userId: string,
+  verifiedEmail: string | null | undefined,
+  configuredAdminEmail: string | undefined,
+  verificationMethod: 'google_oauth' | 'email_token'
+): Promise<boolean> {
+  if (!configuredAdminEmail || !verifiedEmail) {
+    return false;
+  }
+  if (normalizeEmail(verifiedEmail) !== normalizeEmail(configuredAdminEmail)) {
+    return false;
+  }
+
+  const currentRes = await tx.query<{ role: UserRole }>(
+    'SELECT role FROM users WHERE id = $1',
+    [userId]
+  );
+  const currentRole = currentRes.rows[0]?.role;
+  if (!currentRole || currentRole === 'admin') {
+    return false;
+  }
+
+  await tx.query(`UPDATE users SET role = 'admin', updated_at = NOW() WHERE id = $1`, [
+    userId,
+  ]);
+  await tx.query(
+    `INSERT INTO admin_audit_logs (id, actor_user_id, actor_role, action, target_resource, metadata)
+     VALUES ($1, $2, 'admin', 'admin_role_verified_bootstrap', $3, $4::jsonb)`,
+    [
+      crypto.randomUUID(),
+      userId,
+      `users:${userId}`,
+      JSON.stringify({ verificationMethod, previousRole: currentRole }),
+    ]
+  );
+  return true;
+}
+
+function sanitizeOAuthBaseUsername(email: string, displayName: string): string {
+  const emailLocal = email.split('@')[0] ?? displayName;
+  const cleaned = emailLocal
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^[._-]+|[._-]+$/g, '')
+    .slice(0, 24);
+  if (cleaned.length >= 3) {
+    return cleaned;
+  }
+  return `explorador_${crypto.randomBytes(2).toString('hex')}`;
+}
+
+async function allocateUniqueUsername(tx: DatabaseClient, base: string): Promise<string> {
+  const candidate = base.slice(0, 32);
+  const exists = await tx.query<{ id: string }>(
+    'SELECT id FROM users WHERE username_normalized = $1',
+    [candidate]
+  );
+  if (exists.rows.length === 0) {
+    return candidate;
+  }
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    const suffix = crypto.randomBytes(3).toString('hex');
+    const nextCandidate = `${base.slice(0, 24)}_${suffix}`;
+    const check = await tx.query<{ id: string }>(
+      'SELECT id FROM users WHERE username_normalized = $1',
+      [nextCandidate]
+    );
+    if (check.rows.length === 0) {
+      return nextCandidate;
+    }
+  }
+  return `user_${crypto.randomBytes(8).toString('hex')}`;
+}
+
+export async function authenticateOrRegisterWithGoogle(
+  db: DatabaseClient,
+  googleProfile: GoogleUserProfile,
+  options: {
+    readonly adminEmail?: string;
+    readonly defaultLocale?: ContractLocaleCode;
+  } = {}
+): Promise<{ readonly userId: string; readonly isNewRegistration: boolean }> {
+  if (!googleProfile.emailVerified) {
+    throw new AuthDomainError(
+      403,
+      'EMAIL_NOT_VERIFIED',
+      'Google account email must be verified to sign in.'
+    );
+  }
+
+  const normalizedEmail = normalizeEmail(googleProfile.email);
+  const safeDisplayName =
+    googleProfile.displayName.trim().length >= 2
+      ? googleProfile.displayName.trim().slice(0, 60)
+      : 'Mito';
+
+  return db.transaction(async (tx) => {
+    // 1. Existing linked Google identity
+    const linkedRes = await tx.query<{ user_id: string; is_active: boolean }>(
+      `SELECT o.user_id, u.is_active
+       FROM auth_oauth_identities o
+       JOIN users u ON u.id = o.user_id
+       WHERE o.provider = 'google' AND o.provider_subject = $1`,
+      [googleProfile.subject]
+    );
+
+    const linked = linkedRes.rows[0];
+    if (linked) {
+      if (!linked.is_active) {
+        throw new AuthDomainError(403, 'ACCOUNT_SUSPENDED', 'Account is suspended.');
+      }
+      await tx.query(
+        `UPDATE auth_oauth_identities
+         SET email_normalized = $2,
+             email_verified = TRUE,
+             display_name = $3,
+             updated_at = NOW()
+         WHERE provider = 'google' AND provider_subject = $1`,
+        [googleProfile.subject, normalizedEmail, safeDisplayName]
+      );
+      await tx.query(
+        `UPDATE users
+         SET recovery_email_verified = TRUE,
+             updated_at = NOW()
+         WHERE id = $1 AND recovery_email_normalized = $2`,
+        [linked.user_id, normalizedEmail]
+      );
+      await syncVerifiedAdminRole(
+        tx,
+        linked.user_id,
+        normalizedEmail,
+        options.adminEmail,
+        'google_oauth'
+      );
+      return { userId: linked.user_id, isNewRegistration: false };
+    }
+
+    // 2. Match existing account by recovery email (verified by Google)
+    const emailMatchRes = await tx.query<{ id: string; is_active: boolean }>(
+      `SELECT id, is_active
+       FROM users
+       WHERE recovery_email_normalized = $1`,
+      [normalizedEmail]
+    );
+    const matchedUser = emailMatchRes.rows[0];
+    if (matchedUser) {
+      if (!matchedUser.is_active) {
+        throw new AuthDomainError(403, 'ACCOUNT_SUSPENDED', 'Account is suspended.');
+      }
+      await tx.query(
+        `INSERT INTO auth_oauth_identities (
+           id, user_id, provider, provider_subject, email_normalized, email_verified, display_name
+         )
+         VALUES ($1, $2, 'google', $3, $4, TRUE, $5)`,
+        [
+          crypto.randomUUID(),
+          matchedUser.id,
+          googleProfile.subject,
+          normalizedEmail,
+          safeDisplayName,
+        ]
+      );
+      await tx.query(
+        `UPDATE users
+         SET recovery_email_verified = TRUE,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [matchedUser.id]
+      );
+      await syncVerifiedAdminRole(
+        tx,
+        matchedUser.id,
+        normalizedEmail,
+        options.adminEmail,
+        'google_oauth'
+      );
+      return { userId: matchedUser.id, isNewRegistration: false };
+    }
+
+    // 3. Create brand-new player account backed by verified Google identity
+    const userId = crypto.randomUUID();
+    const baseUsername = sanitizeOAuthBaseUsername(
+      normalizedEmail,
+      googleProfile.displayName
+    );
+    const username = await allocateUniqueUsername(tx, baseUsername);
+    const locale: ContractLocaleCode = options.defaultLocale ?? 'es';
+
+    await tx.query(
+      `INSERT INTO users (id, username_normalized, recovery_email_normalized, recovery_email_verified, role)
+       VALUES ($1, $2, $3, TRUE, 'player')`,
+      [userId, username, normalizedEmail]
+    );
+    await tx.query(
+      `INSERT INTO profiles (user_id, protagonist_name, locale)
+       VALUES ($1, $2, $3)`,
+      [userId, safeDisplayName, locale]
+    );
+    await tx.query(
+      `INSERT INTO player_settings (user_id)
+       VALUES ($1)`,
+      [userId]
+    );
+    await tx.query(
+      `INSERT INTO auth_oauth_identities (
+         id, user_id, provider, provider_subject, email_normalized, email_verified, display_name
+       )
+       VALUES ($1, $2, 'google', $3, $4, TRUE, $5)`,
+      [
+        crypto.randomUUID(),
+        userId,
+        googleProfile.subject,
+        normalizedEmail,
+        safeDisplayName,
+      ]
+    );
+
+    await syncVerifiedAdminRole(
+      tx,
+      userId,
+      normalizedEmail,
+      options.adminEmail,
+      'google_oauth'
+    );
+
+    return { userId, isNewRegistration: true };
+  });
+}
+
 export async function authenticateWithPassword(
   db: DatabaseClient,
   input: {
@@ -148,18 +401,19 @@ export async function authenticateWithPassword(
     readonly password: string;
   }
 ): Promise<{ readonly userId: string }> {
-  const normalizedUsername = normalizeUsername(input.username);
+  const normalizedIdentifier = normalizeUsername(input.username);
   const result = await db.query<AuthLookupRow>(
     `SELECT u.id, u.username_normalized, u.is_active,
             c.password_hash, c.failed_attempts, c.locked_until
      FROM users u
-     JOIN auth_credentials c ON c.user_id = u.id
-     WHERE u.username_normalized = $1`,
-    [normalizedUsername]
+     LEFT JOIN auth_credentials c ON c.user_id = u.id
+     WHERE u.username_normalized = $1 OR u.recovery_email_normalized = $1
+     LIMIT 1`,
+    [normalizedIdentifier]
   );
 
   const row = result.rows[0];
-  if (!row || !row.is_active) {
+  if (!row || !row.is_active || !row.password_hash) {
     await verifyDummyPassword(input.password);
     throw new AuthDomainError(
       401,
@@ -179,7 +433,7 @@ export async function authenticateWithPassword(
 
   const valid = await verifyPassword(row.password_hash, input.password);
   if (!valid) {
-    const nextAttempts = Number(row.failed_attempts) + 1;
+    const nextAttempts = Number(row.failed_attempts ?? 0) + 1;
     const lockUntil =
       nextAttempts >= MAX_FAILED_ATTEMPTS
         ? new Date(Date.now() + LOCKOUT_MINUTES * 60_000).toISOString()
@@ -197,7 +451,7 @@ export async function authenticateWithPassword(
     );
   }
 
-  if (Number(row.failed_attempts) > 0 || row.locked_until !== null) {
+  if (Number(row.failed_attempts ?? 0) > 0 || row.locked_until !== null) {
     await db.query(
       `UPDATE auth_credentials
        SET failed_attempts = 0, locked_until = NULL
@@ -254,9 +508,15 @@ export async function resolveActiveSession(
             s.mfa_verified_at,
             u.id AS user_id,
             u.username_normalized,
+            u.recovery_email_normalized,
             u.role,
             u.mfa_enabled,
             u.recovery_email_verified,
+            EXISTS(SELECT 1 FROM auth_credentials c WHERE c.user_id = u.id) AS has_password,
+            EXISTS(
+              SELECT 1 FROM auth_oauth_identities o
+              WHERE o.user_id = u.id AND o.provider = 'google'
+            ) AS has_google,
             p.protagonist_name,
             p.locale,
             p.intro_completed
@@ -275,6 +535,14 @@ export async function resolveActiveSession(
     return null;
   }
 
+  const authProviders: AuthProvider[] = [];
+  if (row.has_password) {
+    authProviders.push('password');
+  }
+  if (row.has_google) {
+    authProviders.push('google');
+  }
+
   return {
     sessionId: row.session_id,
     csrfToken: row.csrf_token,
@@ -282,10 +550,13 @@ export async function resolveActiveSession(
     user: {
       id: row.user_id,
       username: row.username_normalized,
+      email: row.recovery_email_normalized ?? null,
       role: row.role,
       mfaEnabled: Boolean(row.mfa_enabled),
       mfaVerified: row.mfa_verified_at !== null,
       recoveryEmailVerified: Boolean(row.recovery_email_verified),
+      authProviders,
+      hasPassword: Boolean(row.has_password),
       profile: {
         protagonistName: row.protagonist_name,
         locale: row.locale,
@@ -325,26 +596,108 @@ export async function updateOwnProfile(
   patch: {
     readonly protagonistName?: string;
     readonly locale?: ContractLocaleCode;
+    readonly introCompleted?: boolean;
   }
 ): Promise<void> {
-  if (patch.protagonistName === undefined && patch.locale === undefined) {
+  if (
+    patch.protagonistName === undefined &&
+    patch.locale === undefined &&
+    patch.introCompleted === undefined
+  ) {
     return;
   }
   await db.query(
     `UPDATE profiles
      SET protagonist_name = COALESCE($2, protagonist_name),
          locale = COALESCE($3, locale),
+         intro_completed = COALESCE($4, intro_completed),
          updated_at = NOW()
      WHERE user_id = $1`,
-    [userId, patch.protagonistName ?? null, patch.locale ?? null]
+    [
+      userId,
+      patch.protagonistName ?? null,
+      patch.locale ?? null,
+      patch.introCompleted ?? null,
+    ]
   );
+}
+
+function mapPlayerSettingsRow(row: PlayerSettingsRow): PlayerSettingsContract {
+  return {
+    reducedMotion: Boolean(row.reduced_motion),
+    highContrast: Boolean(row.high_contrast),
+    textScale: row.text_scale,
+    dioramaPalette: row.diorama_palette,
+    masterVolume: Number(row.master_volume),
+    musicVolume: Number(row.music_volume),
+    sfxVolume: Number(row.sfx_volume),
+    updatedAt: new Date(row.updated_at).toISOString(),
+  };
+}
+
+export async function getPlayerSettings(
+  db: DatabaseClient,
+  userId: string
+): Promise<PlayerSettingsContract> {
+  await db.query(
+    `INSERT INTO player_settings (user_id)
+     VALUES ($1)
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId]
+  );
+  const res = await db.query<PlayerSettingsRow>(
+    `SELECT reduced_motion, high_contrast, text_scale, diorama_palette,
+            master_volume, music_volume, sfx_volume, updated_at
+     FROM player_settings
+     WHERE user_id = $1`,
+    [userId]
+  );
+  return mapPlayerSettingsRow(res.rows[0]!);
+}
+
+export async function updatePlayerSettings(
+  db: DatabaseClient,
+  userId: string,
+  patch: UpdatePlayerSettingsRequest
+): Promise<PlayerSettingsContract> {
+  await db.query(
+    `INSERT INTO player_settings (user_id)
+     VALUES ($1)
+     ON CONFLICT (user_id) DO NOTHING`,
+    [userId]
+  );
+  const res = await db.query<PlayerSettingsRow>(
+    `UPDATE player_settings
+     SET reduced_motion = COALESCE($2, reduced_motion),
+         high_contrast = COALESCE($3, high_contrast),
+         text_scale = COALESCE($4, text_scale),
+         diorama_palette = COALESCE($5, diorama_palette),
+         master_volume = COALESCE($6, master_volume),
+         music_volume = COALESCE($7, music_volume),
+         sfx_volume = COALESCE($8, sfx_volume),
+         updated_at = NOW()
+     WHERE user_id = $1
+     RETURNING reduced_motion, high_contrast, text_scale, diorama_palette,
+               master_volume, music_volume, sfx_volume, updated_at`,
+    [
+      userId,
+      patch.reducedMotion ?? null,
+      patch.highContrast ?? null,
+      patch.textScale ?? null,
+      patch.dioramaPalette ?? null,
+      patch.masterVolume ?? null,
+      patch.musicVolume ?? null,
+      patch.sfxVolume ?? null,
+    ]
+  );
+  return mapPlayerSettingsRow(res.rows[0]!);
 }
 
 export async function requestPasswordRecovery(
   db: DatabaseClient,
   mailer: MailDeliveryAdapter,
   identifier: string
-): Promise<void> {
+): Promise<MailDeliveryResult | undefined> {
   const normalized = identifier.trim().toLowerCase();
   const result = await db.query<{
     id: string;
@@ -362,7 +715,7 @@ export async function requestPasswordRecovery(
   const user = result.rows[0];
   if (!user || !user.recovery_email_normalized) {
     // Anti-enumeration: return silently without indicating whether account/email exists
-    return;
+    return undefined;
   }
 
   const rawToken = generateOpaqueToken(32);
@@ -375,13 +728,14 @@ export async function requestPasswordRecovery(
     [crypto.randomUUID(), user.id, tokenHash, expiresAt.toISOString()]
   );
 
-  await mailer.send({
+  const delivery = await mailer.send({
     kind: 'password_reset',
     toEmail: user.recovery_email_normalized,
     username: user.username_normalized,
     token: rawToken,
     expiresAtIso: expiresAt.toISOString(),
   });
+  return delivery ?? undefined;
 }
 
 export async function confirmPasswordRecovery(
@@ -419,12 +773,13 @@ export async function confirmPasswordRecovery(
       [record.id]
     );
     await tx.query(
-      `UPDATE auth_credentials
-       SET password_hash = $2,
-           password_updated_at = NOW(),
-           failed_attempts = 0,
-           locked_until = NULL
-       WHERE user_id = $1`,
+      `INSERT INTO auth_credentials (user_id, password_hash, password_updated_at, failed_attempts, locked_until)
+       VALUES ($1, $2, NOW(), 0, NULL)
+       ON CONFLICT (user_id) DO UPDATE SET
+         password_hash = EXCLUDED.password_hash,
+         password_updated_at = NOW(),
+         failed_attempts = 0,
+         locked_until = NULL`,
       [record.user_id, newPasswordHash]
     );
     // Revoke every existing session on password reset
@@ -441,7 +796,7 @@ export async function requestEmailVerification(
   db: DatabaseClient,
   mailer: MailDeliveryAdapter,
   userId: string
-): Promise<void> {
+): Promise<MailDeliveryResult | undefined> {
   const result = await db.query<{
     username_normalized: string;
     recovery_email_normalized: string | null;
@@ -455,7 +810,7 @@ export async function requestEmailVerification(
 
   const user = result.rows[0];
   if (!user || !user.recovery_email_normalized || user.recovery_email_verified) {
-    return;
+    return undefined;
   }
 
   const rawToken = generateOpaqueToken(32);
@@ -468,21 +823,23 @@ export async function requestEmailVerification(
     [crypto.randomUUID(), userId, tokenHash, expiresAt.toISOString()]
   );
 
-  await mailer.send({
+  const delivery = await mailer.send({
     kind: 'email_verify',
     toEmail: user.recovery_email_normalized,
     username: user.username_normalized,
     token: rawToken,
     expiresAtIso: expiresAt.toISOString(),
   });
+  return delivery ?? undefined;
 }
 
 export async function confirmEmailVerification(
   db: DatabaseClient,
-  token: string
-): Promise<void> {
+  token: string,
+  configuredAdminEmail?: string
+): Promise<{ readonly promotedToAdmin: boolean }> {
   const tokenHash = hashOpaqueToken(token);
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const tokenRes = await tx.query<{ id: string; user_id: string }>(
       `SELECT id, user_id
        FROM auth_action_tokens
@@ -504,10 +861,23 @@ export async function confirmEmailVerification(
     await tx.query(`UPDATE auth_action_tokens SET consumed_at = NOW() WHERE id = $1`, [
       record.id,
     ]);
-    await tx.query(
-      `UPDATE users SET recovery_email_verified = TRUE, updated_at = NOW() WHERE id = $1`,
+    const userRes = await tx.query<{ recovery_email_normalized: string | null }>(
+      `UPDATE users
+       SET recovery_email_verified = TRUE, updated_at = NOW()
+       WHERE id = $1
+       RETURNING recovery_email_normalized`,
       [record.user_id]
     );
+
+    const promotedToAdmin = await syncVerifiedAdminRole(
+      tx,
+      record.user_id,
+      userRes.rows[0]?.recovery_email_normalized,
+      configuredAdminEmail,
+      'email_token'
+    );
+
+    return { promotedToAdmin };
   });
 }
 

@@ -86,27 +86,27 @@ function renderSyncBadge(
   switch (syncState) {
     case 'saving':
       return {
-        label: 'Guardando…',
+        label: t('continueScreen.syncStates.saving'),
         toneClass: 'text-[var(--accent-sky)]',
       };
     case 'local-pending':
       return {
-        label: 'Local pendiente',
+        label: t('continueScreen.syncStates.localPending'),
         toneClass: 'text-[var(--accent-gold)]',
       };
     case 'synced':
       return {
-        label: 'Sincronizado',
+        label: t('continueScreen.syncStates.synced'),
         toneClass: 'text-[var(--accent-emerald-deep)]',
       };
     case 'conflict':
       return {
-        label: 'Conflicto',
+        label: t('continueScreen.syncStates.conflict'),
         toneClass: 'text-[var(--accent-terracotta)]',
       };
     case 'error':
       return {
-        label: 'Error de sincronización',
+        label: t('continueScreen.syncStates.error'),
         toneClass: 'text-[var(--accent-terracotta)]',
       };
     case 'local-only':
@@ -148,16 +148,45 @@ export function ContinueScreen({
 
   useEffect(() => {
     let active = true;
-    demoSaveRepository.loadAll().then((result) => {
+    void (async () => {
+      const result = await demoSaveRepository.loadAll();
       if (!active) return;
-      setSlots(result.slots);
+      let mergedSlots = result.slots;
+      setSlots(mergedSlots);
       setStorageEngine(result.engine);
       setIsLoading(false);
-    });
+
+      if (saveApi) {
+        const remoteList = await saveApi.list();
+        if (!active || !remoteList.ok || !remoteList.data) {
+          return;
+        }
+        const remoteBySlot = new Map<SaveSlotNumber, SaveGameContract>();
+        for (const remote of remoteList.data) {
+          remoteBySlot.set(remote.slotNumber, remote);
+        }
+        let changed = false;
+        mergedSlots = mergedSlots.map((slot) => {
+          const remote = remoteBySlot.get(slot.slotNumber);
+          if (!remote) {
+            return slot;
+          }
+          if (!slot.isOccupied || remote.revision >= (slot.syncedRevision ?? 0)) {
+            changed = true;
+            return applyServerSaveToSlot(remote);
+          }
+          return slot;
+        });
+        if (changed && active) {
+          setSlots(mergedSlots);
+          await demoSaveRepository.saveAll(mergedSlots);
+        }
+      }
+    })();
     return () => {
       active = false;
     };
-  }, []);
+  }, [saveApi]);
 
   const persistSlots = async (next: readonly DemoSaveSlot[]) => {
     setSlots(next);
@@ -242,9 +271,8 @@ export function ContinueScreen({
     await persistSlots(updated);
     setFeedback(
       res.status === 401
-        ? 'Guardado localmente. Inicia sesión en Cuenta para sincronizar con el servidor.'
-        : (res.errorMessage ??
-            'Guardado localmente. Sincronización pendiente con el servidor.')
+        ? t('continueScreen.signInToSync')
+        : (res.errorMessage ?? t('continueScreen.signInToSync'))
     );
     return updated;
   };
@@ -452,7 +480,7 @@ export function ContinueScreen({
           </div>
           <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
             {saveApi
-              ? 'Sincronización en servidor habilitada (local-first)'
+              ? t('continueScreen.serverSyncEnabled')
               : t('continueScreen.syncLocalOnly')}
           </span>
         </div>
@@ -482,13 +510,17 @@ export function ContinueScreen({
                   variant="primary"
                   onClick={handleSyncAllWithServer}
                   disabled={isSyncing}
-                  className="text-xs sm:text-sm px-4 py-2 shrink-0"
+                  className="text-xs sm:text-sm px-4 py-2 shrink-0 whitespace-nowrap"
                 >
                   <RefreshCw
                     className={`h-3.5 w-3.5 shrink-0 ${isSyncing ? 'animate-spin' : ''}`}
                     aria-hidden="true"
                   />
-                  <span>{isSyncing ? 'Sincronizando…' : 'Sincronizar con servidor'}</span>
+                  <span>
+                    {isSyncing
+                      ? t('continueScreen.syncingCta')
+                      : t('continueScreen.syncNowCta')}
+                  </span>
                 </TactileButton>
               ) : null}
             </div>
@@ -675,13 +707,13 @@ export function ContinueScreen({
                             />
                             <div className="text-xs sm:text-sm space-y-1">
                               <p className="font-bold text-[var(--ink-primary)]">
-                                Conflicto de revisión detectado (no se sobrescribió nada)
+                                {t('continueScreen.conflictBannerTitle')}
                               </p>
                               <p className="text-[var(--ink-secondary)] tabular-nums">
                                 Local: rev. {slotConflict.localSlot.revision} (
                                 {slotConflict.localSlot.payload?.protagonistName ?? '—'},{' '}
                                 {formatTimestamp(slotConflict.localSlot.updatedAt)}) ·
-                                Servidor: rev. {slotConflict.serverSave.revision} (
+                                Server: rev. {slotConflict.serverSave.revision} (
                                 {slotConflict.serverSave.payload.protagonistName},{' '}
                                 {formatTimestamp(slotConflict.serverSave.updatedAt)})
                               </p>
@@ -697,7 +729,7 @@ export function ContinueScreen({
                                 className="h-3.5 w-3.5 shrink-0"
                                 aria-hidden="true"
                               />
-                              <span>Conservar versión del servidor</span>
+                              <span>{t('continueScreen.keepServerCta')}</span>
                             </TactileButton>
                             <TactileButton
                               variant="wood"
@@ -705,7 +737,7 @@ export function ContinueScreen({
                               className="text-xs px-3.5 py-2"
                             >
                               <Save className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                              <span>Subir versión local (nueva revisión)</span>
+                              <span>{t('continueScreen.uploadLocalCta')}</span>
                             </TactileButton>
                           </div>
                         </div>

@@ -911,7 +911,8 @@ export function buildCozyFloatingPedestal(
     sharedMat,
     palette
   );
-  overhangBuilt.mesh.castShadow = true;
+  // Rim mantle wraps the outer edge below the playable plateau: receiving shadows keeps full visual grounding.
+  overhangBuilt.mesh.castShadow = false;
   overhangBuilt.mesh.receiveShadow = true;
   group.add(overhangBuilt.mesh);
 
@@ -1351,7 +1352,8 @@ export function buildCozyFloatingPedestal(
     }
 
     cliffBuilt = finalizeTaggedMesh(cliffAcc, cliffMeshName, sharedMat, palette);
-    cliffBuilt.mesh.castShadow = true;
+    // Under-island cliff spire hangs beneath the plateau into open sky and never casts plateau shadows.
+    cliffBuilt.mesh.castShadow = false;
     cliffBuilt.mesh.receiveShadow = true;
     cliffBuilt.mesh.userData.watertightRim = true;
     cliffBuilt.mesh.userData.stitchedSegments = n;

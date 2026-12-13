@@ -5,6 +5,7 @@ import {
   demoAuthService,
   resolveConfiguredApiBaseUrl,
   type AuthFlowKind,
+  type RealAuthUser,
 } from '../adapters/authService';
 import { RealAccountPanel } from '../components/auth/RealAccountPanel';
 import {
@@ -15,6 +16,9 @@ import {
 
 interface AccountMockScreenProps {
   readonly locale: LocaleCode;
+  readonly initialRecoveryToken?: string | null;
+  readonly initialVerifyEmailToken?: string | null;
+  readonly onSessionChanged?: (user: RealAuthUser | null) => void;
   readonly onBack: () => void;
   readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -22,6 +26,9 @@ interface AccountMockScreenProps {
 
 export function AccountMockScreen({
   locale,
+  initialRecoveryToken,
+  initialVerifyEmailToken,
+  onSessionChanged,
   onBack,
   onGoHome,
   t,
@@ -82,9 +89,11 @@ export function AccountMockScreen({
               </TactileButton>
             ) : null}
           </div>
-          <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
-            {t('common.provisionalMarker')}
-          </span>
+          {!configuredApiUrl ? (
+            <span className="glass-badge px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)]">
+              {t('common.provisionalMarker')}
+            </span>
+          ) : null}
         </div>
 
         <StoneHeader
@@ -96,7 +105,14 @@ export function AccountMockScreen({
         <ParchmentPanel frame="gold" className="mt-3">
           <div className="p-5 sm:p-7 space-y-5">
             {configuredApiUrl ? (
-              <RealAccountPanel apiBaseUrl={configuredApiUrl} locale={locale} />
+              <RealAccountPanel
+                apiBaseUrl={configuredApiUrl}
+                locale={locale}
+                initialRecoveryToken={initialRecoveryToken}
+                initialVerifyEmailToken={initialVerifyEmailToken}
+                onSessionChanged={onSessionChanged}
+                t={t}
+              />
             ) : (
               <>
                 {/* Explicit Non-Security DEMO Banner */}

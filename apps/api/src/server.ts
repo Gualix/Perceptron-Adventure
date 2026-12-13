@@ -1,18 +1,18 @@
 import { buildApiServer } from './app';
-import { parseApiConfig, requireDatabaseUrl } from './config';
-import { createPgDatabaseClient } from './db/client';
+import { createMailAdapterFromConfig } from './auth/mailer';
+import { assertSafeProductionConfig, parseApiConfig } from './config';
+import { resolveServerDatabaseClient } from './db/client';
 
 async function main(): Promise<void> {
   const config = parseApiConfig(process.env);
-  const databaseUrl = requireDatabaseUrl(config);
-  const db = createPgDatabaseClient(databaseUrl, {
-    sslMode: config.databaseSsl,
-    maxConnections: config.databasePoolMax,
-  });
+  assertSafeProductionConfig(config);
+  const db = await resolveServerDatabaseClient(config);
+  const mailer = createMailAdapterFromConfig(config);
 
   const server = buildApiServer({
     db,
     config,
+    mailer,
     logger: config.nodeEnv !== 'test',
   });
 
@@ -31,8 +31,11 @@ async function main(): Promise<void> {
   });
 
   await server.listen({ host: config.host, port: config.port });
+  const engineLabel = db.engine === 'pg' ? 'PostgreSQL' : 'PGlite';
+  const storageMode =
+    db.storageMode ?? (db.engine === 'pg' ? 'remote-postgres' : 'in-memory');
   console.log(
-    `[perceptron-api] Listening on http://${config.host}:${config.port} (v${config.appVersion})`
+    `[perceptron-api] Listening on http://${config.host}:${config.port} (env=${config.nodeEnv}, engine=${engineLabel}, storage=${storageMode}, mail=${mailer.mode}, v${config.appVersion})`
   );
 }
 

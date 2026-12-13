@@ -31,6 +31,7 @@ import {
 } from './cozyFloatingPedestal';
 import {
   applyCozyPainterlySurface,
+  bakeSolidColorToGeometry,
   updateCozySurfacePalette,
 } from './cozySurfaceMaterials';
 import {
@@ -185,6 +186,104 @@ export function batchGroupMeshesByMaterial(
       mesh.geometry.dispose();
     }
     const mergedMesh = new THREE.Mesh(mergeStaticGeometries(parts), mat);
+    mergedMesh.castShadow = castShadow;
+    mergedMesh.receiveShadow = receiveShadow;
+    group.add(mergedMesh);
+  }
+}
+
+function isMergeableSolidMatteMaterial(
+  mat: THREE.Material
+): mat is THREE.MeshStandardMaterial {
+  if (!(mat instanceof THREE.MeshStandardMaterial)) return false;
+  if (
+    mat.map ||
+    mat.normalMap ||
+    mat.roughnessMap ||
+    mat.metalnessMap ||
+    mat.aoMap ||
+    mat.alphaMap ||
+    mat.emissiveMap
+  ) {
+    return false;
+  }
+  if (mat.transparent || mat.opacity < 0.999) return false;
+  if (mat.vertexColors) return false;
+  if (mat.side !== THREE.FrontSide) return false;
+  const hasEmissive =
+    mat.emissiveIntensity > 0 &&
+    (mat.emissive.r > 0.001 || mat.emissive.g > 0.001 || mat.emissive.b > 0.001);
+  if (hasEmissive) return false;
+  if (mat.userData?.cozySurfaceVariant) return false;
+  return true;
+}
+
+/**
+ * First batches identical material references (including textured materials), then
+ * consolidates remaining untextured opaque matte MeshStandardMaterial siblings into
+ * vertex-colored draw calls partitioned by (castShadow, flatShading). Preserves exact
+ * transforms, silhouette, matte PBR parameters, and `skip` animated nodes.
+ */
+export function batchSolidGroupMeshes(
+  group: THREE.Group,
+  skip?: ReadonlySet<THREE.Object3D>
+): void {
+  batchGroupMeshesByMaterial(group, skip);
+
+  const buckets = new Map<string, THREE.Mesh[]>();
+  for (const child of group.children) {
+    if (skip?.has(child)) continue;
+    if (child instanceof THREE.InstancedMesh) continue;
+    if (!(child as THREE.Mesh).isMesh) continue;
+    const mesh = child as THREE.Mesh;
+    if (Array.isArray(mesh.material) || !mesh.geometry) continue;
+    if (!isMergeableSolidMatteMaterial(mesh.material)) continue;
+
+    const key = `${mesh.castShadow ? '1' : '0'}:${mesh.material.flatShading ? '1' : '0'}`;
+    const list = buckets.get(key);
+    if (list) {
+      list.push(mesh);
+    } else {
+      buckets.set(key, [mesh]);
+    }
+  }
+
+  for (const meshes of buckets.values()) {
+    if (meshes.length < 2) continue;
+    const parts: THREE.BufferGeometry[] = [];
+    let castShadow = false;
+    let receiveShadow = false;
+    let roughnessSum = 0;
+    let metalnessSum = 0;
+    let flatShading = true;
+
+    for (const mesh of meshes) {
+      const mat = mesh.material as THREE.MeshStandardMaterial;
+      mesh.updateMatrix();
+      const transformed = mesh.geometry.clone();
+      transformed.applyMatrix4(mesh.matrix);
+      const colored = bakeSolidColorToGeometry(transformed, mat.color);
+      transformed.dispose();
+      parts.push(colored);
+
+      castShadow = castShadow || mesh.castShadow;
+      receiveShadow = receiveShadow || mesh.receiveShadow;
+      roughnessSum += mat.roughness;
+      metalnessSum += mat.metalness;
+      flatShading = mat.flatShading;
+
+      group.remove(mesh);
+      mesh.geometry.dispose();
+    }
+
+    const mergedMat = new THREE.MeshStandardMaterial({
+      color: '#ffffff',
+      vertexColors: true,
+      roughness: roughnessSum / meshes.length,
+      metalness: metalnessSum / meshes.length,
+      flatShading,
+    });
+    const mergedMesh = new THREE.Mesh(mergeVertexColoredGeometries(parts), mergedMat);
     mergedMesh.castShadow = castShadow;
     mergedMesh.receiveShadow = receiveShadow;
     group.add(mergedMesh);

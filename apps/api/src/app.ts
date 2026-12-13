@@ -8,6 +8,7 @@ import {
   type CanonicalAgentContract,
 } from '../../../packages/contracts/src/index';
 import { registerAdminRoutes } from './admin/routes';
+import type { GoogleCodeExchangeFn } from './auth/googleOAuth';
 import { createUnconfiguredMailAdapter, type MailDeliveryAdapter } from './auth/mailer';
 import { registerAuthRoutes } from './auth/routes';
 import type { ApiConfig } from './config';
@@ -19,6 +20,7 @@ export interface BuildApiServerOptions {
   readonly db: DatabaseClient;
   readonly config: ApiConfig;
   readonly mailer?: MailDeliveryAdapter;
+  readonly googleCodeExchange?: GoogleCodeExchangeFn;
   readonly logger?: boolean;
 }
 
@@ -36,12 +38,13 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
     db,
     config,
     mailer = createUnconfiguredMailAdapter(),
+    googleCodeExchange,
     logger = false,
   } = options;
 
   const app = Fastify({
     logger,
-    trustProxy: false,
+    trustProxy: config.nodeEnv === 'production' || config.appUrl.startsWith('https://'),
     bodyLimit: 64 * 1024,
   });
 
@@ -60,18 +63,22 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
 
   // Strict security headers and explicit CORS allowlist (never wildcard with credentials)
   app.addHook('onRequest', async (request, reply) => {
+    const isOAuthCallback = request.url.startsWith('/auth/callback');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    reply.header('Cross-Origin-Opener-Policy', 'same-origin');
+    reply.header(
+      'Cross-Origin-Opener-Policy',
+      isOAuthCallback ? 'same-origin-allow-popups' : 'same-origin'
+    );
     reply.header('Cross-Origin-Resource-Policy', 'same-origin');
     reply.header('Cache-Control', 'no-store');
     reply.header('Vary', 'Origin');
 
     const origin = request.headers.origin;
-    if (typeof origin === 'string' && origin === config.corsOrigin) {
-      reply.header('Access-Control-Allow-Origin', config.corsOrigin);
+    if (typeof origin === 'string' && config.allowedOrigins.includes(origin)) {
+      reply.header('Access-Control-Allow-Origin', origin);
       reply.header('Access-Control-Allow-Credentials', 'true');
       reply.header(
         'Access-Control-Allow-Methods',
@@ -90,6 +97,9 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
 
   app.get('/api/health', async (_request, reply) => {
     const startedAt = performance.now();
+    const engineLabel = db.engine === 'pg' ? 'postgresql' : 'pglite';
+    const storageMode =
+      db.storageMode ?? (db.engine === 'pg' ? 'remote-postgres' : 'in-memory');
     try {
       await db.query('SELECT 1 AS ok');
       const migrationResult = await db.query<{ count: number }>(
@@ -105,6 +115,9 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
         timestampUtc: new Date().toISOString(),
         database: {
           connected: true,
+          engine: engineLabel,
+          storageMode,
+          environment: config.nodeEnv,
           latencyMs,
           appliedMigrations,
         },
@@ -120,6 +133,9 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
         timestampUtc: new Date().toISOString(),
         database: {
           connected: false,
+          engine: engineLabel,
+          storageMode,
+          environment: config.nodeEnv,
           latencyMs: null,
           appliedMigrations: 0,
         },
@@ -179,7 +195,7 @@ export function buildApiServer(options: BuildApiServerOptions): FastifyInstance 
   });
 
   app.register(async (scoped) => {
-    registerAuthRoutes(scoped, { db, config, mailer });
+    registerAuthRoutes(scoped, { db, config, mailer, googleCodeExchange });
     registerSaveRoutes(scoped, { db, config });
     registerTelemetryRoutes(scoped, { db, config });
     registerAdminRoutes(scoped, { db, config });

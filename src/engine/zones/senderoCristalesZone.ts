@@ -21,7 +21,10 @@ import {
   buildCozyPineCanopyGeometry,
   buildCozyRockArchetype,
 } from '../cozyNatureCatalog';
-import { applyCozyPainterlySurface } from '../cozySurfaceMaterials';
+import {
+  applyCozyPainterlySurface,
+  bakeSolidColorToGeometry,
+} from '../cozySurfaceMaterials';
 import {
   buildCozyWaterfallMouthGeometry,
   buildCozyWaterfallSpraySpecs,
@@ -34,6 +37,7 @@ import {
   buildHighAltitudeClouds,
   buildScenicArenalHorizon,
   mergeStaticGeometries,
+  mergeVertexColoredGeometries,
   type DioramaPaletteTheme,
 } from '../dioramaProps';
 import { createBeveledBoxGeometry } from '../mitoRigBuilder';
@@ -609,64 +613,16 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   const propsGroup = new THREE.Group();
   propsGroup.name = 'SenderoE18WayfindingProps';
 
-  const concreteMat = new THREE.MeshStandardMaterial({
-    color: '#d8d5cc',
-    roughness: 0.9,
-    metalness: 0.04,
-    flatShading: true,
-  });
   const rockMat = new THREE.MeshStandardMaterial({
     color: '#7f848d',
     roughness: 0.91,
     metalness: 0.04,
     flatShading: true,
   });
-  const darkMetalMat = new THREE.MeshStandardMaterial({
-    color: '#34414f',
-    roughness: 0.8,
-    metalness: 0.12,
-    flatShading: true,
-  });
-  const timberMat = new THREE.MeshStandardMaterial({
-    color: '#6e472c',
-    roughness: 0.88,
-    metalness: 0.03,
-    flatShading: true,
-  });
-  const foliageMat = new THREE.MeshStandardMaterial({
-    color: '#589e40',
-    roughness: 0.86,
-    metalness: 0.02,
-    flatShading: true,
-  });
   const crystalMat = new THREE.MeshStandardMaterial({
     color: '#46c6e0',
     roughness: 0.76,
     metalness: 0.09,
-    flatShading: true,
-  });
-  const yellowAccentMat = new THREE.MeshStandardMaterial({
-    color: '#e5b83b',
-    roughness: 0.82,
-    metalness: 0.08,
-    flatShading: true,
-  });
-  const solarMat = new THREE.MeshStandardMaterial({
-    color: '#2b5f94',
-    roughness: 0.78,
-    metalness: 0.1,
-    flatShading: true,
-  });
-  const redBloomMat = new THREE.MeshStandardMaterial({
-    color: '#e24c4c',
-    roughness: 0.85,
-    metalness: 0.02,
-    flatShading: true,
-  });
-  const orangeBloomMat = new THREE.MeshStandardMaterial({
-    color: '#f08a24',
-    roughness: 0.85,
-    metalness: 0.02,
     flatShading: true,
   });
 
@@ -1100,29 +1056,64 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
     0.3
   );
 
-  const addBatched = (
+  const paintBucket = (
+    target: THREE.BufferGeometry[],
     geos: THREE.BufferGeometry[],
-    mat: THREE.Material,
-    name: string,
-    cast = true
+    hex: string
   ) => {
     if (geos.length === 0) return;
-    const m = new THREE.Mesh(mergeStaticGeometries(geos), mat);
-    m.name = name;
-    m.castShadow = cast;
-    m.receiveShadow = true;
-    propsGroup.add(m);
+    const merged = mergeStaticGeometries(geos);
+    target.push(bakeSolidColorToGeometry(merged, hex));
+    merged.dispose();
   };
-  addBatched(concreteGeos, concreteMat, 'BosqueStationConcrete');
-  addBatched(rockGeos, rockMat, 'BosqueCaveAndBridgeRock');
-  addBatched(metalGeos, darkMetalMat, 'BosqueStationMetal');
-  addBatched(timberGeos, timberMat, 'BosqueTimberAndCeiba');
-  addBatched(foliageGeos, foliageMat, 'BosqueFoliageAndVines');
-  addBatched(crystalGeos, crystalMat, 'BosqueResonanceCrystals', false);
-  addBatched(yellowGeos, yellowAccentMat, 'BosqueYellowAccents', false);
-  addBatched(solarGeos, solarMat, 'BosqueSolarPanels', false);
-  addBatched(redGeos, redBloomMat, 'BosqueRedBlooms', false);
-  addBatched(orangeGeos, orangeBloomMat, 'BosqueOrangeBlooms', false);
+
+  // Batch all 5 shadow-casting static landmarks into 1 vertex-colored draw call (-4 DC, -4 shadow passes)
+  const staticLandmarkParts: THREE.BufferGeometry[] = [];
+  paintBucket(staticLandmarkParts, concreteGeos, '#d8d5cc');
+  paintBucket(staticLandmarkParts, rockGeos, '#7f848d');
+  paintBucket(staticLandmarkParts, metalGeos, '#34414f');
+  paintBucket(staticLandmarkParts, timberGeos, '#6e472c');
+  paintBucket(staticLandmarkParts, foliageGeos, '#589e40');
+  if (staticLandmarkParts.length > 0) {
+    const landmarkMesh = new THREE.Mesh(
+      mergeVertexColoredGeometries(staticLandmarkParts),
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.88,
+        metalness: 0.04,
+        flatShading: true,
+      })
+    );
+    landmarkMesh.name = 'SenderoStaticLandmarks';
+    landmarkMesh.castShadow = true;
+    landmarkMesh.receiveShadow = true;
+    propsGroup.add(landmarkMesh);
+  }
+
+  // Batch all 5 non-shadow-casting static accents into 1 vertex-colored draw call (-4 DC)
+  const accentParts: THREE.BufferGeometry[] = [];
+  paintBucket(accentParts, crystalGeos, '#46c6e0');
+  paintBucket(accentParts, yellowGeos, '#e5b83b');
+  paintBucket(accentParts, solarGeos, '#2b5f94');
+  paintBucket(accentParts, redGeos, '#e24c4c');
+  paintBucket(accentParts, orangeGeos, '#f08a24');
+  if (accentParts.length > 0) {
+    const accentMesh = new THREE.Mesh(
+      mergeVertexColoredGeometries(accentParts),
+      new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        vertexColors: true,
+        roughness: 0.82,
+        metalness: 0.07,
+        flatShading: true,
+      })
+    );
+    accentMesh.name = 'SenderoAccentDetails';
+    accentMesh.castShadow = false;
+    accentMesh.receiveShadow = true;
+    propsGroup.add(accentMesh);
+  }
 
   // 6 Instanced stone trail cairns
   const cairnCoords: readonly [number, number][] = [
@@ -1376,9 +1367,15 @@ export function buildSenderoCristalesZone(ctx: ZoneBuildContext): WorldZoneInsta
   const bladeB = new THREE.ConeGeometry(0.08, 0.38, 4);
   bladeB.rotateZ(-0.26);
   bladeB.translate(0.09, 0.18, -0.04);
+  const grassTuftMat = new THREE.MeshStandardMaterial({
+    color: '#6aa646',
+    roughness: 0.9,
+    metalness: 0.02,
+    flatShading: true,
+  });
   const grassTufts = new THREE.InstancedMesh(
     mergeStaticGeometries([bladeA, bladeB]),
-    foliageMat,
+    grassTuftMat,
     140
   );
   let placedTufts = 0;

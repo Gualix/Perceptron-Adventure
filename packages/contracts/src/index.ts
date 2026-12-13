@@ -94,6 +94,16 @@ export const GameEventContractSchema = z.object({
 });
 export type GameEventContract = z.infer<typeof GameEventContractSchema>;
 
+export const DatabaseEngineLabelSchema = z.enum(['postgresql', 'pglite']);
+export type DatabaseEngineLabel = z.infer<typeof DatabaseEngineLabelSchema>;
+
+export const DatabaseStorageModeSchema = z.enum([
+  'remote-postgres',
+  'persistent-disk',
+  'in-memory',
+]);
+export type DatabaseStorageMode = z.infer<typeof DatabaseStorageModeSchema>;
+
 export const HealthResponseSchema = z.object({
   status: z.enum(['ok', 'degraded']),
   service: z.literal('perceptron-api'),
@@ -101,6 +111,9 @@ export const HealthResponseSchema = z.object({
   timestampUtc: z.string().datetime(),
   database: z.object({
     connected: z.boolean(),
+    engine: DatabaseEngineLabelSchema,
+    storageMode: DatabaseStorageModeSchema,
+    environment: z.enum(['development', 'test', 'production']),
     latencyMs: z.number().nonnegative().nullable(),
     appliedMigrations: z.number().int().nonnegative(),
   }),
@@ -153,9 +166,14 @@ export const RegisterRequestSchema = z
   .strict();
 export type RegisterRequest = z.infer<typeof RegisterRequestSchema>;
 
+export const AuthProviderSchema = z.enum(['password', 'google']);
+export type AuthProvider = z.infer<typeof AuthProviderSchema>;
+
+export const LoginIdentifierSchema = z.union([UsernameSchema, RecoveryEmailSchema]);
+
 export const LoginRequestSchema = z
   .object({
-    username: UsernameSchema,
+    username: LoginIdentifierSchema,
     password: z.string().min(1).max(128),
   })
   .strict();
@@ -194,6 +212,7 @@ export const UpdateProfileRequestSchema = z
   .object({
     protagonistName: z.string().trim().min(2).max(60).optional(),
     locale: LocaleCodeSchema.optional(),
+    introCompleted: z.boolean().optional(),
   })
   .strict();
 export type UpdateProfileRequest = z.infer<typeof UpdateProfileRequestSchema>;
@@ -207,10 +226,13 @@ export const AuthenticatedProfileSchema = z.object({
 export const AuthenticatedUserSchema = z.object({
   id: z.string().uuid(),
   username: z.string().min(3).max(32),
+  email: z.string().email().nullable().optional(),
   role: UserRoleSchema,
   mfaEnabled: z.boolean(),
   mfaVerified: z.boolean(),
   recoveryEmailVerified: z.boolean(),
+  authProviders: z.array(AuthProviderSchema).default(['password']),
+  hasPassword: z.boolean().default(true),
   profile: AuthenticatedProfileSchema,
 });
 export type AuthenticatedUser = z.infer<typeof AuthenticatedUserSchema>;
@@ -220,6 +242,12 @@ export const AuthSessionResponseSchema = z.object({
   csrfToken: z.string().min(32),
 });
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
+
+export const GoogleAuthUrlResponseSchema = z.object({
+  configured: z.boolean(),
+  url: z.string().url().nullable(),
+});
+export type GoogleAuthUrlResponse = z.infer<typeof GoogleAuthUrlResponseSchema>;
 
 export const MfaSetupResponseSchema = z.object({
   otpauthUri: z.string().startsWith('otpauth://totp/'),
@@ -231,8 +259,42 @@ export type MfaSetupResponse = z.infer<typeof MfaSetupResponseSchema>;
 export const GenericActionResponseSchema = z.object({
   ok: z.literal(true),
   message: z.string().min(1),
+  devPreviewToken: z.string().min(32).max(128).optional(),
+  devPreviewUrl: z.string().url().optional(),
 });
 export type GenericActionResponse = z.infer<typeof GenericActionResponseSchema>;
+
+export const PlayerSettingsContractSchema = z.object({
+  reducedMotion: z.boolean(),
+  highContrast: z.boolean(),
+  textScale: z.enum(['normal', 'large']),
+  dioramaPalette: z.enum(['adventure', 'dusk', 'frost']),
+  masterVolume: z.number().int().min(0).max(100),
+  musicVolume: z.number().int().min(0).max(100),
+  sfxVolume: z.number().int().min(0).max(100),
+  updatedAt: z.string().datetime().optional(),
+});
+export type PlayerSettingsContract = z.infer<typeof PlayerSettingsContractSchema>;
+
+export const UpdatePlayerSettingsRequestSchema = z
+  .object({
+    reducedMotion: z.boolean().optional(),
+    highContrast: z.boolean().optional(),
+    textScale: z.enum(['normal', 'large']).optional(),
+    dioramaPalette: z.enum(['adventure', 'dusk', 'frost']).optional(),
+    masterVolume: z.number().int().min(0).max(100).optional(),
+    musicVolume: z.number().int().min(0).max(100).optional(),
+    sfxVolume: z.number().int().min(0).max(100).optional(),
+  })
+  .strict();
+export type UpdatePlayerSettingsRequest = z.infer<
+  typeof UpdatePlayerSettingsRequestSchema
+>;
+
+export const PlayerSettingsResponseSchema = z.object({
+  settings: PlayerSettingsContractSchema,
+});
+export type PlayerSettingsResponse = z.infer<typeof PlayerSettingsResponseSchema>;
 
 export const AdminGuardResponseSchema = z.object({
   ok: z.literal(true),
@@ -726,6 +788,110 @@ export const WorldCustomPaletteSchema = z
   .strict();
 export type WorldCustomPalette = z.infer<typeof WorldCustomPaletteSchema>;
 
+export const WorldInteriorArchetypeSchema = z.enum([
+  'home',
+  'laboratory',
+  'workshop',
+  'shop',
+  'library',
+]);
+export type WorldInteriorArchetype = z.infer<typeof WorldInteriorArchetypeSchema>;
+
+export const WorldInteriorHeadboardOverrideSchema = z.enum([
+  'auto',
+  'arched_crest',
+  'paneled_crown',
+  'spindle_frame',
+]);
+export type WorldInteriorHeadboardOverride = z.infer<
+  typeof WorldInteriorHeadboardOverrideSchema
+>;
+
+export const WorldInteriorHearthStorageOverrideSchema = z.enum([
+  'auto',
+  'woven_basket',
+  'timber_rack',
+]);
+export type WorldInteriorHearthStorageOverride = z.infer<
+  typeof WorldInteriorHearthStorageOverrideSchema
+>;
+
+export const WorldInteriorBookcaseCurioOverrideSchema = z.enum([
+  'auto',
+  'armillary_hourglass',
+  'crystals_scrolls',
+  'alchemical_vessels',
+]);
+export type WorldInteriorBookcaseCurioOverride = z.infer<
+  typeof WorldInteriorBookcaseCurioOverrideSchema
+>;
+
+export const WorldInteriorTableCenterpieceOverrideSchema = z.enum([
+  'auto',
+  'daisy_vase',
+  'lantern_books',
+  'ceramic_tea',
+]);
+export type WorldInteriorTableCenterpieceOverride = z.infer<
+  typeof WorldInteriorTableCenterpieceOverrideSchema
+>;
+
+export const WorldInteriorRugMotifOverrideSchema = z.enum([
+  'auto',
+  'nested_diamond',
+  'compass_medallion',
+  'stepped_border',
+]);
+export type WorldInteriorRugMotifOverride = z.infer<
+  typeof WorldInteriorRugMotifOverrideSchema
+>;
+
+export const WorldInteriorToggleOverrideSchema = z.enum(['auto', 'on', 'off']);
+export type WorldInteriorToggleOverride = z.infer<
+  typeof WorldInteriorToggleOverrideSchema
+>;
+
+export const WorldInteriorModuleOverridesSchema = z
+  .object({
+    headboardStyle: WorldInteriorHeadboardOverrideSchema.default('auto'),
+    hearthStorageStyle: WorldInteriorHearthStorageOverrideSchema.default('auto'),
+    bookcaseCurioSet: WorldInteriorBookcaseCurioOverrideSchema.default('auto'),
+    tableCenterpiece: WorldInteriorTableCenterpieceOverrideSchema.default('auto'),
+    rugMotifVariant: WorldInteriorRugMotifOverrideSchema.default('auto'),
+    hasMacrameHangingPlant: WorldInteriorToggleOverrideSchema.default('auto'),
+    hasMantelRunner: WorldInteriorToggleOverrideSchema.default('auto'),
+    hasBookcaseBanner: WorldInteriorToggleOverrideSchema.default('auto'),
+    hasCushionedChairs: WorldInteriorToggleOverrideSchema.default('auto'),
+  })
+  .strict();
+export type WorldInteriorModuleOverrides = z.infer<
+  typeof WorldInteriorModuleOverridesSchema
+>;
+
+const DEFAULT_INTERIOR_MODULES_FALLBACK: WorldInteriorModuleOverrides = {
+  headboardStyle: 'auto',
+  hearthStorageStyle: 'auto',
+  bookcaseCurioSet: 'auto',
+  tableCenterpiece: 'auto',
+  rugMotifVariant: 'auto',
+  hasMacrameHangingPlant: 'auto',
+  hasMantelRunner: 'auto',
+  hasBookcaseBanner: 'auto',
+  hasCushionedChairs: 'auto',
+};
+
+export const WorldInteriorKitSchema = z
+  .object({
+    archetype: WorldInteriorArchetypeSchema.default('home'),
+    seed: z.number().int().min(1).max(99_999).default(101),
+    followBiome: z.boolean().default(true),
+    modules: WorldInteriorModuleOverridesSchema.default(
+      DEFAULT_INTERIOR_MODULES_FALLBACK
+    ),
+  })
+  .strict();
+export type WorldInteriorKit = z.infer<typeof WorldInteriorKitSchema>;
+
 export const WorldMapBlueprintSchema = z
   .object({
     id: WorldMapIdSchema,
@@ -778,6 +944,7 @@ export const WorldMapBlueprintSchema = z
       .strict(),
     reliefStamps: z.array(WorldReliefStampSchema).max(64).default([]),
     customPalette: WorldCustomPaletteSchema.nullable().default(null),
+    interiorKit: WorldInteriorKitSchema.nullable().default(null),
   })
   .strict();
 export type WorldMapBlueprint = z.infer<typeof WorldMapBlueprintSchema>;
@@ -995,3 +1162,50 @@ export const AdminUpsertNpcResponseSchema = z.object({
   record: AdminNpcRecordSchema,
 });
 export type AdminUpsertNpcResponse = z.infer<typeof AdminUpsertNpcResponseSchema>;
+
+// ============================================================================
+// Persistent Admin System Settings (Migration 008)
+// ============================================================================
+
+export const AdminSystemSettingsPayloadSchema = z
+  .object({
+    defaultDioramaPalette: z.enum(['adventure', 'dusk', 'frost']).default('adventure'),
+    allowNewRegistrations: z.boolean().default(true),
+    worldAnnouncement: z.string().trim().max(240).default(''),
+    defaultWorldWeather: z.enum(['sunny', 'cloudy', 'rainy', 'misty']).default('sunny'),
+  })
+  .strict();
+export type AdminSystemSettingsPayload = z.infer<typeof AdminSystemSettingsPayloadSchema>;
+
+export const AdminSystemSettingsRecordSchema = z.object({
+  settingKey: z.literal('global_world_config'),
+  value: AdminSystemSettingsPayloadSchema,
+  revision: z.number().int().positive(),
+  updatedByUserId: z.string().uuid().nullable(),
+  updatedAt: z.string().datetime(),
+});
+export type AdminSystemSettingsRecord = z.infer<typeof AdminSystemSettingsRecordSchema>;
+
+export const PublicWorldSettingsResponseSchema = z.object({
+  generatedAtUtc: z.string().datetime(),
+  settings: AdminSystemSettingsRecordSchema,
+});
+export type PublicWorldSettingsResponse = z.infer<
+  typeof PublicWorldSettingsResponseSchema
+>;
+
+export const AdminUpsertSettingsRequestSchema = z
+  .object({
+    settings: AdminSystemSettingsPayloadSchema,
+    reason: z.string().trim().min(4).max(200).default('Admin system settings update'),
+  })
+  .strict();
+export type AdminUpsertSettingsRequest = z.infer<typeof AdminUpsertSettingsRequestSchema>;
+
+export const AdminUpsertSettingsResponseSchema = z.object({
+  ok: z.literal(true),
+  record: AdminSystemSettingsRecordSchema,
+});
+export type AdminUpsertSettingsResponse = z.infer<
+  typeof AdminUpsertSettingsResponseSchema
+>;

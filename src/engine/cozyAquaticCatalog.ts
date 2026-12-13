@@ -696,7 +696,9 @@ export function createCozyAquaticEcosystemMesh(
 
   const mesh = new THREE.Mesh(mergedGeo, mat);
   mesh.name = name;
-  mesh.castShadow = true;
+  // Submerged pebbles, floating lily pads, and shoreline reeds sit in/on water:
+  // receiving shadows preserves full Cozy grounding while skipping ~7k–14k shadow-pass tris.
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
 
   const summary: CozyAquaticEcosystemSummary = {

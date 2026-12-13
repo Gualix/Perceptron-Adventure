@@ -1,5 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
-import { KeyRound, LogOut, ShieldCheck } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LogOut,
+  MailCheck,
+  ShieldCheck,
+} from 'lucide-react';
 import type { LocaleCode } from '../../core/i18n';
 import {
   createApiAuthService,
@@ -13,89 +21,289 @@ import { TactileButton } from '../ui/TactileFrame';
 interface RealAccountPanelProps {
   readonly apiBaseUrl: string;
   readonly locale: LocaleCode;
+  readonly initialTab?: AuthFlowKind;
+  readonly initialRecoveryToken?: string | null;
+  readonly initialVerifyEmailToken?: string | null;
+  readonly onSessionChanged?: (user: RealAuthUser | null) => void;
+  readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
+}
+
+function GoogleMark() {
+  return (
+    <svg
+      className="h-4 w-4 shrink-0"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v3h3.87c2.26-2.08 3.57-5.15 3.57-8.64Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.07 7.93-2.91l-3.87-3c-1.07.72-2.44 1.15-4.06 1.15-3.12 0-5.77-2.11-6.71-4.95H1.29v3.09A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.29 14.29A7.2 7.2 0 0 1 4.91 12c0-.79.14-1.56.38-2.29V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l4-3.09Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.77c1.76 0 3.34.61 4.58 1.8l3.44-3.44C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l4 3.09c.94-2.84 3.59-4.94 6.71-4.94Z"
+      />
+    </svg>
+  );
 }
 
 /**
- * E10 Real Account & TOTP MFA panel.
- * Rendered ONLY when VITE_API_BASE_URL is configured; never stores passwords,
- * session tokens, or CSRF tokens in localStorage.
+ * Real Account, Google OAuth 2.0, Password Recovery, Email Verification & TOTP MFA panel.
+ * Communicates with Fastify `/api/v1/auth/*` via HttpOnly session cookies and in-memory CSRF.
  */
-export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) {
+export function RealAccountPanel({
+  apiBaseUrl,
+  locale,
+  initialTab,
+  initialRecoveryToken,
+  initialVerifyEmailToken,
+  onSessionChanged,
+  t,
+}: RealAccountPanelProps) {
   const authApi = useMemo(() => createApiAuthService(apiBaseUrl), [apiBaseUrl]);
-  const [activeTab, setActiveTab] = useState<AuthFlowKind>('login');
+  const [activeTab, setActiveTab] = useState<AuthFlowKind>(
+    initialRecoveryToken ? 'recovery' : (initialTab ?? 'login')
+  );
   const [user, setUser] = useState<RealAuthUser | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
-  const [recoveryToken, setRecoveryToken] = useState('');
+  const [recoveryToken, setRecoveryToken] = useState(initialRecoveryToken ?? '');
+  const [recoveryMode, setRecoveryMode] = useState<'request' | 'confirm'>(
+    initialRecoveryToken ? 'confirm' : 'request'
+  );
+  const [devPreviewToken, setDevPreviewToken] = useState<string | null>(null);
+  const [verifyEmailTokenInput, setVerifyEmailTokenInput] = useState(
+    initialVerifyEmailToken ?? ''
+  );
+  const [devVerifyToken, setDevVerifyToken] = useState<string | null>(null);
   const [mfaSetup, setMfaSetup] = useState<MfaSetupPayload | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
+  const popupRef = useRef<Window | null>(null);
+  const popupPollRef = useRef<number | null>(null);
+  const onSessionChangedRef = useRef(onSessionChanged);
+  useEffect(() => {
+    onSessionChangedRef.current = onSessionChanged;
+  }, [onSessionChanged]);
+
+  const syncUserState = (nextUser: RealAuthUser | null) => {
+    setUser(nextUser);
+    onSessionChangedRef.current?.(nextUser);
+  };
+
   useEffect(() => {
     let active = true;
-    void authApi.getSession().then((res) => {
+    void (async () => {
+      if (initialVerifyEmailToken) {
+        const verifyRes = await authApi.verifyEmail(initialVerifyEmailToken);
+        if (active) {
+          if (verifyRes.ok) {
+            setStatusMessage(t('accountReal.emailVerifiedSuccess'));
+          } else {
+            setErrorMessage(verifyRes.errorMessage ?? 'Verification failed.');
+          }
+        }
+      }
+      const res = await authApi.getSession();
       if (active && res.ok && res.data) {
         setUser(res.data);
+        onSessionChangedRef.current?.(res.data);
       }
-    });
+    })();
     return () => {
       active = false;
     };
-  }, [authApi]);
+  }, [authApi, initialVerifyEmailToken, t]);
+
+  // Listen for OAuth popup completion messages with strict origin + window source validation
+  useEffect(() => {
+    const clearPopupWatcher = () => {
+      if (popupPollRef.current !== null) {
+        window.clearInterval(popupPollRef.current);
+        popupPollRef.current = null;
+      }
+    };
+
+    const handleMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) {
+        return;
+      }
+      if (popupRef.current && event.source !== popupRef.current) {
+        return;
+      }
+      const payload = event.data as {
+        type?: string;
+        message?: string;
+      } | null;
+      if (!payload || typeof payload !== 'object') {
+        return;
+      }
+
+      if (payload.type === 'OAUTH_AUTH_SUCCESS') {
+        clearPopupWatcher();
+        popupRef.current = null;
+        setGoogleBusy(false);
+        setErrorMessage(null);
+        void authApi.getSession().then((res) => {
+          if (res.ok && res.data) {
+            syncUserState(res.data);
+            setStatusMessage(
+              t('accountReal.googleSuccess', { username: res.data.username })
+            );
+          }
+        });
+      } else if (payload.type === 'OAUTH_AUTH_ERROR') {
+        clearPopupWatcher();
+        popupRef.current = null;
+        setGoogleBusy(false);
+        setErrorMessage(payload.message ?? 'Google authentication failed.');
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => {
+      window.removeEventListener('message', handleMessage);
+      clearPopupWatcher();
+    };
+  }, [authApi, t]);
+
+  const handleGoogleSignIn = async () => {
+    setErrorMessage(null);
+    setStatusMessage(null);
+    setGoogleBusy(true);
+
+    // Open blank popup synchronously inside the user gesture to avoid popup blockers
+    const popup = window.open(
+      'about:blank',
+      'perceptron_google_oauth',
+      'width=560,height=680,menubar=no,toolbar=no,status=no'
+    );
+    if (!popup) {
+      setGoogleBusy(false);
+      setErrorMessage(t('accountReal.googlePopupBlocked'));
+      return;
+    }
+    popupRef.current = popup;
+
+    const res = await authApi.getGoogleAuthUrl();
+    if (!res.ok || !res.data || !res.data.configured || !res.data.url) {
+      popup.close();
+      popupRef.current = null;
+      setGoogleBusy(false);
+      setErrorMessage(
+        res.data?.configured === false
+          ? t('accountReal.googleNotConfigured')
+          : (res.errorMessage ?? t('accountReal.googleNotConfigured'))
+      );
+      return;
+    }
+
+    popup.location.href = res.data.url;
+
+    if (popupPollRef.current !== null) {
+      window.clearInterval(popupPollRef.current);
+    }
+    popupPollRef.current = window.setInterval(() => {
+      if (!popupRef.current || popupRef.current.closed) {
+        if (popupPollRef.current !== null) {
+          window.clearInterval(popupPollRef.current);
+          popupPollRef.current = null;
+        }
+        popupRef.current = null;
+        setGoogleBusy(false);
+        // Re-check session in case the popup completed and closed before postMessage
+        void authApi.getSession().then((sessionRes) => {
+          if (sessionRes.ok && sessionRes.data) {
+            syncUserState(sessionRes.data);
+            setStatusMessage(
+              t('accountReal.googleSuccess', { username: sessionRes.data.username })
+            );
+          }
+        });
+      }
+    }, 500);
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
     setErrorMessage(null);
     setStatusMessage(null);
+    setDevPreviewToken(null);
 
     try {
       if (activeTab === 'login') {
-        const res = await authApi.login({ username, password });
+        const res = await authApi.login({ username: username.trim(), password });
         if (!res.ok || !res.data) {
-          setErrorMessage(res.errorMessage ?? 'Credenciales inválidas.');
+          setErrorMessage(res.errorMessage ?? 'Invalid credentials.');
           return;
         }
-        setUser(res.data);
+        syncUserState(res.data);
         setPassword('');
-        setStatusMessage(`Sesión iniciada como ${res.data.username}.`);
+        setStatusMessage(t('accountReal.loginSuccess', { username: res.data.username }));
       } else if (activeTab === 'register') {
+        if (password !== confirmPassword) {
+          setErrorMessage(t('accountReal.passwordMismatch'));
+          return;
+        }
         const res = await authApi.register({
-          username,
+          username: username.trim(),
           password,
-          recoveryEmail: recoveryEmail || undefined,
+          recoveryEmail: recoveryEmail.trim() || undefined,
           locale,
         });
         if (!res.ok || !res.data) {
-          setErrorMessage(res.errorMessage ?? 'No se pudo completar el registro.');
+          setErrorMessage(res.errorMessage ?? 'Registration failed.');
           return;
         }
-        setUser(res.data);
+        syncUserState(res.data);
         setPassword('');
-        setStatusMessage(`Cuenta creada y sesión iniciada como ${res.data.username}.`);
-      } else if (recoveryToken.trim().length > 0) {
+        setConfirmPassword('');
+        setStatusMessage(
+          t('accountReal.registerSuccess', { username: res.data.username })
+        );
+      } else if (recoveryMode === 'confirm') {
+        if (password !== confirmPassword) {
+          setErrorMessage(t('accountReal.passwordMismatch'));
+          return;
+        }
         const res = await authApi.confirmRecovery(recoveryToken.trim(), password);
         if (!res.ok) {
-          setErrorMessage(
-            res.errorMessage ?? 'Token de recuperación inválido o caducado.'
-          );
+          setErrorMessage(res.errorMessage ?? 'Invalid or expired recovery token.');
           return;
         }
         setPassword('');
+        setConfirmPassword('');
         setRecoveryToken('');
-        setStatusMessage('Contraseña actualizada y sesiones previas revocadas.');
+        setRecoveryMode('request');
+        setActiveTab('login');
+        setStatusMessage(t('accountReal.recoveryDone'));
       } else {
-        const res = await authApi.requestRecovery(recoveryEmail || username);
+        const res = await authApi.requestRecovery((recoveryEmail || username).trim());
         if (!res.ok) {
-          setErrorMessage(res.errorMessage ?? 'No se pudo procesar la solicitud.');
+          setErrorMessage(res.errorMessage ?? 'Unable to process recovery request.');
           return;
         }
-        setStatusMessage(
-          'Si existe un correo de recuperación asociado, se emitieron instrucciones.'
-        );
+        if (res.data?.devPreviewToken) {
+          setDevPreviewToken(res.data.devPreviewToken);
+        }
+        setStatusMessage(t('accountReal.recoverySent'));
       }
     } finally {
       setBusy(false);
@@ -108,13 +316,53 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
     const res = await authApi.logout();
     if (res.ok) {
       await clearPrivateLocalCache();
-      setUser(null);
+      syncUserState(null);
       setMfaSetup(null);
-      setStatusMessage('Sesión cerrada, revocada en servidor y caché local limpiada.');
+      setDevVerifyToken(null);
+      setStatusMessage(t('accountReal.logoutSuccess'));
     } else {
-      setErrorMessage(res.errorMessage ?? 'Error al cerrar sesión.');
+      setErrorMessage(res.errorMessage ?? 'Logout failed.');
     }
     setBusy(false);
+  };
+
+  const handleRequestEmailVerification = async () => {
+    setBusy(true);
+    setErrorMessage(null);
+    setDevVerifyToken(null);
+    const res = await authApi.requestEmailVerification();
+    setBusy(false);
+    if (res.ok && res.data) {
+      if (res.data.devPreviewToken) {
+        setDevVerifyToken(res.data.devPreviewToken);
+      }
+      setStatusMessage(res.data.message);
+    } else {
+      setErrorMessage(res.errorMessage ?? 'Unable to request email verification.');
+    }
+  };
+
+  const handleConfirmEmailVerification = async (explicitToken?: string) => {
+    const token = (explicitToken ?? verifyEmailTokenInput).trim();
+    if (!token) {
+      return;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    const res = await authApi.verifyEmail(token);
+    if (!res.ok) {
+      setBusy(false);
+      setErrorMessage(res.errorMessage ?? 'Invalid or expired verification token.');
+      return;
+    }
+    const refreshed = await authApi.getSession();
+    setBusy(false);
+    if (refreshed.ok && refreshed.data) {
+      syncUserState(refreshed.data);
+    }
+    setVerifyEmailTokenInput('');
+    setDevVerifyToken(null);
+    setStatusMessage(t('accountReal.emailVerifiedSuccess'));
   };
 
   const handleSetupMfa = async () => {
@@ -124,11 +372,9 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
     setBusy(false);
     if (res.ok && res.data) {
       setMfaSetup(res.data);
-      setStatusMessage(
-        'TOTP generado. Escanea el secreto y valida un código de 6 dígitos.'
-      );
+      setStatusMessage(t('accountReal.mfaSetupSuccess'));
     } else {
-      setErrorMessage(res.errorMessage ?? 'No se pudo inicializar TOTP MFA.');
+      setErrorMessage(res.errorMessage ?? 'Unable to initialize TOTP MFA.');
     }
   };
 
@@ -139,66 +385,175 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
     const res = await authApi.verifyMfa(mfaCode);
     setBusy(false);
     if (res.ok && res.data) {
-      setUser(res.data);
+      syncUserState(res.data);
       setMfaCode('');
-      setStatusMessage('Sesión verificada con MFA (TOTP).');
+      setStatusMessage(t('accountReal.mfaVerifySuccess'));
     } else {
-      setErrorMessage(res.errorMessage ?? 'Código MFA inválido.');
+      setErrorMessage(res.errorMessage ?? 'Invalid MFA code.');
     }
   };
 
   if (user) {
+    const providers = user.authProviders ?? ['password'];
+    const providerLabels = providers
+      .map((p) =>
+        p === 'google'
+          ? t('accountReal.providerGoogle')
+          : t('accountReal.providerPassword')
+      )
+      .join(' · ');
+
     return (
       <div className="space-y-5">
-        <div className="glass-status-ok p-4 flex items-start justify-between gap-3">
-          <div className="space-y-1">
+        <div className="glass-status-ok p-4 flex flex-wrap items-start justify-between gap-3">
+          <div className="space-y-1.5 min-w-0">
             <p className="text-sm font-bold text-[var(--ink-primary)] flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-[var(--accent-emerald-deep)]" />
-              <span>
-                {user.username} ({user.role})
+              <ShieldCheck
+                className="h-4 w-4 shrink-0 text-[var(--accent-emerald-deep)]"
+                aria-hidden="true"
+              />
+              <span className="truncate">{user.username}</span>
+              <span className="font-mono text-xs text-[var(--accent-sky)]">
+                ({user.role})
               </span>
             </p>
             <p className="text-xs text-[var(--ink-secondary)]">
-              MFA:{' '}
+              {t('accountReal.providersLabel')}:{' '}
+              <strong className="text-[var(--ink-primary)]">{providerLabels}</strong>
+            </p>
+            <p className="text-xs text-[var(--ink-secondary)]">
+              {t('accountReal.emailStatusLabel')}:{' '}
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {user.email ?? t('accountReal.emailMissing')}
+              </span>{' '}
+              (
+              {user.recoveryEmailVerified
+                ? t('accountReal.emailVerified')
+                : t('accountReal.emailUnverified')}
+              ) · MFA:{' '}
               {user.mfaEnabled
                 ? user.mfaVerified
-                  ? 'Verificado en sesión'
-                  : 'Habilitado (requiere código)'
-                : 'No configurado'}{' '}
-              · Correo de recuperación:{' '}
-              {user.recoveryEmailVerified ? 'Verificado' : 'Sin verificar'}
+                  ? t('accountReal.mfaStatusVerified')
+                  : t('accountReal.mfaStatusPending')
+                : t('accountReal.mfaStatusOff')}
             </p>
           </div>
-          <TactileButton variant="stone" onClick={handleLogout} disabled={busy}>
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Cerrar sesión</span>
+          <TactileButton
+            variant="stone"
+            onClick={handleLogout}
+            disabled={busy}
+            className="whitespace-nowrap shrink-0"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{t('accountReal.logoutCta')}</span>
           </TactileButton>
         </div>
 
+        {/* Email verification flow for unverified accounts (also verifies ADMIN_EMAIL) */}
+        {user.email && !user.recoveryEmailVerified ? (
+          <div className="glass-subcard p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs sm:text-sm font-bold text-[var(--ink-primary)] flex items-center gap-2">
+                <MailCheck
+                  className="h-4 w-4 shrink-0 text-[var(--accent-gold)]"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t('accountReal.emailStatusLabel')}: {user.email}
+                </span>
+              </p>
+              <TactileButton
+                variant="wood"
+                onClick={handleRequestEmailVerification}
+                disabled={busy}
+                className="text-xs whitespace-nowrap"
+              >
+                <span>{t('accountReal.verifyEmailCta')}</span>
+              </TactileButton>
+            </div>
+
+            {devVerifyToken ? (
+              <div className="glass-status-warn p-3 space-y-2 text-xs">
+                <p className="font-bold text-[var(--ink-primary)]">
+                  {t('accountReal.devPreviewTitle')}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="break-all font-mono text-[11px] text-[var(--accent-sky)]">
+                    {devVerifyToken}
+                  </code>
+                  <TactileButton
+                    variant="primary"
+                    onClick={() => void handleConfirmEmailVerification(devVerifyToken)}
+                    disabled={busy}
+                    className="text-xs px-3 py-1.5 whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{t('accountReal.devPreviewVerifyNow')}</span>
+                  </TactileButton>
+                </div>
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2 items-center">
+              <input
+                type="text"
+                value={verifyEmailTokenInput}
+                onChange={(e) => setVerifyEmailTokenInput(e.target.value)}
+                placeholder={t('accountReal.verifyEmailTokenPlaceholder')}
+                className="glass-input flex-1 min-w-[200px] min-h-[40px] px-3 py-2 text-xs font-mono"
+              />
+              <TactileButton
+                variant="primary"
+                onClick={() => void handleConfirmEmailVerification()}
+                disabled={busy || verifyEmailTokenInput.trim().length < 16}
+                className="text-xs whitespace-nowrap"
+              >
+                <span>{t('accountReal.verifyEmailConfirmCta')}</span>
+              </TactileButton>
+            </div>
+          </div>
+        ) : null}
+
+        {/* TOTP MFA Section */}
         <div className="space-y-3 border-t glass-divider pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-bold text-[var(--ink-primary)] flex items-center gap-2">
-              <KeyRound className="h-4 w-4 text-[var(--accent-sky)]" aria-hidden="true" />
-              <span>Verificación en dos pasos (TOTP MFA)</span>
-            </p>
-            <TactileButton variant="wood" onClick={handleSetupMfa} disabled={busy}>
-              <span>Configurar TOTP</span>
+            <div className="space-y-0.5">
+              <p className="text-sm font-bold text-[var(--ink-primary)] flex items-center gap-2">
+                <KeyRound
+                  className="h-4 w-4 shrink-0 text-[var(--accent-sky)]"
+                  aria-hidden="true"
+                />
+                <span>{t('accountReal.mfaHeading')}</span>
+              </p>
+              <p className="text-xs text-[var(--ink-muted)]">
+                {t('accountReal.mfaHint')}
+              </p>
+            </div>
+            <TactileButton
+              variant="wood"
+              onClick={handleSetupMfa}
+              disabled={busy}
+              className="whitespace-nowrap shrink-0"
+            >
+              <span>{t('accountReal.mfaSetupCta')}</span>
             </TactileButton>
           </div>
 
           {mfaSetup ? (
             <div className="glass-subcard p-4 space-y-2 text-xs">
               <p className="font-bold text-[var(--ink-primary)]">
-                Secreto manual Base32:{' '}
-                <code className="text-[var(--accent-gold)]">{mfaSetup.manualSecret}</code>
+                {t('accountReal.mfaManualSecret')}:{' '}
+                <code className="text-[var(--accent-gold)] font-mono">
+                  {mfaSetup.manualSecret}
+                </code>
               </p>
               <p className="break-all text-[var(--ink-muted)]">
-                URI TOTP: <code>{mfaSetup.otpauthUri}</code>
+                URI TOTP: <code className="font-mono">{mfaSetup.otpauthUri}</code>
               </p>
               <p className="font-semibold text-[var(--ink-primary)]">
-                Códigos de respaldo de un solo uso (guardar fuera del navegador):
+                {t('accountReal.mfaBackupCodesTitle')}
               </p>
-              <div className="grid grid-cols-2 gap-1 font-mono text-[var(--accent-sky)]">
+              <div className="grid grid-cols-2 gap-1 font-mono text-[var(--accent-sky)] tabular-nums">
                 {mfaSetup.recoveryCodes.map((code) => (
                   <span key={code}>{code}</span>
                 ))}
@@ -212,7 +567,7 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
                 htmlFor="e10-mfa-code"
                 className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)] mb-1.5"
               >
-                Código TOTP (6 dígitos) o código de respaldo
+                {t('accountReal.mfaCodeLabel')}
               </label>
               <input
                 id="e10-mfa-code"
@@ -220,11 +575,16 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
                 autoComplete="one-time-code"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
-                className="glass-input w-full min-h-[44px] px-3.5 py-2 text-sm font-semibold"
+                className="glass-input w-full min-h-[44px] px-3.5 py-2 text-sm font-semibold tabular-nums"
               />
             </div>
-            <TactileButton type="submit" variant="primary" disabled={busy}>
-              <span>Verificar MFA</span>
+            <TactileButton
+              type="submit"
+              variant="primary"
+              disabled={busy || mfaCode.trim().length < 6}
+              className="whitespace-nowrap"
+            >
+              <span>{t('accountReal.mfaVerifyCta')}</span>
             </TactileButton>
           </form>
         </div>
@@ -253,8 +613,30 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
   return (
     <div className="space-y-4">
       <div className="glass-status-ok p-3.5 text-xs font-semibold">
-        API conectada ({apiBaseUrl}) · Sesiones revocables en cookie HttpOnly + protección
-        CSRF en memoria.
+        {t('accountReal.connectedBanner')}
+      </div>
+
+      {/* Google OAuth 2.0 Primary Sign-In */}
+      <div className="space-y-3">
+        <TactileButton
+          type="button"
+          variant="stone"
+          onClick={() => void handleGoogleSignIn()}
+          disabled={busy || googleBusy}
+          data-testid="google-oauth-btn"
+          className="w-full justify-center"
+        >
+          <GoogleMark />
+          <span>
+            {googleBusy ? t('accountReal.googleOpening') : t('accountReal.googleCta')}
+          </span>
+        </TactileButton>
+
+        <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
+          <span className="h-px flex-1 bg-[var(--panel-divider)]" />
+          <span>{t('accountReal.orDivider')}</span>
+          <span className="h-px flex-1 bg-[var(--panel-divider)]" />
+        </div>
       </div>
 
       <div role="tablist" className="segmented-track grid grid-cols-3 gap-1">
@@ -271,97 +653,221 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
                 setErrorMessage(null);
                 setStatusMessage(null);
               }}
-              className={`btn-tactile segmented-item min-h-[40px] px-3 py-2 text-xs sm:text-sm font-bold cursor-pointer ${
+              className={`btn-tactile segmented-item min-h-[40px] px-3 py-2 text-xs sm:text-sm font-bold cursor-pointer whitespace-nowrap ${
                 selected ? 'segmented-item-active' : 'segmented-item-idle'
               }`}
             >
-              {tab === 'login'
-                ? 'Iniciar sesión'
-                : tab === 'register'
-                  ? 'Crear cuenta'
-                  : 'Recuperar'}
+              {t(`accountReal.tabs.${tab}`)}
             </button>
           );
         })}
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label
-            htmlFor="e10-username"
-            className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
-          >
-            {activeTab === 'recovery' ? 'Usuario o correo de recuperación' : 'Usuario'}
-          </label>
-          <input
-            id="e10-username"
-            type="text"
-            autoComplete="username"
-            value={activeTab === 'recovery' ? recoveryEmail : username}
-            onChange={(e) =>
-              activeTab === 'recovery'
-                ? setRecoveryEmail(e.target.value)
-                : setUsername(e.target.value)
-            }
-            className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
-          />
-        </div>
-
-        {activeTab === 'register' ? (
+        {activeTab === 'login' ? (
           <div>
             <label
-              htmlFor="e10-recovery-email"
+              htmlFor="e10-username"
               className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
             >
-              Correo de recuperación (opcional)
+              {t('accountReal.loginIdentifierLabel')}
             </label>
             <input
-              id="e10-recovery-email"
-              type="email"
-              autoComplete="email"
-              value={recoveryEmail}
-              onChange={(e) => setRecoveryEmail(e.target.value)}
+              id="e10-username"
+              type="text"
+              required
+              autoComplete="username"
+              value={username}
+              placeholder={t('accountReal.loginIdentifierPlaceholder')}
+              onChange={(e) => setUsername(e.target.value)}
               className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
             />
           </div>
+        ) : null}
+
+        {activeTab === 'register' ? (
+          <>
+            <div>
+              <label
+                htmlFor="e10-register-username"
+                className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+              >
+                {t('accountReal.usernameLabel')}
+              </label>
+              <input
+                id="e10-register-username"
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                placeholder={t('accountReal.usernamePlaceholder')}
+                onChange={(e) => setUsername(e.target.value)}
+                className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="e10-recovery-email"
+                className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+              >
+                {t('accountReal.recoveryEmailOptionalLabel')}
+              </label>
+              <input
+                id="e10-recovery-email"
+                type="email"
+                autoComplete="email"
+                value={recoveryEmail}
+                placeholder={t('accountReal.recoveryEmailPlaceholder')}
+                onChange={(e) => setRecoveryEmail(e.target.value)}
+                className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
+              />
+            </div>
+          </>
         ) : null}
 
         {activeTab === 'recovery' ? (
-          <div>
-            <label
-              htmlFor="e10-recovery-token"
-              className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
-            >
-              Token de recuperación (opcional para confirmar cambio)
-            </label>
-            <input
-              id="e10-recovery-token"
-              type="text"
-              value={recoveryToken}
-              onChange={(e) => setRecoveryToken(e.target.value)}
-              className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
-            />
+          <>
+            {recoveryMode === 'request' ? (
+              <div>
+                <label
+                  htmlFor="e10-recovery-identifier"
+                  className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+                >
+                  {t('accountReal.recoveryIdentifierLabel')}
+                </label>
+                <input
+                  id="e10-recovery-identifier"
+                  type="text"
+                  required
+                  value={recoveryEmail}
+                  placeholder={t('accountReal.loginIdentifierPlaceholder')}
+                  onChange={(e) => setRecoveryEmail(e.target.value)}
+                  className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
+                />
+              </div>
+            ) : (
+              <div>
+                <label
+                  htmlFor="e10-recovery-token"
+                  className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+                >
+                  {t('accountReal.recoveryTokenLabel')}
+                </label>
+                <input
+                  id="e10-recovery-token"
+                  type="text"
+                  required
+                  value={recoveryToken}
+                  placeholder={t('accountReal.recoveryTokenPlaceholder')}
+                  onChange={(e) => setRecoveryToken(e.target.value)}
+                  className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-mono"
+                />
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() =>
+                  setRecoveryMode((prev) => (prev === 'request' ? 'confirm' : 'request'))
+                }
+                className="text-xs font-semibold text-[var(--accent-sky)] underline underline-offset-2 cursor-pointer"
+              >
+                {recoveryMode === 'request'
+                  ? t('accountReal.haveTokenToggle')
+                  : t('accountReal.needTokenToggle')}
+              </button>
+            </div>
+          </>
+        ) : null}
+
+        {activeTab !== 'recovery' || recoveryMode === 'confirm' ? (
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="e10-password"
+                  className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)]"
+                >
+                  {activeTab === 'login'
+                    ? t('accountReal.passwordLabel')
+                    : activeTab === 'register'
+                      ? t('accountReal.registerPasswordLabel')
+                      : t('accountReal.newPasswordLabel')}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink-muted)] hover:text-[var(--ink-primary)] cursor-pointer"
+                >
+                  {showPassword ? (
+                    <>
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('accountReal.hidePassword')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>{t('accountReal.showPassword')}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <input
+                id="e10-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                autoComplete={activeTab === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
+              />
+            </div>
+
+            {activeTab === 'register' ||
+            (activeTab === 'recovery' && recoveryMode === 'confirm') ? (
+              <div>
+                <label
+                  htmlFor="e10-confirm-password"
+                  className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+                >
+                  {t('accountReal.confirmPasswordLabel')}
+                </label>
+                <input
+                  id="e10-confirm-password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
 
-        {activeTab !== 'recovery' || recoveryToken.trim().length > 0 ? (
-          <div>
-            <label
-              htmlFor="e10-password"
-              className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
+        {devPreviewToken ? (
+          <div className="glass-status-warn p-3.5 space-y-2 text-xs">
+            <p className="font-bold text-[var(--ink-primary)]">
+              {t('accountReal.devPreviewTitle')}
+            </p>
+            <code className="block break-all font-mono text-[11px] text-[var(--accent-sky)]">
+              {devPreviewToken}
+            </code>
+            <TactileButton
+              type="button"
+              variant="wood"
+              onClick={() => {
+                setRecoveryToken(devPreviewToken);
+                setRecoveryMode('confirm');
+                setDevPreviewToken(null);
+              }}
+              className="text-xs px-3 py-1.5"
             >
-              {activeTab === 'recovery'
-                ? 'Nueva contraseña (mín. 12 caracteres)'
-                : 'Contraseña (mín. 12 caracteres al registrar)'}
-            </label>
-            <input
-              id="e10-password"
-              type="password"
-              autoComplete={activeTab === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
-            />
+              <span>{t('accountReal.devPreviewUseToken')}</span>
+            </TactileButton>
           </div>
         ) : null}
 
@@ -377,12 +883,12 @@ export function RealAccountPanel({ apiBaseUrl, locale }: RealAccountPanelProps) 
         <TactileButton type="submit" variant="primary" disabled={busy} className="w-full">
           <span>
             {activeTab === 'login'
-              ? 'Entrar'
+              ? t('accountReal.submitLogin')
               : activeTab === 'register'
-                ? 'Registrar cuenta'
-                : recoveryToken.trim().length > 0
-                  ? 'Confirmar nueva contraseña'
-                  : 'Solicitar recuperación'}
+                ? t('accountReal.submitRegister')
+                : recoveryMode === 'confirm'
+                  ? t('accountReal.submitRecoveryConfirm')
+                  : t('accountReal.submitRecoveryRequest')}
           </span>
         </TactileButton>
 

@@ -22,9 +22,13 @@
  */
 
 import * as THREE from 'three';
+import type {
+  WorldBiomeKind,
+  WorldInteriorModuleOverrides,
+} from '../../packages/contracts/src/index';
 import {
   DEFAULT_INTERIOR_VARIANT_SEED,
-  getCozyInteriorTheme,
+  resolveCozyInteriorTheme,
   resolveCozyInteriorVariant,
   resolveInteriorLightingProfile,
   type CozyInteriorLightingProfile,
@@ -1519,6 +1523,7 @@ export class CozyVertexColorBatch {
 
 export interface CozyInteriorMaterialKit {
   readonly archetype: InteriorArchetypeId;
+  readonly biome: WorldBiomeKind | null;
   readonly variant: CozyInteriorVariantConfig;
   readonly matteVertexMat: THREE.MeshStandardMaterial;
   readonly woodFloorMat: THREE.MeshStandardMaterial;
@@ -1543,7 +1548,9 @@ export interface CozyInteriorMaterialKit {
   getTheme(): CozyInteriorThemeConfig;
   applyArchetype(
     nextArchetype: InteriorArchetypeId,
-    nextSeed?: number
+    nextSeed?: number,
+    nextBiome?: WorldBiomeKind | null,
+    nextOverrides?: Partial<WorldInteriorModuleOverrides> | null
   ): CozyInteriorThemeConfig;
   updateSolarAtmosphere(
     sunElevation: number,
@@ -1558,12 +1565,21 @@ export interface CozyInteriorMaterialKit {
 
 export function createCozyInteriorMaterialKit(
   initialArchetype: InteriorArchetypeId = 'home',
-  initialSeed: number = DEFAULT_INTERIOR_VARIANT_SEED
+  initialSeed: number = DEFAULT_INTERIOR_VARIANT_SEED,
+  initialBiome: WorldBiomeKind | null = null,
+  initialOverrides: Partial<WorldInteriorModuleOverrides> | null = null
 ): CozyInteriorMaterialKit {
   let activeArchetype = initialArchetype;
   let activeSeed = initialSeed;
-  let activeVariant = resolveCozyInteriorVariant(activeArchetype, activeSeed);
-  let theme = getCozyInteriorTheme(activeArchetype);
+  let activeBiome: WorldBiomeKind | null = initialBiome;
+  let activeOverrides: Partial<WorldInteriorModuleOverrides> | null = initialOverrides;
+  let activeVariant = resolveCozyInteriorVariant(
+    activeArchetype,
+    activeSeed,
+    activeOverrides,
+    activeBiome
+  );
+  let theme = resolveCozyInteriorTheme(activeArchetype, activeBiome);
 
   let woodTex = createCozyWoodPlankTexture(theme, 2, 2);
   let plankTex = createCozyWoodPlankTexture(theme, 1, 2);
@@ -1719,6 +1735,9 @@ export function createCozyInteriorMaterialKit(
     get archetype() {
       return activeArchetype;
     },
+    get biome() {
+      return activeBiome;
+    },
     get variant() {
       return activeVariant;
     },
@@ -1747,15 +1766,32 @@ export function createCozyInteriorMaterialKit(
     },
     applyArchetype(
       nextArchetype: InteriorArchetypeId,
-      nextSeed = activeSeed
+      nextSeed = activeSeed,
+      nextBiome: WorldBiomeKind | null = activeBiome,
+      nextOverrides: Partial<WorldInteriorModuleOverrides> | null = activeOverrides
     ): CozyInteriorThemeConfig {
-      if (nextArchetype === activeArchetype && nextSeed === activeSeed) {
+      const nextVariant = resolveCozyInteriorVariant(
+        nextArchetype,
+        nextSeed,
+        nextOverrides,
+        nextBiome
+      );
+      if (
+        nextArchetype === activeArchetype &&
+        nextSeed === activeSeed &&
+        nextBiome === activeBiome &&
+        nextVariant.rugMotifVariant === activeVariant.rugMotifVariant
+      ) {
+        activeOverrides = nextOverrides;
+        activeVariant = nextVariant;
         return theme;
       }
       activeArchetype = nextArchetype;
       activeSeed = nextSeed;
-      activeVariant = resolveCozyInteriorVariant(activeArchetype, activeSeed);
-      theme = getCozyInteriorTheme(activeArchetype);
+      activeBiome = nextBiome;
+      activeOverrides = nextOverrides;
+      activeVariant = nextVariant;
+      theme = resolveCozyInteriorTheme(activeArchetype, activeBiome);
 
       woodTex = swapTexture(
         woodFloorMat,
