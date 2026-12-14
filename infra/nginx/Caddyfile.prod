@@ -1,12 +1,7 @@
-# PERCEPTRON — Production HTTPS/TLS Reverse Proxy (Caddy)
+# PERCEPTRON — Production HTTPS/TLS Reverse Proxy (Caddy 2 in Docker Compose)
 # Automatic Let's Encrypt TLS 1.2/1.3 + HTTP->HTTPS redirect + HSTS.
-#
-# Usage on Linode host:
-#   export PERCEPTRON_DOMAIN=perceptron.example.com
-#   caddy validate --config infra/nginx/Caddyfile.prod
-#   sudo cp infra/nginx/Caddyfile.prod /etc/caddy/Caddyfile && sudo systemctl reload caddy
 
-{$PERCEPTRON_DOMAIN} {
+{$PERCEPTRON_DOMAIN:perceptron.world} {
     encode zstd gzip
 
     header {
@@ -14,8 +9,12 @@
         -Server
     }
 
-    reverse_proxy 127.0.0.1:8080 {
+    reverse_proxy web:8080 {
         header_up X-Forwarded-Proto {scheme}
         header_up X-Real-IP {remote_host}
     }
+}
+
+www.{$PERCEPTRON_DOMAIN:perceptron.world} {
+    redir https://{$PERCEPTRON_DOMAIN:perceptron.world}{uri} permanent
 }

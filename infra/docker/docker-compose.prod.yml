@@ -5,6 +5,26 @@
 #   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod up -d --remove-orphans
 
 services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    environment:
+      PERCEPTRON_DOMAIN: ${PERCEPTRON_DOMAIN:-perceptron.world}
+    volumes:
+      - ../nginx/Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - perceptron_net
+
   web:
     image: ${WEB_IMAGE:-ghcr.io/gualix/perceptron-adventure-web:latest}
     restart: unless-stopped
@@ -79,3 +99,5 @@ networks:
 
 volumes:
   perceptron_pgdata_prod:
+  caddy_data:
+  caddy_config:
