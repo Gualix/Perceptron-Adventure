@@ -8,6 +8,7 @@
  */
 
 import type {
+  AuthCapabilitiesResponse,
   AuthProvider,
   GenericActionResponse,
   GoogleAuthUrlResponse,
@@ -72,6 +73,7 @@ export interface ApiAuthService {
   readonly mode: 'api-real';
   readonly baseUrl: string;
   getSession(): Promise<ApiAuthResult<RealAuthUser>>;
+  getCapabilities(): Promise<ApiAuthResult<AuthCapabilitiesResponse>>;
   register(input: {
     readonly username: string;
     readonly password: string;
@@ -281,6 +283,12 @@ export function createApiAuthService(baseUrl: string): ApiAuthService {
         readonly csrfToken: string;
       }>('/api/v1/me', { method: 'GET' });
       return captureSessionResponse(res);
+    },
+
+    async getCapabilities() {
+      return requestJson<AuthCapabilitiesResponse>('/api/v1/auth/capabilities', {
+        method: 'GET',
+      });
     },
 
     async register(input) {

@@ -24,7 +24,7 @@ import {
   type ScreenTransitionPhase,
 } from './core/screenTransitions';
 import { createDefaultSettings, type AppSettings } from './core/settings';
-import type { ProtagonistProfile } from './core/avatar';
+import { createDefaultProtagonistProfile, type ProtagonistProfile } from './core/avatar';
 import {
   createInitialCompanionState,
   sanitizeCompanionState,
@@ -47,6 +47,7 @@ import {
   SAVE_CONTENT_VERSION,
   SAVE_SCHEMA_VERSION,
   applyServerSaveToSlot,
+  createEmptySaveSlot,
   extractProfileFromSaveSlot,
   resolveWorldResumePoint,
   saveProfileToDemoSlot,
@@ -68,6 +69,7 @@ import {
 import { fetchPublicWorldSettings } from './adapters/adminService';
 import { prototypeAssetLoader } from './adapters/assetLoader';
 import {
+  clearPrivateLocalCache,
   createApiSaveClient,
   demoSaveRepository,
   type ApiSaveClient,
@@ -232,78 +234,95 @@ function AppContent() {
     }
   }, [initialUrlAuthTokens.resetToken, initialUrlAuthTokens.verifyEmailToken]);
 
-  const hydrateAuthenticatedUser = useCallback(async (user: RealAuthUser | null) => {
-    setAuthUser(user);
-    if (!user) {
-      return;
-    }
+  const hydrateAuthenticatedUser = useCallback(
+    async (user: RealAuthUser | null) => {
+      setAuthUser(user);
+      if (!user) {
+        // Strict per-user isolation: wipe cached slots, character customization, and progress on logout
+        await clearPrivateLocalCache();
+        const freshProfile = createDefaultProtagonistProfile();
+        setProfile(freshProfile);
+        saveStoredProtagonistProfile(freshProfile);
+        setIntroCompleted(false);
+        saveIntroCompleted(false);
+        setActiveSlotNumber(null);
+        setWorkshopState(createInitialWorkshopState());
+        setTeamRoster(createInitialTeamRoster());
+        resetNarrative();
+        return;
+      }
 
-    if (user.profile.protagonistName && user.profile.protagonistName.trim().length > 0) {
-      setProfile((prev) => {
-        if (prev.name === user.profile.protagonistName) {
-          return prev;
+      if (user.profile.locale) {
+        setLocale(user.profile.locale);
+        saveStoredLocale(user.profile.locale);
+      }
+      const nextIntroCompleted = Boolean(user.profile.introCompleted);
+      setIntroCompleted(nextIntroCompleted);
+      saveIntroCompleted(nextIntroCompleted);
+
+      const authApi = authApiRef.current;
+      if (authApi) {
+        const settingsRes = await authApi.getSettings();
+        if (settingsRes.ok && settingsRes.data?.settings) {
+          const remote = settingsRes.data.settings;
+          setSettings((prev) => {
+            const merged: AppSettings = {
+              ...prev,
+              dioramaPalette: remote.dioramaPalette ?? prev.dioramaPalette,
+              reducedMotion: remote.reducedMotion ?? prev.reducedMotion,
+              highContrast: remote.highContrast ?? prev.highContrast,
+              textScale: remote.textScale ?? prev.textScale,
+              masterVolume: remote.masterVolume ?? prev.masterVolume,
+              musicVolume: remote.musicVolume ?? prev.musicVolume,
+              sfxVolume: remote.sfxVolume ?? prev.sfxVolume,
+            };
+            saveStoredSettings(merged);
+            return merged;
+          });
         }
-        const next: ProtagonistProfile = {
-          ...prev,
-          name: user.profile.protagonistName,
-        };
-        saveStoredProtagonistProfile(next);
-        return next;
-      });
-    }
-    if (user.profile.locale) {
-      setLocale(user.profile.locale);
-      saveStoredLocale(user.profile.locale);
-    }
-    if (user.profile.introCompleted) {
-      setIntroCompleted(true);
-      saveIntroCompleted(true);
-    }
-
-    const authApi = authApiRef.current;
-    if (authApi) {
-      const settingsRes = await authApi.getSettings();
-      if (settingsRes.ok && settingsRes.data?.settings) {
-        const remote = settingsRes.data.settings;
-        setSettings((prev) => {
-          const merged: AppSettings = {
-            ...prev,
-            dioramaPalette: remote.dioramaPalette ?? prev.dioramaPalette,
-            reducedMotion: remote.reducedMotion ?? prev.reducedMotion,
-            highContrast: remote.highContrast ?? prev.highContrast,
-            textScale: remote.textScale ?? prev.textScale,
-            masterVolume: remote.masterVolume ?? prev.masterVolume,
-            musicVolume: remote.musicVolume ?? prev.musicVolume,
-            sfxVolume: remote.sfxVolume ?? prev.sfxVolume,
-          };
-          saveStoredSettings(merged);
-          return merged;
-        });
       }
-    }
 
-    const saveApi = saveApiRef.current;
-    if (saveApi) {
-      const remoteSaves = await saveApi.list();
-      if (remoteSaves.ok && remoteSaves.data && remoteSaves.data.length > 0) {
-        const local = await demoSaveRepository.loadAll();
-        const remoteBySlot = new Map(
-          remoteSaves.data.map((s) => [s.slotNumber, s] as const)
-        );
-        const mergedSlots = local.slots.map((slot) => {
-          const remote = remoteBySlot.get(slot.slotNumber);
-          if (!remote) {
-            return slot;
+      // Strictly bind cached save slots and protagonist customization to the authenticated user
+      let resolvedAppearance = createDefaultProtagonistProfile().appearance;
+      const saveApi = saveApiRef.current;
+      if (saveApi) {
+        const remoteSaves = await saveApi.list();
+        if (remoteSaves.ok && remoteSaves.data) {
+          const remoteBySlot = new Map(
+            remoteSaves.data.map((s) => [s.slotNumber, s] as const)
+          );
+          const isolatedSlots: DemoSaveSlot[] = ([1, 2, 3] as const).map((slotNum) => {
+            const remote = remoteBySlot.get(slotNum);
+            return remote ? applyServerSaveToSlot(remote) : createEmptySaveSlot(slotNum);
+          });
+          await demoSaveRepository.saveAll(isolatedSlots);
+
+          const latestOccupied = isolatedSlots
+            .filter((slot) => slot.isOccupied && slot.payload)
+            .sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0];
+          const extracted = latestOccupied
+            ? extractProfileFromSaveSlot(latestOccupied)
+            : null;
+          if (extracted) {
+            resolvedAppearance = extracted.appearance;
           }
-          if (!slot.isOccupied || remote.revision >= (slot.syncedRevision ?? 0)) {
-            return applyServerSaveToSlot(remote);
-          }
-          return slot;
-        });
-        await demoSaveRepository.saveAll(mergedSlots);
+        }
       }
-    }
-  }, []);
+
+      const nextName =
+        user.profile.protagonistName && user.profile.protagonistName.trim().length > 0
+          ? user.profile.protagonistName
+          : createDefaultProtagonistProfile().name;
+      const isolatedProfile: ProtagonistProfile = {
+        ...createDefaultProtagonistProfile(),
+        name: nextName,
+        appearance: resolvedAppearance,
+      };
+      setProfile(isolatedProfile);
+      saveStoredProtagonistProfile(isolatedProfile);
+    },
+    [resetNarrative]
+  );
 
   const scheduleServerSettingsSync = useCallback((nextSettings: AppSettings) => {
     if (!authUserRef.current || !authApiRef.current) {
@@ -960,6 +979,10 @@ function AppContent() {
               initialRecoveryToken={initialUrlAuthTokens.resetToken}
               initialVerifyEmailToken={initialUrlAuthTokens.verifyEmailToken}
               onSessionChanged={(nextUser) => void hydrateAuthenticatedUser(nextUser)}
+              onOpenCreator={() => handleNavigate('character-creator')}
+              onStartAdventure={handleStartPlay}
+              onOpenContinue={() => handleNavigate('continue')}
+              onOpenAdmin={() => handleNavigate('admin-mock')}
               onBack={handleBack}
               onGoHome={handleGoHome}
               t={t}

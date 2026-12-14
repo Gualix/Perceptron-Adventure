@@ -19,6 +19,10 @@ interface AccountMockScreenProps {
   readonly initialRecoveryToken?: string | null;
   readonly initialVerifyEmailToken?: string | null;
   readonly onSessionChanged?: (user: RealAuthUser | null) => void;
+  readonly onOpenCreator?: () => void;
+  readonly onStartAdventure?: () => void;
+  readonly onOpenContinue?: () => void;
+  readonly onOpenAdmin?: () => void;
   readonly onBack: () => void;
   readonly onGoHome?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
@@ -29,6 +33,10 @@ export function AccountMockScreen({
   initialRecoveryToken,
   initialVerifyEmailToken,
   onSessionChanged,
+  onOpenCreator,
+  onStartAdventure,
+  onOpenContinue,
+  onOpenAdmin,
   onBack,
   onGoHome,
   t,
@@ -111,6 +119,10 @@ export function AccountMockScreen({
                 initialRecoveryToken={initialRecoveryToken}
                 initialVerifyEmailToken={initialVerifyEmailToken}
                 onSessionChanged={onSessionChanged}
+                onOpenCreator={onOpenCreator}
+                onStartAdventure={onStartAdventure}
+                onOpenContinue={onOpenContinue}
+                onOpenAdmin={onOpenAdmin}
                 t={t}
               />
             ) : (

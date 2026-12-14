@@ -82,6 +82,26 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       mfaSetupSuccess:
         'Secreto TOTP generado. Regístralo en tu app autenticadora y valida un código de 6 dígitos.',
       mfaVerifySuccess: 'Sesión verificada con MFA (TOTP).',
+      googleLocalFallbackHint:
+        'Google Sign-In no está configurado todavía en este entorno; puedes crear cuenta o iniciar sesión localmente con usuario, correo y contraseña.',
+      mailDevPreviewHint:
+        'Modo desarrollo de correo activo: al solicitar recuperación verás un token local en pantalla para probar el flujo completo sin servidor SMTP.',
+      mailUnconfiguredHint:
+        'El servicio de correo externo aún no está configurado en el servidor. Puedes usar un token emitido o contactar al administrador.',
+      passwordPolicyHint:
+        'Usa al menos 12 caracteres (frases largas recomendadas) y confirma tu contraseña exactamente igual.',
+      validationUsername:
+        'El usuario debe tener entre 3 y 32 caracteres (solo letras, números, punto, guion o guion bajo).',
+      validationEmail: 'Ingresa un correo electrónico válido.',
+      validationPasswordLength: 'La contraseña debe tener entre 12 y 128 caracteres.',
+      validationConflict:
+        'Ese nombre de usuario o correo electrónico ya está registrado. Intenta iniciar sesión o usa otro identificador.',
+      hubTitle: 'Tu aventura en PERCEPTRON',
+      hubSubtitle: 'Protagonista activo: {{name}} · Progreso vinculado a tu cuenta.',
+      hubStartAdventure: 'Comenzar aventura',
+      hubContinue: 'Continuar partida',
+      hubCustomizeCharacter: 'Crear o editar personaje',
+      hubAdminPanel: 'Panel de Administración',
     },
     continueScreen: {
       serverSyncEnabled: 'Guardado en servidor activo (sincronización automática)',
@@ -217,6 +237,26 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       mfaSetupSuccess:
         'TOTP secret generated. Add it to your authenticator app and enter a 6-digit code.',
       mfaVerifySuccess: 'Session verified with MFA (TOTP).',
+      googleLocalFallbackHint:
+        'Google Sign-In is not configured in this environment yet; you can register or sign in locally with username, email, and password.',
+      mailDevPreviewHint:
+        'Development mail preview is active: requesting recovery will show a local preview token on screen so you can test the full reset flow without SMTP.',
+      mailUnconfiguredHint:
+        'External mail delivery is not configured on the server yet. You can still use an issued token or contact an administrator.',
+      passwordPolicyHint:
+        'Use at least 12 characters (passphrases recommended) and match the confirmation field.',
+      validationUsername:
+        'Username must be 3–32 characters using only letters, digits, ., _, or -.',
+      validationEmail: 'Please enter a valid email address.',
+      validationPasswordLength: 'Password must be between 12 and 128 characters long.',
+      validationConflict:
+        'That username or email is already registered. Try signing in or choose a different identifier.',
+      hubTitle: 'Your PERCEPTRON Adventure',
+      hubSubtitle: 'Active protagonist: {{name}} · Progress linked to your account.',
+      hubStartAdventure: 'Start adventure',
+      hubContinue: 'Continue game',
+      hubCustomizeCharacter: 'Create or edit character',
+      hubAdminPanel: 'Admin Panel',
     },
     continueScreen: {
       serverSyncEnabled: 'Server save sync enabled (automatic)',
@@ -351,6 +391,26 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       mfaSetupSuccess:
         'Segredo TOTP gerado. Adicione no aplicativo autenticador e valide um código de 6 dígitos.',
       mfaVerifySuccess: 'Sessão verificada com MFA (TOTP).',
+      googleLocalFallbackHint:
+        'O Google Sign-In ainda não está configurado neste ambiente; você pode criar conta ou entrar localmente com usuário, e-mail e senha.',
+      mailDevPreviewHint:
+        'Modo de prévia local de e-mail ativo: ao solicitar recuperação, um token aparecerá na tela para testar o fluxo completo sem SMTP.',
+      mailUnconfiguredHint:
+        'O serviço externo de e-mail ainda não está configurado no servidor. Você ainda pode usar um token emitido ou falar com um administrador.',
+      passwordPolicyHint:
+        'Use pelo menos 12 caracteres (frases longas recomendadas) e confirme a senha exatamente igual.',
+      validationUsername:
+        'O nome de usuário deve ter entre 3 e 32 caracteres (apenas letras, números, ., _ ou -).',
+      validationEmail: 'Informe um endereço de e-mail válido.',
+      validationPasswordLength: 'A senha deve ter entre 12 e 128 caracteres.',
+      validationConflict:
+        'Este nome de usuário ou e-mail já está cadastrado. Tente entrar ou use outro identificador.',
+      hubTitle: 'Sua aventura em PERCEPTRON',
+      hubSubtitle: 'Protagonista ativo: {{name}} · Progresso vinculado à sua conta.',
+      hubStartAdventure: 'Iniciar aventura',
+      hubContinue: 'Continuar partida',
+      hubCustomizeCharacter: 'Criar ou editar personagem',
+      hubAdminPanel: 'Painel Administrativo',
     },
     continueScreen: {
       serverSyncEnabled: 'Sincronização no servidor ativa (automática)',
@@ -485,6 +545,25 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       mfaSetupSuccess:
         'TOTP シークレットを生成しました。認証アプリに登録し、6桁コードを入力してください。',
       mfaVerifySuccess: 'MFA (TOTP) でセッションを確認しました。',
+      googleLocalFallbackHint:
+        'この環境では Google ログインが未設定です。ユーザー名・メールアドレス・パスワードでローカル登録およびログインを行えます。',
+      mailDevPreviewHint:
+        '開発用メールプレビューが有効です。復旧をリクエストすると画面上にテスト用トークンが表示されます。',
+      mailUnconfiguredHint:
+        '外部メール配信はまだ設定されていません。発行済みトークンを使用するか管理者にお問い合わせください。',
+      passwordPolicyHint:
+        '12文字以上（パスフレーズ推奨）で入力し、確認用パスワードと一致させてください。',
+      validationUsername: 'ユーザー名は3〜32文字の半角英数字と . _ - のみ使用できます。',
+      validationEmail: '有効なメールアドレスを入力してください。',
+      validationPasswordLength: 'パスワードは12〜128文字で入力してください。',
+      validationConflict:
+        'このユーザー名またはメールアドレスはすでに登録されています。ログインするか別のIDをお試しください。',
+      hubTitle: 'PERCEPTRON の冒険',
+      hubSubtitle: '現在の主人公: {{name}} ・進行状況はこのアカウントに保存されます。',
+      hubStartAdventure: '冒険をはじめる',
+      hubContinue: 'つづきから遊ぶ',
+      hubCustomizeCharacter: 'キャラクターを作成・編集',
+      hubAdminPanel: '管理パネル',
     },
     continueScreen: {
       serverSyncEnabled: 'サーバー保存同期が有効（自動）',
@@ -617,6 +696,26 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       mfaVerifyCta: 'MFA सत्यापित करें',
       mfaSetupSuccess: 'TOTP सीक्रेट बन गया। इसे ऑथेंटिकेटर ऐप में जोड़ें और 6-अंकीय कोड दर्ज करें।',
       mfaVerifySuccess: 'MFA (TOTP) के साथ सत्र सत्यापित हुआ।',
+      googleLocalFallbackHint:
+        'इस वातावरण में Google साइन-इन अभी कॉन्फ़िगर नहीं है; आप उपयोगकर्ता नाम, ईमेल और पासवर्ड से स्थानीय रूप से खाता बना सकते हैं या लॉगिन कर सकते हैं।',
+      mailDevPreviewHint:
+        'डेवलपमेंट मेल प्रीव्यू सक्रिय है: रिकवरी अनुरोध करने पर परीक्षण के लिए स्क्रीन पर स्थानीय टोकन दिखाई देगा।',
+      mailUnconfiguredHint:
+        'सर्वर पर बाहरी मेल सेवा अभी कॉन्फ़िगर नहीं है। आप जारी टोकन का उपयोग कर सकते हैं या प्रशासक से संपर्क कर सकते हैं।',
+      passwordPolicyHint:
+        'कम से कम 12 अक्षरों का पासवर्ड उपयोग करें और पुष्टि फ़ील्ड में वही पासवर्ड लिखें।',
+      validationUsername:
+        'उपयोगकर्ता नाम 3 से 32 अक्षरों का होना चाहिए (केवल अक्षर, अंक, ., _ या -)।',
+      validationEmail: 'कृपया एक मान्य ईमेल पता दर्ज करें।',
+      validationPasswordLength: 'पासवर्ड 12 से 128 अक्षरों के बीच होना चाहिए।',
+      validationConflict:
+        'यह उपयोगकर्ता नाम या ईमेल पहले से पंजीकृत है। लॉगिन करने का प्रयास करें या दूसरा नाम चुनें।',
+      hubTitle: 'PERCEPTRON में आपका अभियान',
+      hubSubtitle: 'सक्रिय पात्र: {{name}} · प्रगति आपके खाते से जुड़ी है।',
+      hubStartAdventure: 'अभियान शुरू करें',
+      hubContinue: 'खेल जारी रखें',
+      hubCustomizeCharacter: 'पात्र बनाएँ या संपादित करें',
+      hubAdminPanel: 'प्रशासन पैनल',
     },
     continueScreen: {
       serverSyncEnabled: 'सर्वर सेव सिंक सक्रिय (स्वचालित)',

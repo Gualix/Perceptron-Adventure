@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  Compass,
   Eye,
   EyeOff,
+  FolderOpen,
+  Info,
   KeyRound,
   LogOut,
   MailCheck,
+  Shield,
   ShieldCheck,
+  UserRound,
 } from 'lucide-react';
+import type { AuthCapabilitiesResponse } from '../../../packages/contracts/src/index';
+import { isAdminStaffRole } from '../../core/adminAccess';
 import type { LocaleCode } from '../../core/i18n';
 import {
   createApiAuthService,
@@ -18,6 +25,9 @@ import {
 import { clearPrivateLocalCache } from '../../adapters/saveRepository';
 import { TactileButton } from '../ui/TactileFrame';
 
+const USERNAME_PATTERN = /^[a-zA-Z0-9._-]{3,32}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 interface RealAccountPanelProps {
   readonly apiBaseUrl: string;
   readonly locale: LocaleCode;
@@ -25,6 +35,10 @@ interface RealAccountPanelProps {
   readonly initialRecoveryToken?: string | null;
   readonly initialVerifyEmailToken?: string | null;
   readonly onSessionChanged?: (user: RealAuthUser | null) => void;
+  readonly onOpenCreator?: () => void;
+  readonly onStartAdventure?: () => void;
+  readonly onOpenContinue?: () => void;
+  readonly onOpenAdmin?: () => void;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
 
@@ -67,12 +81,17 @@ export function RealAccountPanel({
   initialRecoveryToken,
   initialVerifyEmailToken,
   onSessionChanged,
+  onOpenCreator,
+  onStartAdventure,
+  onOpenContinue,
+  onOpenAdmin,
   t,
 }: RealAccountPanelProps) {
   const authApi = useMemo(() => createApiAuthService(apiBaseUrl), [apiBaseUrl]);
   const [activeTab, setActiveTab] = useState<AuthFlowKind>(
     initialRecoveryToken ? 'recovery' : (initialTab ?? 'login')
   );
+  const [capabilities, setCapabilities] = useState<AuthCapabilitiesResponse | null>(null);
   const [user, setUser] = useState<RealAuthUser | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -120,10 +139,16 @@ export function RealAccountPanel({
           }
         }
       }
-      const res = await authApi.getSession();
-      if (active && res.ok && res.data) {
-        setUser(res.data);
-        onSessionChangedRef.current?.(res.data);
+      const [capRes, sessionRes] = await Promise.all([
+        authApi.getCapabilities(),
+        authApi.getSession(),
+      ]);
+      if (active && capRes.ok && capRes.data) {
+        setCapabilities(capRes.data);
+      }
+      if (active && sessionRes.ok && sessionRes.data) {
+        setUser(sessionRes.data);
+        onSessionChangedRef.current?.(sessionRes.data);
       }
     })();
     return () => {
@@ -258,18 +283,36 @@ export function RealAccountPanel({
         setPassword('');
         setStatusMessage(t('accountReal.loginSuccess', { username: res.data.username }));
       } else if (activeTab === 'register') {
+        const trimmedUsername = username.trim();
+        const trimmedEmail = recoveryEmail.trim();
+        if (!USERNAME_PATTERN.test(trimmedUsername)) {
+          setErrorMessage(t('accountReal.validationUsername'));
+          return;
+        }
+        if (!EMAIL_PATTERN.test(trimmedEmail)) {
+          setErrorMessage(t('accountReal.validationEmail'));
+          return;
+        }
+        if (password.length < 12 || password.length > 128) {
+          setErrorMessage(t('accountReal.validationPasswordLength'));
+          return;
+        }
         if (password !== confirmPassword) {
           setErrorMessage(t('accountReal.passwordMismatch'));
           return;
         }
         const res = await authApi.register({
-          username: username.trim(),
+          username: trimmedUsername,
           password,
-          recoveryEmail: recoveryEmail.trim() || undefined,
+          recoveryEmail: trimmedEmail,
           locale,
         });
         if (!res.ok || !res.data) {
-          setErrorMessage(res.errorMessage ?? 'Registration failed.');
+          setErrorMessage(
+            res.errorCode === 'ACCOUNT_CONFLICT'
+              ? t('accountReal.validationConflict')
+              : (res.errorMessage ?? 'Registration failed.')
+          );
           return;
         }
         syncUserState(res.data);
@@ -449,6 +492,72 @@ export function RealAccountPanel({
           </TactileButton>
         </div>
 
+        {/* Post-Login Cozy Adventure Hub */}
+        {onOpenCreator || onStartAdventure || onOpenContinue || onOpenAdmin ? (
+          <div className="glass-subcard p-4 space-y-3" data-testid="post-login-hub">
+            <div className="space-y-0.5">
+              <p className="text-xs sm:text-sm font-bold text-[var(--ink-primary)]">
+                {t('accountReal.hubTitle')}
+              </p>
+              <p className="text-xs text-[var(--ink-muted)]">
+                {t('accountReal.hubSubtitle', {
+                  name: user.profile.protagonistName || 'Mito',
+                })}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {onStartAdventure ? (
+                <TactileButton
+                  type="button"
+                  variant="primary"
+                  onClick={onStartAdventure}
+                  data-testid="hub-start-adventure-btn"
+                  className="w-full justify-center"
+                >
+                  <Compass className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('accountReal.hubStartAdventure')}</span>
+                </TactileButton>
+              ) : null}
+              {onOpenContinue ? (
+                <TactileButton
+                  type="button"
+                  variant="wood"
+                  onClick={onOpenContinue}
+                  data-testid="hub-continue-btn"
+                  className="w-full justify-center"
+                >
+                  <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('accountReal.hubContinue')}</span>
+                </TactileButton>
+              ) : null}
+              {onOpenCreator ? (
+                <TactileButton
+                  type="button"
+                  variant="stone"
+                  onClick={onOpenCreator}
+                  data-testid="hub-creator-btn"
+                  className="w-full justify-center"
+                >
+                  <UserRound className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('accountReal.hubCustomizeCharacter')}</span>
+                </TactileButton>
+              ) : null}
+              {onOpenAdmin && isAdminStaffRole(user.role) ? (
+                <TactileButton
+                  type="button"
+                  variant="stone"
+                  onClick={onOpenAdmin}
+                  data-testid="hub-admin-btn"
+                  className="w-full justify-center"
+                >
+                  <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{t('accountReal.hubAdminPanel')}</span>
+                </TactileButton>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
         {/* Email verification flow for unverified accounts (also verifies ADMIN_EMAIL) */}
         {user.email && !user.recoveryEmailVerified ? (
           <div className="glass-subcard p-4 space-y-3">
@@ -617,12 +726,16 @@ export function RealAccountPanel({
       </div>
 
       {/* Google OAuth 2.0 Primary Sign-In */}
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         <TactileButton
           type="button"
           variant="stone"
           onClick={() => void handleGoogleSignIn()}
-          disabled={busy || googleBusy}
+          disabled={
+            busy ||
+            googleBusy ||
+            (capabilities !== null && !capabilities.googleOAuthConfigured)
+          }
           data-testid="google-oauth-btn"
           className="w-full justify-center"
         >
@@ -631,6 +744,19 @@ export function RealAccountPanel({
             {googleBusy ? t('accountReal.googleOpening') : t('accountReal.googleCta')}
           </span>
         </TactileButton>
+
+        {capabilities && !capabilities.googleOAuthConfigured ? (
+          <p
+            data-testid="google-oauth-status-hint"
+            className="flex items-start gap-2 rounded-xl border border-[var(--panel-divider)] bg-[var(--surface-glass-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink-muted)]"
+          >
+            <Info
+              className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[var(--accent-sky)]"
+              aria-hidden="true"
+            />
+            <span>{t('accountReal.googleLocalFallbackHint')}</span>
+          </p>
+        ) : null}
 
         <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-muted)]">
           <span className="h-px flex-1 bg-[var(--panel-divider)]" />
@@ -711,11 +837,12 @@ export function RealAccountPanel({
                 htmlFor="e10-recovery-email"
                 className="block text-xs font-bold uppercase tracking-[0.1em] text-[var(--accent-sky)] mb-1.5"
               >
-                {t('accountReal.recoveryEmailOptionalLabel')}
+                {t('accountReal.recoveryEmailLabel')}
               </label>
               <input
                 id="e10-recovery-email"
                 type="email"
+                required
                 autoComplete="email"
                 value={recoveryEmail}
                 placeholder={t('accountReal.recoveryEmailPlaceholder')}
@@ -728,6 +855,22 @@ export function RealAccountPanel({
 
         {activeTab === 'recovery' ? (
           <>
+            {capabilities && !capabilities.mailConfigured ? (
+              <p
+                data-testid="mail-status-hint"
+                className="flex items-start gap-2 rounded-xl border border-[var(--panel-divider)] bg-[var(--surface-glass-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ink-muted)]"
+              >
+                <Info
+                  className="h-3.5 w-3.5 mt-0.5 shrink-0 text-[var(--accent-gold)]"
+                  aria-hidden="true"
+                />
+                <span>
+                  {capabilities.mailMode === 'dev-preview'
+                    ? t('accountReal.mailDevPreviewHint')
+                    : t('accountReal.mailUnconfiguredHint')}
+                </span>
+              </p>
+            ) : null}
             {recoveryMode === 'request' ? (
               <div>
                 <label
@@ -843,6 +986,9 @@ export function RealAccountPanel({
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   className="glass-input w-full min-h-[46px] px-4 py-2.5 text-sm font-medium"
                 />
+                <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
+                  {t('accountReal.passwordPolicyHint')}
+                </p>
               </div>
             ) : null}
           </div>

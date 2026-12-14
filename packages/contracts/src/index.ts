@@ -249,6 +249,14 @@ export const GoogleAuthUrlResponseSchema = z.object({
 });
 export type GoogleAuthUrlResponse = z.infer<typeof GoogleAuthUrlResponseSchema>;
 
+export const AuthCapabilitiesResponseSchema = z.object({
+  googleOAuthConfigured: z.boolean(),
+  mailConfigured: z.boolean(),
+  mailMode: z.enum(['configured', 'dev-preview', 'unconfigured']),
+  registrationsAllowed: z.boolean(),
+});
+export type AuthCapabilitiesResponse = z.infer<typeof AuthCapabilitiesResponseSchema>;
+
 export const MfaSetupResponseSchema = z.object({
   otpauthUri: z.string().startsWith('otpauth://totp/'),
   manualSecret: z.string().min(16),

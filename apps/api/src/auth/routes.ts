@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import {
   AdminGuardResponseSchema,
+  AuthCapabilitiesResponseSchema,
   AuthSessionResponseSchema,
   EmailVerifyConfirmSchema,
   GenericActionResponseSchema,
@@ -234,6 +235,30 @@ export function registerAuthRoutes(
       throw error;
     }
   });
+
+  // --- Public Auth Capabilities (zero secrets; informs UI about Google OAuth & Mail state) ---
+  app.get(
+    '/api/v1/auth/capabilities',
+    { config: authRateLimit },
+    async (_request, reply) => {
+      const worldSettings = await getGlobalWorldSettings(db);
+      const mailConfigured = mailer.mode === 'resend' || mailer.mode === 'brevo';
+      const mailMode = mailConfigured
+        ? 'configured'
+        : mailer.mode === 'dev-preview' || mailer.mode === 'memory-test'
+          ? 'dev-preview'
+          : 'unconfigured';
+
+      return reply.code(200).send(
+        AuthCapabilitiesResponseSchema.parse({
+          googleOAuthConfigured: isGoogleOAuthConfigured(config),
+          mailConfigured,
+          mailMode,
+          registrationsAllowed: worldSettings.value.allowNewRegistrations,
+        })
+      );
+    }
+  );
 
   // --- Google OAuth 2.0 Popup Flow (PKCE + Browser-Bound Nonce State) ---
   app.get(
