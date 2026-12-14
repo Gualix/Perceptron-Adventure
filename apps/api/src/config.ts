@@ -52,6 +52,7 @@ export interface ApiConfig {
   readonly corsOrigin: string;
   readonly allowedOrigins: readonly string[];
   readonly databaseUrl: string | undefined;
+  readonly ignoredPreviewDockerDatabaseUrl: boolean;
   readonly databaseSsl: DatabaseSslMode;
   readonly databasePoolMax: number;
   readonly pgliteDataDir: string | undefined;
@@ -111,6 +112,16 @@ function sanitizeDevOptional(
   return value.trim();
 }
 
+export function isPreviewSandboxEnvironment(
+  env: Record<string, string | undefined>
+): boolean {
+  if (typeof env.APPLET_ID === 'string' && env.APPLET_ID.trim().length > 0) {
+    return true;
+  }
+  const appUrl = env.APP_URL?.trim().toLowerCase() ?? '';
+  return /^https:\/\/ais-(?:dev|pre)-[^/]+\.run\.app(?:\/|$)/.test(appUrl);
+}
+
 function isDockerComposeDevTemplateUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
@@ -128,6 +139,7 @@ export function parseApiConfig(
 ): ApiConfig {
   const rawNodeEnv = env.NODE_ENV?.trim();
   const isDev = rawNodeEnv !== 'production' && rawNodeEnv !== 'test';
+  const isPreviewSandbox = isDev && isPreviewSandboxEnvironment(env);
 
   const rawDatabaseSsl = sanitizeDevOptional(env.DATABASE_SSL, isDev);
   const safeDatabaseSsl =
@@ -143,7 +155,7 @@ export function parseApiConfig(
 
   const trimmedDatabaseUrl = env.DATABASE_URL?.trim();
   const isUnconfiguredDbPlaceholder =
-    isDev &&
+    isPreviewSandbox &&
     trimmedDatabaseUrl !== undefined &&
     (isPlaceholderValue(trimmedDatabaseUrl) ||
       /CHANGE_ME|LOCAL_DEV_ONLY/i.test(trimmedDatabaseUrl) ||
@@ -264,6 +276,7 @@ export function parseApiConfig(
     corsOrigin,
     allowedOrigins,
     databaseUrl: parsed.DATABASE_URL,
+    ignoredPreviewDockerDatabaseUrl: Boolean(isUnconfiguredDbPlaceholder),
     databaseSsl: parsed.DATABASE_SSL ?? defaultSsl,
     databasePoolMax: parsed.DATABASE_POOL_MAX,
     pgliteDataDir: parsed.PGLITE_DATA_DIR,

@@ -72,7 +72,7 @@ describe('Server Persistence, Google OAuth, Strict Production DB, RBAC & Admin S
       /Failed to connect to production PostgreSQL database/
     );
 
-    // Development with an unreachable DATABASE_URL MUST fail immediately (zero silent switch to PGlite)
+    // Development with an unreachable real DATABASE_URL MUST fail immediately (zero silent switch to PGlite)
     const unreachableDevPgConfig = parseApiConfig({
       NODE_ENV: 'development',
       DATABASE_URL: 'postgres://invalid:invalid@127.0.0.1:1/nonexistent_dev_db',
@@ -83,6 +83,60 @@ describe('Server Persistence, Google OAuth, Strict Production DB, RBAC & Admin S
       async () => resolveServerDatabaseClient(unreachableDevPgConfig),
       /Refusing silent fallback to PGlite/
     );
+
+    // Local / Docker Compose dev (NO preview sandbox marker) MUST NEVER ignore postgres:5432/perceptron_dev
+    const localDockerComposeConfig = parseApiConfig({
+      NODE_ENV: 'development',
+      DATABASE_URL:
+        'postgres://perceptron_app:CHANGE_ME_LOCAL_DEV_ONLY@postgres:5432/perceptron_dev',
+      APP_URL: 'http://localhost:3000',
+    });
+    assert.equal(localDockerComposeConfig.ignoredPreviewDockerDatabaseUrl, false);
+    assert.ok(
+      localDockerComposeConfig.databaseUrl?.includes('postgres:5432/perceptron_dev'),
+      'Local Docker Compose DATABASE_URL must remain intact outside preview sandbox'
+    );
+    await assert.rejects(
+      async () => resolveServerDatabaseClient(localDockerComposeConfig),
+      /Refusing silent fallback to PGlite/
+    );
+
+    // Preview sandbox (APPLET_ID or ais-dev-*.run.app) ignores ONLY the provisional Docker template
+    const previewTemplateConfig = parseApiConfig({
+      NODE_ENV: 'development',
+      APPLET_ID: 'preview-applet-test-id',
+      DATABASE_URL:
+        'postgres://perceptron_app:CHANGE_ME_LOCAL_DEV_ONLY@postgres:5432/perceptron_dev',
+      APP_URL: 'https://ais-dev-example-123.us-east1.run.app',
+    });
+    assert.equal(previewTemplateConfig.ignoredPreviewDockerDatabaseUrl, true);
+    assert.equal(previewTemplateConfig.databaseUrl, undefined);
+
+    // Preview sandbox with a REAL non-template PostgreSQL URL MUST NOT ignore it and MUST fail closed if unreachable
+    const previewRealPgConfig = parseApiConfig({
+      NODE_ENV: 'development',
+      APPLET_ID: 'preview-applet-test-id',
+      DATABASE_URL: 'postgres://linode_app:real_secret_pw@127.0.0.1:1/perceptron_staging',
+      APP_URL: 'https://ais-dev-example-123.us-east1.run.app',
+    });
+    assert.equal(previewRealPgConfig.ignoredPreviewDockerDatabaseUrl, false);
+    await assert.rejects(
+      async () => resolveServerDatabaseClient(previewRealPgConfig),
+      /Refusing silent fallback to PGlite/
+    );
+
+    // Production MUST NEVER ignore DATABASE_URL even if preview markers are present
+    const prodWithPreviewMarkerConfig = parseApiConfig({
+      NODE_ENV: 'production',
+      APPLET_ID: 'preview-applet-test-id',
+      DATABASE_URL:
+        'postgres://perceptron_app:CHANGE_ME_LOCAL_DEV_ONLY@postgres:5432/perceptron_dev',
+      CORS_ORIGIN: 'https://perceptron.example.com',
+      APP_URL: 'https://perceptron.example.com',
+      AUTH_ENCRYPTION_KEY: 'a9f4c2e1b8d7063591f2a4c6e8b0d2f4a6c8e0b2d4f6a8c0',
+    });
+    assert.equal(prodWithPreviewMarkerConfig.ignoredPreviewDockerDatabaseUrl, false);
+    assert.ok(prodWithPreviewMarkerConfig.databaseUrl);
   });
 
   it('reports explicit database engine and storageMode in /api/health without leaking secrets', async () => {

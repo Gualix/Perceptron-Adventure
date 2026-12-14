@@ -135,6 +135,12 @@ async function startUnifiedServer(): Promise<void> {
     assertSafeProductionConfig(config);
   }
 
+  if (config.ignoredPreviewDockerDatabaseUrl) {
+    console.warn(
+      '[perceptron] Preview sandbox detected: ignoring provisional Docker Compose DATABASE_URL template and using persistent PGlite.'
+    );
+  }
+
   const db = await resolveServerDatabaseClient(config);
   const engineLabel = db.engine === 'pg' ? 'PostgreSQL' : 'PGlite';
   const storageMode =
