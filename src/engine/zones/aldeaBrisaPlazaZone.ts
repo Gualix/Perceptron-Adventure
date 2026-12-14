@@ -218,7 +218,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     bucket.push(geo);
   };
 
-  // --- 5a. Five Distinct Costa Rican Village Houses (Casa de Mito + 4 Unique Architectural Styles) ---
+  // --- 5a. Five Distinct Cozy Low Poly Village Houses (Aldea Brisa · Casas, 9-point grounded) ---
   const villageHouses: readonly AldeaDistinctHouseSpec[] = [
     {
       id: 'casa_mito',
@@ -228,6 +228,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       z: -2.0,
       rotY: 1.38,
       palette: ALDEA_HOUSE_PALETTES.mito_cottage,
+      groundHeightAt: computeGroundHeight,
     },
     {
       id: 'casa_nw_mirador',
@@ -237,6 +238,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       z: -8.8,
       rotY: 0.42,
       palette: ALDEA_HOUSE_PALETTES.two_story_mirador,
+      groundHeightAt: computeGroundHeight,
     },
     {
       id: 'casa_e_taller',
@@ -246,6 +248,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       z: -1.6,
       rotY: -1.25,
       palette: ALDEA_HOUSE_PALETTES.artisan_workshop,
+      groundHeightAt: computeGroundHeight,
     },
     {
       id: 'casa_ne_pergola',
@@ -255,6 +258,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       z: -7.4,
       rotY: -0.68,
       palette: ALDEA_HOUSE_PALETTES.garden_pergola,
+      groundHeightAt: computeGroundHeight,
     },
     {
       id: 'casa_se_patio_l',
@@ -264,6 +268,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       z: 9.6,
       rotY: -0.32,
       palette: ALDEA_HOUSE_PALETTES.l_shaped_courtyard,
+      groundHeightAt: computeGroundHeight,
     },
   ];
   for (const houseSpec of villageHouses) {

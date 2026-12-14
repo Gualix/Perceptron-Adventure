@@ -443,43 +443,41 @@ export function appendCozyStoneFoundationAndStairs(
     COZY_ARCH_PALETTE.stoneDark,
   ] as const;
 
-  const courseRows = 2;
+  const courseRows = 1;
   for (let row = 0; row < courseRows; row += 1) {
-    const ry = -0.17 - row * 0.22;
-    const blockH = 0.19;
+    const ry = -0.22;
+    const blockH = 0.28;
     // Front & Back courses
-    const countX = Math.max(3, Math.round(width / 0.68));
+    const countX = Math.max(2, Math.round(width / 1.35));
     const stepX = width / countX;
     for (let i = 0; i < countX; i += 1) {
-      const bx = -width * 0.5 + (i + 0.5) * stepX + (row % 2 === 0 ? 0 : 0.08);
-      if (Math.abs(bx) > width * 0.5 - 0.12) continue;
+      const bx = -width * 0.5 + (i + 0.5) * stepX;
       const bw = stepX * 0.88;
-      const tone = stoneTones[(i + row * 2) % stoneTones.length];
+      const tone = stoneTones[i % stoneTones.length];
       b.pushBox(bw, blockH, 0.12, tone, bx, ry, depth * 0.5 + 0.15);
       b.pushBox(
         bw,
         blockH,
         0.12,
-        stoneTones[(i + row + 1) % stoneTones.length],
+        stoneTones[(i + 1) % stoneTones.length],
         bx,
         ry,
         -(depth * 0.5 + 0.15)
       );
     }
     // Left & Right courses
-    const countZ = Math.max(3, Math.round(depth / 0.68));
+    const countZ = Math.max(2, Math.round(depth / 1.35));
     const stepZ = depth / countZ;
     for (let j = 0; j < countZ; j += 1) {
-      const bz = -depth * 0.5 + (j + 0.5) * stepZ + (row % 2 === 0 ? 0 : 0.08);
-      if (Math.abs(bz) > depth * 0.5 - 0.12) continue;
+      const bz = -depth * 0.5 + (j + 0.5) * stepZ;
       const bd = stepZ * 0.88;
-      const tone = stoneTones[(j + row) % stoneTones.length];
+      const tone = stoneTones[j % stoneTones.length];
       b.pushBox(0.12, blockH, bd, tone, -(width * 0.5 + 0.15), ry, bz);
       b.pushBox(
         0.12,
         blockH,
         bd,
-        stoneTones[(j + row + 2) % stoneTones.length],
+        stoneTones[(j + 2) % stoneTones.length],
         width * 0.5 + 0.15,
         ry,
         bz
@@ -770,9 +768,9 @@ export function appendCozyShingledRoof(
       0.018
     );
 
-    // Sculpted staggered shingle rows laid cleanly ON TOP of the deck
-    const rowCount = Math.max(4, Math.min(7, Math.round(slopeLen / 0.52)));
-    const tileCols = Math.max(5, Math.min(10, Math.round(roofLenZ / 0.62)));
+    // Sculpted staggered shingle rows laid cleanly ON TOP of the deck (chunky Cozy proportions)
+    const rowCount = Math.max(3, Math.min(4, Math.round(slopeLen / 0.78)));
+    const tileCols = Math.max(3, Math.min(5, Math.round(roofLenZ / 1.05)));
     const rowStep = slopeLen / rowCount;
     const colStep = roofLenZ / tileCols;
 
@@ -881,14 +879,14 @@ export function appendCozyThatchedRoof(
       0.035
     );
     // Thick organic overlapping straw bundles along eaves & mid-slope
-    const bundleCount = 7;
+    const bundleCount = 5;
     for (let i = 0; i < bundleCount; i += 1) {
-      const bz = -roofLenZ * 0.44 + (i / (bundleCount - 1)) * (roofLenZ * 0.88);
+      const bz = -roofLenZ * 0.42 + (i / (bundleCount - 1)) * (roofLenZ * 0.84);
       const wave = Math.sin(i * 1.35) * 0.06;
       const eaveX = side * (halfRun - 0.18);
       const eaveY = peakY - (halfRun - 0.18) * Math.tan(slopeAngle) + 0.04 + wave;
       b.push(
-        new THREE.DodecahedronGeometry(0.32, 0),
+        new THREE.OctahedronGeometry(0.36, 0),
         i % 2 === 0 ? palette.altB : palette.altA,
         eaveX,
         eaveY,
@@ -1084,14 +1082,14 @@ export function appendCozyDormer(
     winZ + fz * 0.06
   );
   b.push(
-    new THREE.DodecahedronGeometry(0.11, 0),
+    new THREE.OctahedronGeometry(0.12, 0),
     COZY_ARCH_PALETTE.rosePink,
     options.lx - 0.14,
     options.baseY + 0.24,
     winZ + fz * 0.1
   );
   b.push(
-    new THREE.DodecahedronGeometry(0.1, 0),
+    new THREE.OctahedronGeometry(0.11, 0),
     COZY_ARCH_PALETTE.flowerYellow,
     options.lx + 0.14,
     options.baseY + 0.23,
@@ -1150,11 +1148,11 @@ export function appendCozyArchedDoor(
 
   const archCenterY = h * 0.7;
   const archR = w * 0.54;
-  for (let i = 0; i < 7; i += 1) {
-    const a = (i / 6) * Math.PI;
+  for (let i = 0; i < 5; i += 1) {
+    const a = (i / 4) * Math.PI;
     const vx = Math.cos(a) * archR;
     const vy = archCenterY + Math.sin(a) * (w * 0.44);
-    const stone = new THREE.BoxGeometry(0.22, 0.18, 0.22);
+    const stone = new THREE.BoxGeometry(0.26, 0.18, 0.22);
     stone.rotateZ(a - Math.PI * 0.5);
     pushLocal(
       stone,
@@ -1171,7 +1169,7 @@ export function appendCozyArchedDoor(
     w * 0.47,
     w * 0.47,
     0.12,
-    10,
+    6,
     1,
     false,
     0,
@@ -1341,7 +1339,7 @@ export function appendCozyWindowWithFlowerbox(
     for (let i = 0; i < bloomCount; i += 1) {
       const fx = -w * 0.34 + (i / (bloomCount - 1)) * (w * 0.68);
       const tone = i === 1 ? COZY_ARCH_PALETTE.flowerYellow : flowerHex;
-      pushLocal(new THREE.DodecahedronGeometry(0.11, 0), tone, fx, -h * 0.5 + 0.01, 0.18);
+      pushLocal(new THREE.OctahedronGeometry(0.12, 0), tone, fx, -h * 0.5 + 0.01, 0.18);
     }
   }
 }
@@ -1449,17 +1447,17 @@ export function appendCozyClimbingVines(
           ? COZY_ARCH_PALETTE.flowerYellow
           : COZY_ARCH_PALETTE.vineBright;
 
-  const steps = Math.max(4, Math.round(options.length / 0.34));
+  const steps = Math.max(3, Math.round(options.length / 0.48));
   for (let i = 0; i < steps; i += 1) {
     const t = i / Math.max(1, steps - 1);
     const sway = Math.sin(i * 1.45) * 0.14;
     const vx = options.lx + sway;
     const vy = options.startY - t * options.length;
-    const radius = 0.15 + (1 - t) * 0.06;
-    b.push(new THREE.DodecahedronGeometry(radius, 0), leafHex, vx, vy, options.lz);
+    const radius = 0.16 + (1 - t) * 0.06;
+    b.push(new THREE.OctahedronGeometry(radius, 0), leafHex, vx, vy, options.lz);
     if (i % 2 === 1) {
       b.push(
-        new THREE.DodecahedronGeometry(radius * 0.68, 0),
+        new THREE.OctahedronGeometry(radius * 0.72, 0),
         blossomHex,
         vx + (i % 4 === 1 ? 0.09 : -0.09),
         vy - 0.04,
@@ -1559,7 +1557,7 @@ export function appendCozyPerimeterGarden(
   for (let i = 0; i < shrubCoords.length; i += 1) {
     const [sx, sz, sc] = shrubCoords[i]!;
     b.pushOnGround(
-      new THREE.DodecahedronGeometry(0.38 * sc, 0),
+      new THREE.OctahedronGeometry(0.42 * sc, 0),
       i % 2 === 0 ? COZY_ARCH_PALETTE.bushMid : COZY_ARCH_PALETTE.bushLight,
       sx,
       0.22 * sc,
@@ -1567,14 +1565,14 @@ export function appendCozyPerimeterGarden(
       i * 0.9
     );
     b.pushOnGround(
-      new THREE.DodecahedronGeometry(0.14 * sc, 0),
+      new THREE.OctahedronGeometry(0.15 * sc, 0),
       i % 2 === 0 ? flowerHex : COZY_ARCH_PALETTE.flowerYellow,
       sx + 0.14,
       0.42 * sc,
       sz + 0.12
     );
     b.pushOnGround(
-      new THREE.DodecahedronGeometry(0.22 * sc, 0),
+      new THREE.OctahedronGeometry(0.24 * sc, 0),
       COZY_ARCH_PALETTE.stoneMid,
       sx - 0.26,
       0.08,
