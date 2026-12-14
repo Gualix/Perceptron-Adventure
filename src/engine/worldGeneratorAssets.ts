@@ -25,6 +25,7 @@ import type {
   AnimalPlacement,
   BridgePlacement,
   FenceSegmentPlacement,
+  HouseArchitectureStyle,
   HousePlacement,
   PathPolyline,
   RiverBranchLayout,
@@ -45,17 +46,17 @@ import {
 } from './cozyAquaticCatalog';
 import {
   appendTransformedColoredGeo,
-  buildCozyFlowerPlanterGeometry,
-  buildCozyGableHalfTimberGeometry,
   buildCozyMilkCanPairGeometry,
   buildCozyPastureShelterGeometry,
   buildCozyRaisedCropBedGeometry,
-  buildCozyStripedAwningGeometry,
-  buildCozySwallowtailBannerGeometry,
-  buildCozyWallTimberFrameGeometry,
   buildCozyWaterTroughGeometry,
   type CozyCropBedKind,
 } from './cozyBlock2Kit';
+import { appendCozyCivicBuilding, type CozyCivicBuildingId } from './cozyCivicBuildings';
+import {
+  appendCozyHouseArchetype,
+  type CozyHouseArchetypeId,
+} from './cozyHouseArchetypes';
 import {
   applyCozyPainterlySurface,
   bakeSolidColorToGeometry,
@@ -316,21 +317,6 @@ function mergeColoredGeometries(
   return merged;
 }
 
-interface ArtisanalArchBuckets {
-  readonly wall: THREE.BufferGeometry[];
-  readonly zocalo: THREE.BufferGeometry[];
-  readonly roof: THREE.BufferGeometry[];
-  readonly timber: THREE.BufferGeometry[];
-  readonly stone: THREE.BufferGeometry[];
-  readonly iron: THREE.BufferGeometry[];
-  readonly window: THREE.BufferGeometry[];
-  readonly gold: THREE.BufferGeometry[];
-  readonly pink: THREE.BufferGeometry[];
-  readonly yellow: THREE.BufferGeometry[];
-  readonly foliage: THREE.BufferGeometry[];
-  readonly cozyColored: THREE.BufferGeometry[];
-}
-
 type LocalPusher = (
   bucket: THREE.BufferGeometry[],
   geo: THREE.BufferGeometry,
@@ -362,1433 +348,6 @@ function createHouseLocalPusher(
   };
 }
 
-/**
- * True triangular prism for attic gables (flush under pitched roof slopes, 0 boxy steps).
- */
-function createGablePrismGeometry(
-  baseWidth: number,
-  peakHeight: number,
-  depth: number
-): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  shape.moveTo(-baseWidth * 0.5, 0);
-  shape.lineTo(baseWidth * 0.5, 0);
-  shape.lineTo(0, peakHeight);
-  shape.closePath();
-
-  const geo = new THREE.ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: false,
-    steps: 1,
-  });
-  geo.translate(0, 0, -depth * 0.5);
-  return geo;
-}
-
-/**
- * Appends a sloped clay-tile roof plane with parallel barrel-tile ribs (tejas de barro)
- * and exposed wooden eaves rafters (canecillos) underneath.
- */
-function appendClayTileRoofSlope(
-  buckets: ArtisanalArchBuckets,
-  push: LocalPusher,
-  options: {
-    readonly width: number;
-    readonly run: number;
-    readonly cx: number;
-    readonly cy: number;
-    readonly cz: number;
-    readonly rx?: number;
-    readonly rz?: number;
-    readonly ribCount: number;
-    readonly alongAxis: 'x' | 'z';
-  }
-): void {
-  const { width, run, cx, cy, cz, rx = 0, rz = 0, ribCount, alongAxis } = options;
-
-  if (alongAxis === 'z') {
-    // Roof ridge runs along X; slope descends along ±Z (rx != 0)
-    push(
-      buckets.roof,
-      createBeveledBoxGeometry(width, 0.14, run, 0.03),
-      cx,
-      cy,
-      cz,
-      rx,
-      0,
-      rz
-    );
-    const usableW = width - 0.24;
-    for (let i = 0; i < ribCount; i += 1) {
-      const t = ribCount === 1 ? 0 : i / (ribCount - 1) - 0.5;
-      const ox = t * usableW;
-      // Barrel tile ridge (teja acanalada)
-      push(
-        buckets.roof,
-        createBeveledBoxGeometry(0.11, 0.09, run + 0.04, 0.025),
-        cx + ox,
-        cy + 0.09,
-        cz,
-        rx,
-        0,
-        rz
-      );
-      // Exposed wooden rafter tail (canecillo) protruding along lower eaves every 2 ribs
-      if (i % 2 === 0) {
-        const signZ = rx >= 0 ? 1 : -1;
-        const eaveZ = cz + signZ * (run * 0.44) * Math.cos(rx);
-        const eaveY = cy - Math.abs(Math.sin(rx)) * (run * 0.44) - 0.09;
-        push(
-          buckets.timber,
-          createBeveledBoxGeometry(0.09, 0.11, 0.48, 0.015),
-          cx + ox,
-          eaveY,
-          eaveZ,
-          rx * 0.45,
-          0,
-          0
-        );
-      }
-    }
-  } else {
-    // Roof ridge runs along Z; slope descends along ±X (rz != 0)
-    push(
-      buckets.roof,
-      createBeveledBoxGeometry(run, 0.14, width, 0.03),
-      cx,
-      cy,
-      cz,
-      rx,
-      0,
-      rz
-    );
-    const usableW = width - 0.24;
-    for (let i = 0; i < ribCount; i += 1) {
-      const t = ribCount === 1 ? 0 : i / (ribCount - 1) - 0.5;
-      const oz = t * usableW;
-      push(
-        buckets.roof,
-        createBeveledBoxGeometry(run + 0.04, 0.09, 0.11, 0.025),
-        cx,
-        cy + 0.09,
-        cz + oz,
-        rx,
-        0,
-        rz
-      );
-      if (i % 2 === 0) {
-        const signX = rz <= 0 ? 1 : -1;
-        const eaveX = cx + signX * (run * 0.44) * Math.cos(rz);
-        const eaveY = cy - Math.abs(Math.sin(rz)) * (run * 0.44) - 0.09;
-        push(
-          buckets.timber,
-          createBeveledBoxGeometry(0.48, 0.11, 0.09, 0.015),
-          eaveX,
-          eaveY,
-          cz + oz,
-          0,
-          0,
-          rz * 0.45
-        );
-      }
-    }
-  }
-}
-
-/**
- * Deeply recessed artisanal colonial wooden door with carved surround, heavy lintel,
- * raised panels, stone threshold stoop, iron ring handle, and transom fanlight.
- */
-function appendArtisanalColonialDoor(
-  buckets: ArtisanalArchBuckets,
-  push: LocalPusher,
-  lx: number,
-  baseY: number,
-  lz: number,
-  facingRotY = 0,
-  doubleDoor = false
-): void {
-  const doorW = doubleDoor ? 1.24 : 0.92;
-  const doorH = 1.56;
-
-  const dPush = (
-    bucket: THREE.BufferGeometry[],
-    geo: THREE.BufferGeometry,
-    dx: number,
-    dy: number,
-    dz: number
-  ) => {
-    const cosF = Math.cos(facingRotY);
-    const sinF = Math.sin(facingRotY);
-    const rx = lx + dx * cosF + dz * sinF;
-    const rz = lz - dx * sinF + dz * cosF;
-    push(bucket, geo, rx, baseY + dy, rz, 0, facingRotY, 0);
-  };
-
-  // Stone threshold step
-  dPush(
-    buckets.stone,
-    createBeveledBoxGeometry(doorW + 0.44, 0.18, 0.46, 0.03),
-    0,
-    0.05,
-    0.16
-  );
-  // Thick timber outer jambs & projecting carved lintel header (dintel)
-  for (const sx of [-1, 1]) {
-    dPush(
-      buckets.timber,
-      createBeveledBoxGeometry(0.14, doorH + 0.1, 0.2, 0.02),
-      sx * (doorW * 0.5 + 0.05),
-      doorH * 0.5 + 0.08,
-      0.04
-    );
-  }
-  dPush(
-    buckets.timber,
-    createBeveledBoxGeometry(doorW + 0.36, 0.18, 0.26, 0.025),
-    0,
-    doorH + 0.16,
-    0.06
-  );
-
-  // Recessed main door leaf
-  dPush(
-    buckets.timber,
-    createBeveledBoxGeometry(doorW, doorH, 0.09, 0.015),
-    0,
-    doorH * 0.5 + 0.08,
-    -0.01
-  );
-
-  // Raised colonial wood panels & center seam
-  const panelCols = doubleDoor ? [-0.28, 0.28] : [0];
-  const panelW = doubleDoor ? 0.38 : 0.62;
-  for (const px of panelCols) {
-    dPush(
-      buckets.timber,
-      createBeveledBoxGeometry(panelW, 0.46, 0.06, 0.015),
-      px,
-      0.52,
-      0.035
-    );
-    dPush(
-      buckets.timber,
-      createBeveledBoxGeometry(panelW, 0.48, 0.06, 0.015),
-      px,
-      1.16,
-      0.035
-    );
-  }
-  // Transom glass fanlight nestled beneath the lintel
-  dPush(
-    buckets.window,
-    createBeveledBoxGeometry(doorW - 0.18, 0.2, 0.06, 0.01),
-    0,
-    doorH - 0.04,
-    0.02
-  );
-  // Wrought-iron decorative hinge straps & brass/gold door knocker
-  for (const hy of [0.38, 1.24]) {
-    dPush(
-      buckets.iron,
-      createBeveledBoxGeometry(0.24, 0.06, 0.04, 0.008),
-      -doorW * 0.34,
-      hy,
-      0.055
-    );
-  }
-  dPush(
-    buckets.gold,
-    createBeveledBoxGeometry(0.1, 0.14, 0.08, 0.02),
-    doubleDoor ? 0.08 : doorW * 0.32,
-    0.86,
-    0.065
-  );
-  if (doubleDoor) {
-    dPush(
-      buckets.gold,
-      createBeveledBoxGeometry(0.1, 0.14, 0.08, 0.02),
-      -0.08,
-      0.86,
-      0.065
-    );
-  }
-}
-
-/**
- * Colonial window with wooden surround, cross mullions, angled open louvered shutters
- * (contraventanas), wrought-iron reja bars, protruding sill, and optional flowering macetero.
- */
-function appendColonialShutteredWindow(
-  buckets: ArtisanalArchBuckets,
-  push: LocalPusher,
-  lx: number,
-  centerY: number,
-  lz: number,
-  facingRotY = 0,
-  options?: {
-    readonly width?: number;
-    readonly height?: number;
-    readonly withFlowerbox?: boolean;
-    readonly withReja?: boolean;
-  }
-): void {
-  const winW = options?.width ?? 0.74;
-  const winH = options?.height ?? 0.84;
-  const withFlowerbox = options?.withFlowerbox ?? true;
-  const withReja = options?.withReja ?? true;
-
-  const cosF = Math.cos(facingRotY);
-  const sinF = Math.sin(facingRotY);
-  const wPush = (
-    bucket: THREE.BufferGeometry[],
-    geo: THREE.BufferGeometry,
-    dx: number,
-    dy: number,
-    dz: number,
-    ryLocal = 0
-  ) => {
-    const rx = lx + dx * cosF + dz * sinF;
-    const rz = lz - dx * sinF + dz * cosF;
-    push(bucket, geo, rx, centerY + dy, rz, 0, facingRotY + ryLocal, 0);
-  };
-
-  // Recessed matte glass pane
-  wPush(buckets.window, createBeveledBoxGeometry(winW, winH, 0.08, 0.01), 0, 0, -0.01);
-
-  // Outer timber frame & cross mullions (parteluces)
-  wPush(
-    buckets.timber,
-    createBeveledBoxGeometry(winW + 0.18, 0.11, 0.16, 0.02),
-    0,
-    winH * 0.5 + 0.03,
-    0.04
-  );
-  wPush(
-    buckets.timber,
-    createBeveledBoxGeometry(winW + 0.24, 0.12, 0.22, 0.02),
-    0,
-    -winH * 0.5 - 0.04,
-    0.07
-  );
-  wPush(buckets.timber, createBeveledBoxGeometry(0.06, winH, 0.1, 0.01), 0, 0, 0.03);
-  wPush(buckets.timber, createBeveledBoxGeometry(winW, 0.06, 0.1, 0.01), 0, 0.04, 0.03);
-
-  // Hinged wooden louvered shutters (contraventanas) angled openly on both flanks
-  const shutterW = winW * 0.44;
-  for (const sx of [-1, 1]) {
-    const hingeX = sx * (winW * 0.5 + shutterW * 0.48);
-    wPush(
-      buckets.zocalo,
-      createBeveledBoxGeometry(shutterW, winH + 0.04, 0.06, 0.012),
-      hingeX,
-      0,
-      0.1,
-      -sx * 0.42
-    );
-    wPush(
-      buckets.timber,
-      createBeveledBoxGeometry(shutterW * 0.72, winH * 0.65, 0.08, 0.01),
-      hingeX,
-      0,
-      0.1,
-      -sx * 0.42
-    );
-  }
-
-  // Wrought-iron colonial grille bars (rejas)
-  if (withReja) {
-    for (const bx of [-0.22, 0, 0.22]) {
-      wPush(
-        buckets.iron,
-        createBeveledBoxGeometry(0.032, winH + 0.04, 0.032, 0.005),
-        bx * (winW / 0.74),
-        0,
-        0.11
-      );
-    }
-    wPush(
-      buckets.iron,
-      createBeveledBoxGeometry(winW + 0.04, 0.032, 0.032, 0.005),
-      0,
-      0,
-      0.11
-    );
-  }
-
-  // Hanging clay flowerbox (macetero) with lush leaves & tropical blooms
-  if (withFlowerbox) {
-    const boxY = -winH * 0.5 - 0.21;
-    wPush(
-      buckets.roof,
-      createBeveledBoxGeometry(winW + 0.1, 0.2, 0.24, 0.025),
-      0,
-      boxY,
-      0.14
-    );
-    wPush(
-      buckets.foliage,
-      createBeveledBoxGeometry(winW, 0.14, 0.18, 0.03),
-      0,
-      boxY + 0.13,
-      0.15
-    );
-    wPush(
-      buckets.pink,
-      createBeveledBoxGeometry(0.14, 0.11, 0.14, 0.02),
-      -0.18,
-      boxY + 0.22,
-      0.16
-    );
-    wPush(
-      buckets.yellow,
-      createBeveledBoxGeometry(0.14, 0.11, 0.14, 0.02),
-      0.16,
-      boxY + 0.22,
-      0.16
-    );
-  }
-}
-
-/**
- * Stepped stone chimney topped with clay terracotta rain-cap (chimenea artesanal).
- */
-function appendColonialChimney(
-  buckets: ArtisanalArchBuckets,
-  push: LocalPusher,
-  lx: number,
-  baseY: number,
-  lz: number,
-  height = 1.4
-): void {
-  push(
-    buckets.stone,
-    createBeveledBoxGeometry(0.54, height, 0.54, 0.04),
-    lx,
-    baseY + height * 0.5,
-    lz
-  );
-  push(
-    buckets.stone,
-    createBeveledBoxGeometry(0.68, 0.14, 0.68, 0.03),
-    lx,
-    baseY + height + 0.04,
-    lz
-  );
-  // 4 little corner bricks + pitched clay rain cap
-  for (const sx of [-0.2, 0.2]) {
-    for (const sz of [-0.2, 0.2]) {
-      push(
-        buckets.roof,
-        createBeveledBoxGeometry(0.1, 0.2, 0.1, 0.015),
-        lx + sx,
-        baseY + height + 0.2,
-        lz + sz
-      );
-    }
-  }
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(0.74, 0.11, 0.74, 0.03),
-    lx,
-    baseY + height + 0.34,
-    lz
-  );
-}
-
-/**
- * Typology 1: Casa de Corredor (Single-story Latin American veranda cottage).
- */
-function appendCasaDeCorredor(
-  buckets: ArtisanalArchBuckets,
-  house: HousePlacement
-): void {
-  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
-  const w = house.width * 1.06;
-  const d = house.depth * 0.94;
-  const h = Math.max(2.05, house.wallHeight * 1.04);
-  const porchDepth = 1.18;
-  const bodyZ = -porchDepth * 0.35;
-
-  // Raised tiled veranda floor deck extending forward under the corredor
-  push(
-    buckets.stone,
-    createBeveledBoxGeometry(w + 0.32, 0.24, d + porchDepth + 0.22, 0.04),
-    0,
-    0.04,
-    porchDepth * 0.15
-  );
-  // Front stone access steps
-  push(
-    buckets.stone,
-    createBeveledBoxGeometry(1.55, 0.16, 0.52, 0.03),
-    0,
-    -0.02,
-    bodyZ + d * 0.5 + porchDepth + 0.26
-  );
-
-  // Limewashed adobe wall body + painted colonial zócalo lower band
-  push(buckets.wall, createBeveledBoxGeometry(w, h, d, 0.05), 0, h * 0.5 + 0.12, bodyZ);
-  push(
-    buckets.zocalo,
-    createBeveledBoxGeometry(w + 0.06, 0.68, d + 0.06, 0.03),
-    0,
-    0.46,
-    bodyZ
-  );
-
-  // Corner masonry pilasters / timber structural columns
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      push(
-        buckets.timber,
-        createBeveledBoxGeometry(0.18, h + 0.06, 0.18, 0.025),
-        sx * (w * 0.5),
-        h * 0.5 + 0.12,
-        bodyZ + sz * (d * 0.5)
-      );
-    }
-  }
-
-  // Front corredor (veranda porch): 4 chamfered cedar posts on stone bases, ménsulas & railing
-  const porchFrontZ = bodyZ + d * 0.5 + porchDepth;
-  const postXs = [-w * 0.46, -0.82, 0.82, w * 0.46];
-  for (const px of postXs) {
-    push(
-      buckets.stone,
-      createBeveledBoxGeometry(0.24, 0.36, 0.24, 0.03),
-      px,
-      0.28,
-      porchFrontZ
-    );
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.14, h - 0.16, 0.14, 0.02),
-      px,
-      0.42 + (h - 0.16) * 0.5,
-      porchFrontZ
-    );
-    // Carved diagonal ménsula corbel brackets supporting the porch header beam
-    for (const sx of [-1, 1]) {
-      push(
-        buckets.timber,
-        createBeveledBoxGeometry(0.32, 0.09, 0.1, 0.015),
-        px + sx * 0.18,
-        h - 0.08,
-        porchFrontZ,
-        0,
-        0,
-        sx * 0.62
-      );
-    }
-  }
-  // Porch top timber girder beam
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(w + 0.22, 0.16, 0.16, 0.02),
-    0,
-    h + 0.06,
-    porchFrontZ
-  );
-  // Porch balustrade railings flanking the central entrance
-  for (const [x0, x1] of [
-    [-w * 0.46, -0.82],
-    [0.82, w * 0.46],
-  ] as const) {
-    const segW = Math.abs(x1 - x0);
-    const midX = (x0 + x1) * 0.5;
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(segW, 0.08, 0.1, 0.015),
-      midX,
-      0.92,
-      porchFrontZ
-    );
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(segW, 0.07, 0.08, 0.015),
-      midX,
-      0.26,
-      porchFrontZ
-    );
-    const balusters = Math.max(2, Math.floor(segW / 0.36));
-    for (let b = 1; b < balusters; b += 1) {
-      const bx = x0 + ((x1 - x0) * b) / balusters;
-      push(
-        buckets.timber,
-        createBeveledBoxGeometry(0.06, 0.64, 0.06, 0.01),
-        bx,
-        0.59,
-        porchFrontZ
-      );
-    }
-  }
-
-  // Artisanal recessed front door + shuttered windows (front & sides)
-  appendArtisanalColonialDoor(buckets, push, 0, 0.12, bodyZ + d * 0.5, 0, false);
-  for (const sx of [-1, 1]) {
-    appendColonialShutteredWindow(
-      buckets,
-      push,
-      sx * (w * 0.3),
-      1.18,
-      bodyZ + d * 0.5,
-      0,
-      { width: 0.68, height: 0.78, withFlowerbox: true, withReja: true }
-    );
-    appendColonialShutteredWindow(
-      buckets,
-      push,
-      sx * (w * 0.5),
-      1.18,
-      bodyZ,
-      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
-      { width: 0.74, height: 0.8, withFlowerbox: true, withReja: true }
-    );
-  }
-
-  // True triangular gable attic prisms on left & right ends
-  const peakH = 1.08;
-  const roofBaseY = h + 0.12;
-  const gable = createGablePrismGeometry(d + 0.02, peakH, w - 0.04);
-  gable.rotateY(Math.PI * 0.5);
-  push(buckets.wall, gable, 0, roofBaseY, bodyZ);
-  // Decorative timber gable vents on both ends
-  for (const sx of [-1, 1]) {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.12, 0.34, 0.42, 0.015),
-      sx * (w * 0.5),
-      roofBaseY + peakH * 0.48,
-      bodyZ
-    );
-  }
-
-  // Barrel-tile (tejas de barro) dual-pitched roof extending smoothly over the front corredor
-  const ribCount = Math.max(7, Math.round(w * 2.2));
-  const rearRun = d * 0.64 + 0.46;
-  const frontRun = d * 0.64 + porchDepth + 0.35;
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.72,
-    run: rearRun,
-    cx: 0,
-    cy: roofBaseY + peakH * 0.52,
-    cz: bodyZ - rearRun * 0.42,
-    rx: -0.44,
-    ribCount,
-    alongAxis: 'z',
-  });
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.72,
-    run: frontRun,
-    cx: 0,
-    cy: roofBaseY + peakH * 0.42,
-    cz: bodyZ + frontRun * 0.43,
-    rx: 0.36,
-    ribCount,
-    alongAxis: 'z',
-  });
-  // Heavy terracotta ridge cap beam (cumbrera)
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(w + 0.8, 0.22, 0.28, 0.05),
-    0,
-    roofBaseY + peakH + 0.04,
-    bodyZ
-  );
-
-  // Rear stone chimney with clay rain cap
-  appendColonialChimney(
-    buckets,
-    push,
-    w * 0.26,
-    roofBaseY + 0.25,
-    bodyZ - d * 0.26,
-    1.35
-  );
-
-  // Ground-level artisanal accent (wooden porch bench or stacked firewood)
-  if (house.accentStyle === 'firewood') {
-    for (let i = 0; i < 3; i += 1) {
-      const log = new THREE.CylinderGeometry(0.1, 0.11, 0.85, 6);
-      log.rotateZ(Math.PI * 0.5);
-      push(buckets.timber, log, -w * 0.5 - 0.26, 0.22 + i * 0.18, bodyZ - 0.3);
-    }
-  } else {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(1.15, 0.1, 0.36, 0.02),
-      -w * 0.3,
-      0.48,
-      porchFrontZ - 0.42
-    );
-    push(
-      buckets.iron,
-      createBeveledBoxGeometry(0.08, 0.36, 0.32, 0.015),
-      -w * 0.3 - 0.46,
-      0.3,
-      porchFrontZ - 0.42
-    );
-    push(
-      buckets.iron,
-      createBeveledBoxGeometry(0.08, 0.36, 0.32, 0.015),
-      -w * 0.3 + 0.46,
-      0.3,
-      porchFrontZ - 0.42
-    );
-  }
-
-  // Cozy Block 2 exterior architectural details: gable half-timbering, striped awnings & flower planter
-  for (const sx of [-1, 1] as const) {
-    const sideRot = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    push(
-      buckets.cozyColored,
-      buildCozyGableHalfTimberGeometry(d * 0.94, peakH * 0.95),
-      sx * (w * 0.5 + 0.025),
-      roofBaseY,
-      bodyZ,
-      0,
-      sideRot,
-      0
-    );
-    push(
-      buckets.cozyColored,
-      buildCozyStripedAwningGeometry({
-        width: 1.18,
-        projection: 0.54,
-        drop: 0.28,
-        stripeCount: 5,
-      }),
-      sx * (w * 0.5 + 0.03),
-      1.66,
-      bodyZ,
-      0,
-      sideRot,
-      0
-    );
-  }
-  push(
-    buckets.cozyColored,
-    buildCozyFlowerPlanterGeometry(511),
-    w * 0.32,
-    0.02,
-    porchFrontZ + 0.32
-  );
-}
-
-/**
- * Typology 2: Casona Colonial de Dos Pisos (Two-story Latin American house with cantilevered
- * wooden balcony, corbels, double portal door, shuttered windows & clay teja roof).
- */
-function appendCasonaColonialDosPisos(
-  buckets: ArtisanalArchBuckets,
-  house: HousePlacement
-): void {
-  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
-  const w = house.width * 1.04;
-  const d = house.depth;
-  const h1 = 1.95;
-  const h2 = 1.72;
-  const totalH = h1 + h2;
-
-  // Ground floor limewashed body + rich painted colonial zócalo band + stone molding
-  push(buckets.wall, createBeveledBoxGeometry(w, h1, d, 0.05), 0, h1 * 0.5, 0);
-  push(
-    buckets.zocalo,
-    createBeveledBoxGeometry(w + 0.08, 0.82, d + 0.08, 0.03),
-    0,
-    0.42,
-    0
-  );
-  // Second floor body
-  push(
-    buckets.wall,
-    createBeveledBoxGeometry(w * 0.96, h2, d * 0.94, 0.05),
-    0,
-    h1 + h2 * 0.5,
-    0
-  );
-
-  // Horizontal carved timber floor belt & corner structural columns
-  push(buckets.timber, createBeveledBoxGeometry(w + 0.2, 0.18, d + 0.2, 0.025), 0, h1, 0);
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      push(
-        buckets.timber,
-        createBeveledBoxGeometry(0.2, totalH + 0.06, 0.2, 0.025),
-        sx * (w * 0.49),
-        totalH * 0.5,
-        sz * (d * 0.49)
-      );
-    }
-  }
-
-  // Grand ground-floor colonial double door + flanking shuttered ground windows
-  appendArtisanalColonialDoor(buckets, push, 0, 0.02, d * 0.5, 0, true);
-  for (const sx of [-1, 1]) {
-    appendColonialShutteredWindow(buckets, push, sx * (w * 0.34), 1.12, d * 0.5, 0, {
-      width: 0.64,
-      height: 0.78,
-      withFlowerbox: true,
-      withReja: true,
-    });
-  }
-
-  // Full-width cantilevered 2nd-floor wooden balcony (balcón corrido colonial)
-  const balcD = 1.02;
-  const balcFrontZ = d * 0.47 + balcD;
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(w + 0.16, 0.14, balcD + 0.12, 0.02),
-    0,
-    h1 + 0.04,
-    d * 0.47 + balcD * 0.5
-  );
-  // Exposed carved cantilevered support joists (vigas voladas) under the balcony
-  const joistCount = 5;
-  for (let j = 0; j < joistCount; j += 1) {
-    const jx = (j / (joistCount - 1) - 0.5) * (w - 0.4);
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.12, 0.16, balcD + 0.26, 0.02),
-      jx,
-      h1 - 0.08,
-      d * 0.47 + balcD * 0.46
-    );
-  }
-  // Balcony railing + turned wooden balusters + upper balcony canopy posts & ménsulas
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(w + 0.14, 0.09, 0.1, 0.015),
-    0,
-    h1 + 0.88,
-    balcFrontZ
-  );
-  for (const sx of [-1, 1]) {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.1, 0.09, balcD, 0.015),
-      sx * (w * 0.5),
-      h1 + 0.88,
-      d * 0.47 + balcD * 0.5
-    );
-  }
-  const balusterCount = Math.max(7, Math.round(w * 2.2));
-  for (let b = 0; b < balusterCount; b += 1) {
-    const bx = (b / (balusterCount - 1) - 0.5) * (w - 0.12);
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.06, 0.78, 0.06, 0.01),
-      bx,
-      h1 + 0.48,
-      balcFrontZ
-    );
-  }
-  for (const px of [-w * 0.46, -w * 0.15, w * 0.15, w * 0.46]) {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.13, h2 - 0.05, 0.13, 0.02),
-      px,
-      h1 + h2 * 0.5,
-      balcFrontZ
-    );
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.28, 0.08, 0.09, 0.015),
-      px,
-      totalH - 0.18,
-      balcFrontZ - 0.16,
-      0.6
-    );
-  }
-  // Upper balcony timber fascia girder
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(w + 0.22, 0.14, 0.14, 0.02),
-    0,
-    totalH - 0.04,
-    balcFrontZ
-  );
-  // Balcony hanging clay flowerboxes
-  for (const fx of [-w * 0.28, w * 0.28]) {
-    push(
-      buckets.roof,
-      createBeveledBoxGeometry(0.76, 0.2, 0.22, 0.025),
-      fx,
-      h1 + 0.78,
-      balcFrontZ + 0.12
-    );
-    push(
-      buckets.foliage,
-      createBeveledBoxGeometry(0.66, 0.14, 0.16, 0.025),
-      fx,
-      h1 + 0.91,
-      balcFrontZ + 0.13
-    );
-    push(
-      buckets.pink,
-      createBeveledBoxGeometry(0.16, 0.12, 0.14, 0.02),
-      fx - 0.15,
-      h1 + 1.0,
-      balcFrontZ + 0.14
-    );
-    push(
-      buckets.yellow,
-      createBeveledBoxGeometry(0.16, 0.12, 0.14, 0.02),
-      fx + 0.16,
-      h1 + 1.0,
-      balcFrontZ + 0.14
-    );
-  }
-
-  // Upper floor shuttered windows (front balcony + both side facades)
-  for (const sx of [-0.26, 0.26]) {
-    appendColonialShutteredWindow(buckets, push, sx * w, h1 + h2 * 0.52, d * 0.47, 0, {
-      width: 0.68,
-      height: 0.92,
-      withFlowerbox: false,
-      withReja: false,
-    });
-  }
-  for (const sx of [-1, 1]) {
-    appendColonialShutteredWindow(
-      buckets,
-      push,
-      sx * (w * 0.48),
-      h1 + h2 * 0.5,
-      0,
-      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
-      { width: 0.76, height: 0.84, withFlowerbox: true, withReja: true }
-    );
-  }
-
-  // True triangular gable prisms & steep clay teja roof sweeping over the balcony
-  const peakH = 1.24;
-  const gable = createGablePrismGeometry(d * 0.96, peakH, w * 0.96);
-  gable.rotateY(Math.PI * 0.5);
-  push(buckets.wall, gable, 0, totalH, 0);
-
-  const ribCount = Math.max(8, Math.round(w * 2.3));
-  const rearRun = d * 0.62 + 0.46;
-  const frontRun = d * 0.62 + balcD + 0.36;
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.72,
-    run: rearRun,
-    cx: 0,
-    cy: totalH + peakH * 0.52,
-    cz: -rearRun * 0.42,
-    rx: -0.48,
-    ribCount,
-    alongAxis: 'z',
-  });
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.72,
-    run: frontRun,
-    cx: 0,
-    cy: totalH + peakH * 0.42,
-    cz: frontRun * 0.42,
-    rx: 0.4,
-    ribCount,
-    alongAxis: 'z',
-  });
-  // Ridge cap beam (cumbrera)
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(w + 0.8, 0.24, 0.3, 0.05),
-    0,
-    totalH + peakH + 0.04,
-    0
-  );
-
-  // Tall colonial chimney with clay cap
-  appendColonialChimney(buckets, push, w * 0.26, totalH + 0.3, -d * 0.22, 1.55);
-
-  // Cozy Block 2 exterior details: upper half-timber wall & gable framing, striped awnings & village Δ banner
-  for (const sx of [-1, 1] as const) {
-    const sideRot = sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-    push(
-      buckets.cozyColored,
-      buildCozyGableHalfTimberGeometry(d * 0.9, peakH * 0.94),
-      sx * (w * 0.48 + 0.025),
-      totalH,
-      0,
-      0,
-      sideRot,
-      0
-    );
-    push(
-      buckets.cozyColored,
-      buildCozyWallTimberFrameGeometry(d * 0.88, h2 * 0.92),
-      sx * (w * 0.48 + 0.02),
-      h1 + 0.04,
-      0,
-      0,
-      sideRot,
-      0
-    );
-    push(
-      buckets.cozyColored,
-      buildCozyStripedAwningGeometry({
-        width: 1.08,
-        projection: 0.5,
-        drop: 0.26,
-        stripeCount: 5,
-      }),
-      sx * (w * 0.34),
-      1.6,
-      d * 0.5 + 0.03
-    );
-  }
-  push(
-    buckets.cozyColored,
-    buildCozySwallowtailBannerGeometry({
-      scale: 0.82,
-      clothHex: '#4e7e54',
-      trimHex: '#e6be56',
-    }),
-    w * 0.46,
-    h1 + h2 * 0.72,
-    balcFrontZ + 0.06
-  );
-}
-
-/**
- * Typology 3: Quinta Colonial en L (L-shaped courtyard homestead with tiled patio,
- * arched timber veranda, cross-gabled clay teja roofs & shuttered windows).
- */
-function appendQuintaColonialEnL(
-  buckets: ArtisanalArchBuckets,
-  house: HousePlacement
-): void {
-  const push = createHouseLocalPusher(house.x, house.y, house.z, house.rotY);
-  const w = house.width * 1.1;
-  const d = house.depth * 1.04;
-  const h = Math.max(2.1, house.wallHeight * 1.06);
-  const mainD = d * 0.62;
-  const mainZ = -d * 0.19;
-  const wingW = w * 0.46;
-  const wingD = d * 0.52;
-  const wingX = w * 0.27;
-  const wingZ = d * 0.24;
-
-  // Raised tiled courtyard patio deck in the L-nook
-  push(
-    buckets.stone,
-    createBeveledBoxGeometry(w * 0.56, 0.22, wingD + 0.28, 0.04),
-    -w * 0.22,
-    0.04,
-    wingZ + 0.04
-  );
-
-  // Main rear wing + painted zócalo
-  push(
-    buckets.wall,
-    createBeveledBoxGeometry(w, h, mainD, 0.05),
-    0,
-    h * 0.5 + 0.1,
-    mainZ
-  );
-  push(
-    buckets.zocalo,
-    createBeveledBoxGeometry(w + 0.06, 0.72, mainD + 0.06, 0.03),
-    0,
-    0.46,
-    mainZ
-  );
-
-  // Perpendicular front-right wing + painted zócalo
-  push(
-    buckets.wall,
-    createBeveledBoxGeometry(wingW, h * 0.96, wingD, 0.05),
-    wingX,
-    h * 0.48 + 0.1,
-    wingZ
-  );
-  push(
-    buckets.zocalo,
-    createBeveledBoxGeometry(wingW + 0.06, 0.72, wingD + 0.06, 0.03),
-    wingX,
-    0.46,
-    wingZ
-  );
-
-  // Corner timber structural columns on both wings
-  for (const sx of [-1, 1]) {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.18, h + 0.06, 0.18, 0.025),
-      sx * (w * 0.5),
-      h * 0.5 + 0.1,
-      mainZ - mainD * 0.5
-    );
-  }
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(0.18, h, 0.18, 0.025),
-    wingX + wingW * 0.5,
-    h * 0.48 + 0.1,
-    wingZ + wingD * 0.5
-  );
-
-  // Sheltered corner patio veranda posts, carved ménsulas & tiled shed roof overhang
-  const patioFrontZ = wingZ + wingD * 0.46;
-  for (const px of [-w * 0.46, -w * 0.1]) {
-    push(
-      buckets.stone,
-      createBeveledBoxGeometry(0.24, 0.34, 0.24, 0.03),
-      px,
-      0.26,
-      patioFrontZ
-    );
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.15, h - 0.16, 0.15, 0.02),
-      px,
-      0.38 + (h - 0.16) * 0.5,
-      patioFrontZ
-    );
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.32, 0.09, 0.1, 0.015),
-      px + (px < -w * 0.25 ? 0.18 : -0.18),
-      h - 0.1,
-      patioFrontZ,
-      0,
-      0,
-      px < -w * 0.25 ? 0.6 : -0.6
-    );
-  }
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(w * 0.54, 0.16, 0.16, 0.02),
-    -w * 0.24,
-    h + 0.04,
-    patioFrontZ
-  );
-
-  // Artisanal front door inside the sheltered L-nook + shuttered windows on wing & flank
-  appendArtisanalColonialDoor(
-    buckets,
-    push,
-    -w * 0.24,
-    0.1,
-    mainZ + mainD * 0.5,
-    0,
-    false
-  );
-  appendColonialShutteredWindow(buckets, push, wingX, 1.22, wingZ + wingD * 0.5, 0, {
-    width: 0.78,
-    height: 0.84,
-    withFlowerbox: true,
-    withReja: true,
-  });
-  appendColonialShutteredWindow(buckets, push, -w * 0.5, 1.22, mainZ, -Math.PI * 0.5, {
-    width: 0.76,
-    height: 0.82,
-    withFlowerbox: true,
-    withReja: true,
-  });
-  appendColonialShutteredWindow(
-    buckets,
-    push,
-    wingX + wingW * 0.5,
-    1.22,
-    wingZ,
-    Math.PI * 0.5,
-    { width: 0.72, height: 0.8, withFlowerbox: true, withReja: true }
-  );
-
-  // True triangular gable prisms for main wing & perpendicular front wing
-  const mainPeakH = 1.04;
-  const roofBaseY = h + 0.1;
-  const mainGable = createGablePrismGeometry(mainD + 0.02, mainPeakH, w - 0.04);
-  mainGable.rotateY(Math.PI * 0.5);
-  push(buckets.wall, mainGable, 0, roofBaseY, mainZ);
-
-  const wingPeakH = 0.84;
-  const wingGable = createGablePrismGeometry(wingW - 0.02, wingPeakH, wingD - 0.04);
-  push(buckets.wall, wingGable, wingX, roofBaseY - 0.06, wingZ);
-
-  // Main barrel-tile roof (tejas de barro) + front porch extension + perpendicular cross-gable roof
-  const mainRibs = Math.max(7, Math.round(w * 2.2));
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.68,
-    run: mainD * 0.64 + 0.42,
-    cx: 0,
-    cy: roofBaseY + mainPeakH * 0.52,
-    cz: mainZ - mainD * 0.28 - 0.14,
-    rx: -0.46,
-    ribCount: mainRibs,
-    alongAxis: 'z',
-  });
-  appendClayTileRoofSlope(buckets, push, {
-    width: w + 0.68,
-    run: mainD * 0.64 + wingD * 0.72,
-    cx: 0,
-    cy: roofBaseY + mainPeakH * 0.38,
-    cz: mainZ + mainD * 0.34 + wingD * 0.26,
-    rx: 0.32,
-    ribCount: mainRibs,
-    alongAxis: 'z',
-  });
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(w + 0.74, 0.22, 0.26, 0.05),
-    0,
-    roofBaseY + mainPeakH + 0.04,
-    mainZ
-  );
-
-  // Perpendicular front-wing cross-gable teja roof
-  const wingRibs = Math.max(5, Math.round(wingD * 2.1));
-  appendClayTileRoofSlope(buckets, push, {
-    width: wingD + 0.52,
-    run: wingW * 0.68 + 0.32,
-    cx: wingX - wingW * 0.28,
-    cy: roofBaseY + wingPeakH * 0.48,
-    cz: wingZ + 0.06,
-    rz: 0.48,
-    ribCount: wingRibs,
-    alongAxis: 'x',
-  });
-  appendClayTileRoofSlope(buckets, push, {
-    width: wingD + 0.52,
-    run: wingW * 0.68 + 0.32,
-    cx: wingX + wingW * 0.28,
-    cy: roofBaseY + wingPeakH * 0.48,
-    cz: wingZ + 0.06,
-    rz: -0.48,
-    ribCount: wingRibs,
-    alongAxis: 'x',
-  });
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(0.24, 0.2, wingD + 0.58, 0.04),
-    wingX,
-    roofBaseY + wingPeakH + 0.02,
-    wingZ + 0.06
-  );
-
-  // Chimney with clay rain cap + courtyard clay planter with tropical blooms
-  appendColonialChimney(
-    buckets,
-    push,
-    -w * 0.3,
-    roofBaseY + 0.25,
-    mainZ - mainD * 0.22,
-    1.4
-  );
-  push(
-    buckets.roof,
-    createBeveledBoxGeometry(0.54, 0.38, 0.54, 0.06),
-    -w * 0.42,
-    0.3,
-    patioFrontZ + 0.42
-  );
-  push(
-    buckets.foliage,
-    new THREE.IcosahedronGeometry(0.32, 0),
-    -w * 0.42,
-    0.62,
-    patioFrontZ + 0.42
-  );
-  push(
-    buckets.pink,
-    createBeveledBoxGeometry(0.18, 0.14, 0.18, 0.02),
-    -w * 0.42,
-    0.84,
-    patioFrontZ + 0.42
-  );
-
-  // Cozy Block 2 exterior details: front wing gable half-timbering, striped awning & flower trough planter
-  push(
-    buckets.cozyColored,
-    buildCozyGableHalfTimberGeometry(wingW * 0.94, wingPeakH * 0.95),
-    wingX,
-    roofBaseY - 0.06,
-    wingZ + wingD * 0.5 + 0.025
-  );
-  push(
-    buckets.cozyColored,
-    buildCozyStripedAwningGeometry({
-      width: 1.22,
-      projection: 0.54,
-      drop: 0.28,
-      stripeCount: 5,
-    }),
-    wingX,
-    1.7,
-    wingZ + wingD * 0.5 + 0.03
-  );
-  push(
-    buckets.cozyColored,
-    buildCozyFlowerPlanterGeometry(529),
-    -w * 0.14,
-    0.14,
-    patioFrontZ + 0.34
-  );
-}
-
-function appendProceduralWorkshopToBuckets(
-  buckets: ArtisanalArchBuckets,
-  workshop: WorkshopPlacement
-): THREE.Mesh {
-  const cosR = Math.cos(workshop.rotY);
-  const sinR = Math.sin(workshop.rotY);
-  const push = createHouseLocalPusher(workshop.x, workshop.y, workshop.z, workshop.rotY);
-
-  // Deep slope foundation plinth + stone steps
-  push(buckets.stone, createBeveledBoxGeometry(5.1, 1.2, 4.4, 0.08), 0, -0.36, 0);
-  push(buckets.stone, createBeveledBoxGeometry(2.1, 0.45, 0.96, 0.05), 0, -0.02, 2.32);
-
-  // Main artisanal calibration workshop hall + colonial painted zócalo band
-  push(buckets.wall, createBeveledBoxGeometry(4.4, 2.52, 3.6, 0.06), 0, 1.42, 0);
-  push(buckets.zocalo, createBeveledBoxGeometry(4.48, 0.78, 3.68, 0.03), 0, 0.55, 0);
-
-  // Corner timber structural pillars & eaves beams
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      push(
-        buckets.timber,
-        createBeveledBoxGeometry(0.24, 2.62, 0.24, 0.03),
-        sx * 2.14,
-        1.45,
-        sz * 1.74
-      );
-    }
-  }
-
-  // Grand double workshop portal + overhanging timber porch canopy
-  appendArtisanalColonialDoor(buckets, push, 0, 0.18, 1.8, 0, true);
-  push(buckets.timber, createBeveledBoxGeometry(2.55, 0.14, 1.05, 0.03), 0, 2.26, 2.22);
-  for (const sx of [-1.1, 1.1]) {
-    push(
-      buckets.timber,
-      createBeveledBoxGeometry(0.14, 2.08, 0.14, 0.02),
-      sx,
-      1.22,
-      2.62
-    );
-  }
-
-  // Side shuttered calibration windows with wrought-iron rejas
-  for (const sx of [-1, 1]) {
-    appendColonialShutteredWindow(
-      buckets,
-      push,
-      sx * 2.2,
-      1.54,
-      0,
-      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
-      { width: 1.05, height: 0.92, withFlowerbox: true, withReja: true }
-    );
-  }
-
-  // True gable triangles + barrel-tile workshop roof + skylight lantern monitor
-  const gable = createGablePrismGeometry(4.44, 1.18, 3.58);
-  push(buckets.wall, gable, 0, 2.68, 0);
-  appendClayTileRoofSlope(buckets, push, {
-    width: 4.2,
-    run: 2.72,
-    cx: -1.16,
-    cy: 3.16,
-    cz: 0,
-    rz: 0.44,
-    ribCount: 9,
-    alongAxis: 'x',
-  });
-  appendClayTileRoofSlope(buckets, push, {
-    width: 4.2,
-    run: 2.72,
-    cx: 1.16,
-    cy: 3.16,
-    cz: 0,
-    rz: -0.44,
-    ribCount: 9,
-    alongAxis: 'x',
-  });
-  push(buckets.timber, createBeveledBoxGeometry(1.36, 0.58, 2.35, 0.04), 0, 3.74, 0);
-  push(buckets.window, createBeveledBoxGeometry(1.24, 0.32, 2.2, 0.02), 0, 3.74, 0);
-  push(buckets.roof, createBeveledBoxGeometry(1.66, 0.16, 2.6, 0.03), 0, 4.08, 0);
-
-  // Exterior workbench & brass calibration crates
-  push(
-    buckets.timber,
-    createBeveledBoxGeometry(1.25, 0.72, 0.65, 0.04),
-    -1.55,
-    0.52,
-    2.15
-  );
-  push(buckets.gold, createBeveledBoxGeometry(0.44, 0.34, 0.4, 0.03), -1.55, 1.02, 2.15);
-  push(buckets.gold, createBeveledBoxGeometry(0.48, 0.44, 0.48, 0.03), 1.56, 0.42, 2.12);
-
-  // Cozy Block 2 workshop gable half-timbering, striped awnings & Δ banner
-  push(buckets.cozyColored, buildCozyGableHalfTimberGeometry(4.22, 1.12), 0, 2.68, 1.81);
-  push(
-    buckets.cozyColored,
-    buildCozyGableHalfTimberGeometry(4.22, 1.12),
-    0,
-    2.68,
-    -1.81,
-    0,
-    Math.PI,
-    0
-  );
-  for (const sx of [-1, 1] as const) {
-    push(
-      buckets.cozyColored,
-      buildCozyStripedAwningGeometry({
-        width: 1.44,
-        projection: 0.58,
-        drop: 0.3,
-        stripeCount: 5,
-        stripeColorA: '#c9533b',
-        stripeColorB: '#f7efe0',
-      }),
-      sx * 2.22,
-      2.06,
-      0,
-      0,
-      sx > 0 ? Math.PI * 0.5 : -Math.PI * 0.5,
-      0
-    );
-  }
-  push(
-    buckets.cozyColored,
-    buildCozySwallowtailBannerGeometry({
-      scale: 0.86,
-      clothHex: '#bc4c3a',
-      trimHex: '#f0c85b',
-    }),
-    1.1,
-    2.04,
-    2.68
-  );
-
-  // Animated octagonal brass gear emblem mounted on front gable (1 mesh)
-  const gearParts: THREE.BufferGeometry[] = [];
-  const hubGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.12, 8);
-  hubGeo.rotateX(Math.PI * 0.5);
-  gearParts.push(hubGeo);
-  for (let i = 0; i < 8; i += 1) {
-    const tooth = createBeveledBoxGeometry(0.16, 0.22, 0.12, 0.02);
-    const a = (i / 8) * Math.PI * 2;
-    tooth.rotateZ(a);
-    tooth.translate(Math.cos(a) * 0.48, Math.sin(a) * 0.48, 0);
-    gearParts.push(tooth);
-  }
-  const gearMesh = new THREE.Mesh(
-    mergeStaticGeometries(gearParts),
-    makeMatteMaterial('#d4ae5c', 0.78, 0.1)
-  );
-  const gx = workshop.x + 1.9 * sinR;
-  const gz = workshop.z + 1.9 * cosR;
-  gearMesh.position.set(gx, workshop.y + 3.05, gz);
-  gearMesh.rotation.y = workshop.rotY;
-  gearMesh.castShadow = true;
-  return gearMesh;
-}
-
 export interface GeneratedArchitectureHandle {
   readonly group: THREE.Group;
   update(elapsed: number, reducedMotion: boolean): void;
@@ -1809,6 +368,134 @@ export interface GeneratedRuralKitContext {
   readonly seed?: number;
 }
 
+export interface GeneratedCozyArchitectureMetadata {
+  readonly houseArchetypes: readonly CozyHouseArchetypeId[];
+  readonly civicArchetypes: readonly CozyCivicBuildingId[];
+  readonly totalBuildings: number;
+}
+
+const COTTAGE_ARCHETYPE_POOL: readonly CozyHouseArchetypeId[] = [
+  'casa_protagonista',
+  'casa_jardin',
+  'casa_familiar',
+];
+const TWO_STORY_ARCHETYPE_POOL: readonly CozyHouseArchetypeId[] = [
+  'casa_balcon',
+  'casa_alta_atico',
+];
+const L_WING_ARCHETYPE_POOL: readonly CozyHouseArchetypeId[] = [
+  'casa_esquina',
+  'casa_familiar',
+  'casa_alta_atico',
+];
+
+/**
+ * Deterministically maps a generated house slot to one of the 6 Cozy Low Poly
+ * house archetypes while honoring World Studio's `houseVariety` typology buckets.
+ */
+export function resolveGeneratedHouseArchetype(
+  architecture: HouseArchitectureStyle,
+  index: number,
+  seed: number
+): CozyHouseArchetypeId {
+  const pool =
+    architecture === 'two_story'
+      ? TWO_STORY_ARCHETYPE_POOL
+      : architecture === 'l_wing'
+        ? L_WING_ARCHETYPE_POOL
+        : COTTAGE_ARCHETYPE_POOL;
+  const offset = Math.abs(seed + index) % pool.length;
+  return pool[offset]!;
+}
+
+/**
+ * Deterministically selects a biome-coherent Cozy Low Poly civic building
+ * for the generated world's primary workshop / landmark lot.
+ */
+export function resolveGeneratedWorkshopCivicArchetype(
+  biome: WorldBiomeKind,
+  seed: number
+): CozyCivicBuildingId {
+  switch (biome) {
+    case 'breeze_plaza':
+      return Math.abs(seed) % 2 === 0 ? 'taller_oficios' : 'taller_inventos';
+    case 'thermo_forge':
+      return 'taller_inventos';
+    case 'vector_peaks':
+      return 'taller_oficios';
+    case 'synaptic_isle':
+    case 'glacial_valley':
+      return 'laboratorio_observatorio';
+    case 'fractal_garden':
+    case 'silence_citadel':
+      return 'biblioteca_archivo';
+  }
+}
+
+const SECONDARY_CIVIC_POOL: readonly CozyCivicBuildingId[] = [
+  'iglesia_aldea',
+  'posada_comunal',
+  'biblioteca_archivo',
+];
+
+/**
+ * Selects a complementary community civic landmark when a generated town has >= 4 houses,
+ * never duplicating the primary workshop's civic archetype.
+ */
+export function resolveGeneratedSecondaryCivicArchetype(
+  biome: WorldBiomeKind,
+  seed: number,
+  workshopArchetype: CozyCivicBuildingId | null
+): CozyCivicBuildingId {
+  const biomeBias =
+    biome === 'breeze_plaza'
+      ? 0
+      : biome === 'vector_peaks' || biome === 'thermo_forge'
+        ? 1
+        : 2;
+  for (let i = 0; i < SECONDARY_CIVIC_POOL.length; i += 1) {
+    const candidate =
+      SECONDARY_CIVIC_POOL[
+        (Math.abs(seed) + biomeBias + i) % SECONDARY_CIVIC_POOL.length
+      ]!;
+    if (candidate !== workshopArchetype) {
+      return candidate;
+    }
+  }
+  return 'posada_comunal';
+}
+
+function buildWorkshopGearEmblem(
+  workshop: WorkshopPlacement,
+  floorY: number
+): THREE.Mesh {
+  const gearParts: THREE.BufferGeometry[] = [];
+  const hubGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.1, 8);
+  hubGeo.rotateX(Math.PI * 0.5);
+  gearParts.push(hubGeo);
+  for (let i = 0; i < 8; i += 1) {
+    const tooth = createBeveledBoxGeometry(0.14, 0.18, 0.1, 0.018);
+    const a = (i / 8) * Math.PI * 2;
+    tooth.rotateZ(a);
+    tooth.translate(Math.cos(a) * 0.41, Math.sin(a) * 0.41, 0);
+    gearParts.push(tooth);
+  }
+  const gearMesh = new THREE.Mesh(
+    mergeStaticGeometries(gearParts),
+    makeMatteMaterial('#d4ae5c', 0.78, 0.1)
+  );
+  const sinR = Math.sin(workshop.rotY);
+  const cosR = Math.cos(workshop.rotY);
+  gearMesh.position.set(
+    workshop.x + 1.82 * sinR,
+    floorY + 3.05,
+    workshop.z + 1.82 * cosR
+  );
+  gearMesh.rotation.y = workshop.rotY;
+  gearMesh.castShadow = false;
+  return gearMesh;
+}
+
 export function buildGeneratedArchitectureGroup(
   houses: readonly HousePlacement[],
   workshop: WorkshopPlacement | null,
@@ -1818,46 +505,69 @@ export function buildGeneratedArchitectureGroup(
   const group = new THREE.Group();
   group.name = 'GeneratedVillageAndWorkshop';
 
-  const buckets: ArtisanalArchBuckets = {
-    wall: [],
-    zocalo: [],
-    roof: [],
-    timber: [],
-    stone: [],
-    iron: [],
-    window: [],
-    gold: [],
-    pink: [],
-    yellow: [],
-    foliage: [],
-    cozyColored: [],
-  };
+  const cozyColoredBucket: THREE.BufferGeometry[] = [];
+  const seedBase = ruralContext?.seed ?? 911;
+  const biome: WorldBiomeKind = ruralContext?.biome ?? 'breeze_plaza';
+  const houseArchetypes: CozyHouseArchetypeId[] = [];
+  const civicArchetypes: CozyCivicBuildingId[] = [];
 
-  for (const house of houses) {
-    // Deep slope foundation plinth so houses sit rock-solid on hills & sculpted terraces
-    const plinth = createBeveledBoxGeometry(
-      house.width + 0.68,
-      1.65,
-      house.depth + 0.85,
-      0.07
-    );
-    plinth.rotateY(house.rotY);
-    plinth.translate(house.x, house.y - 0.78, house.z);
-    buckets.stone.push(plinth);
-
-    if (house.architecture === 'two_story') {
-      appendCasonaColonialDosPisos(buckets, house);
-    } else if (house.architecture === 'l_wing') {
-      appendQuintaColonialEnL(buckets, house);
-    } else {
-      appendCasaDeCorredor(buckets, house);
+  // Primary Workshop / Civic Landmark grounded via 9-point slope probing
+  let workshopGearMesh: THREE.Mesh | null = null;
+  let primaryCivicId: CozyCivicBuildingId | null = null;
+  if (workshop) {
+    primaryCivicId = resolveGeneratedWorkshopCivicArchetype(biome, seedBase);
+    const workshopResult = appendCozyCivicBuilding(cozyColoredBucket, {
+      archetype: primaryCivicId,
+      x: workshop.x,
+      z: workshop.z,
+      rotY: workshop.rotY,
+      groundHeightAt: ruralContext?.groundHeightAt ?? (() => workshop.y),
+    });
+    civicArchetypes.push(primaryCivicId);
+    if (primaryCivicId === 'taller_oficios' || primaryCivicId === 'taller_inventos') {
+      workshopGearMesh = buildWorkshopGearEmblem(
+        workshop,
+        workshopResult.grounding.floorY
+      );
+      group.add(workshopGearMesh);
     }
   }
 
-  let workshopGearMesh: THREE.Mesh | null = null;
-  if (workshop) {
-    workshopGearMesh = appendProceduralWorkshopToBuckets(buckets, workshop);
-    group.add(workshopGearMesh);
+  // Generated Village Houses (all 6 Cozy Low Poly house archetypes) + optional community civic landmark
+  const promoteLastHouseToCivic = houses.length >= 4;
+  for (let i = 0; i < houses.length; i += 1) {
+    const house = houses[i]!;
+    const groundAt = ruralContext?.groundHeightAt ?? (() => house.y);
+    if (promoteLastHouseToCivic && i === houses.length - 1) {
+      const secondaryCivic = resolveGeneratedSecondaryCivicArchetype(
+        biome,
+        seedBase,
+        primaryCivicId
+      );
+      appendCozyCivicBuilding(cozyColoredBucket, {
+        archetype: secondaryCivic,
+        x: house.x,
+        z: house.z,
+        rotY: house.rotY,
+        groundHeightAt: groundAt,
+      });
+      civicArchetypes.push(secondaryCivic);
+      continue;
+    }
+
+    const houseArchetype = resolveGeneratedHouseArchetype(
+      house.architecture,
+      i,
+      seedBase
+    );
+    appendCozyHouseArchetype(cozyColoredBucket, {
+      archetype: houseArchetype,
+      x: house.x,
+      z: house.z,
+      rotY: house.rotY,
+      groundHeightAt: groundAt,
+    });
+    houseArchetypes.push(houseArchetype);
   }
 
   // Cozy Block 2 rural farming beds & pasture kit grounded via groundHeightAt (+0 extra DC)
@@ -1874,10 +584,9 @@ export function buildGeneratedArchitectureGroup(
       'berry_trellis',
       'root_veg',
     ];
-    const seedBase = ruralContext.seed ?? 911;
 
     for (let hIdx = 0; hIdx < houses.length && cropBedCount < 3; hIdx += 1) {
-      const h = houses[hIdx];
+      const h = houses[hIdx]!;
       const cosH = Math.cos(h.rotY);
       const sinH = Math.sin(h.rotY);
       const sideOffset = h.width * 0.5 + 1.85;
@@ -1886,9 +595,9 @@ export function buildGeneratedArchitectureGroup(
         const bz = h.z - side * sideOffset * sinH;
         if (canPlace(bx, bz, 0.95)) {
           const by = ruralContext.groundHeightAt(bx, bz);
-          const cropKind = cropCycle[cropBedCount % cropCycle.length];
+          const cropKind = cropCycle[cropBedCount % cropCycle.length]!;
           appendTransformedColoredGeo(
-            buckets.cozyColored,
+            cozyColoredBucket,
             buildCozyRaisedCropBedGeometry(cropKind, seedBase + hIdx * 43),
             bx,
             by,
@@ -1904,8 +613,8 @@ export function buildGeneratedArchitectureGroup(
 
     const animals = ruralContext.animals ?? [];
     if (animals.length > 0 || houses.length >= 2) {
-      const anchorX = animals.length > 0 ? animals[0].x : houses[houses.length - 1].x;
-      const anchorZ = animals.length > 0 ? animals[0].z : houses[houses.length - 1].z;
+      const anchorX = animals.length > 0 ? animals[0]!.x : houses[houses.length - 1]!.x;
+      const anchorZ = animals.length > 0 ? animals[0]!.z : houses[houses.length - 1]!.z;
       const searchRadius = animals.length > 0 ? 2.8 : 4.4;
       for (let aStep = 0; aStep < 8; aStep += 1) {
         const ang = (aStep / 8) * Math.PI * 2 + 0.35;
@@ -1915,7 +624,7 @@ export function buildGeneratedArchitectureGroup(
           const py = ruralContext.groundHeightAt(px, pz);
           const shelterYaw = ang + Math.PI * 0.5;
           appendTransformedColoredGeo(
-            buckets.cozyColored,
+            cozyColoredBucket,
             buildCozyPastureShelterGeometry(seedBase + 271),
             px,
             py,
@@ -1926,7 +635,7 @@ export function buildGeneratedArchitectureGroup(
           const tx = px + Math.cos(shelterYaw) * 1.95;
           const tz = pz - Math.sin(shelterYaw) * 1.95;
           appendTransformedColoredGeo(
-            buckets.cozyColored,
+            cozyColoredBucket,
             buildCozyWaterTroughGeometry(),
             tx,
             ruralContext.groundHeightAt(tx, tz),
@@ -1937,7 +646,7 @@ export function buildGeneratedArchitectureGroup(
           const mx = px - Math.cos(shelterYaw) * 1.35;
           const mz = pz + Math.sin(shelterYaw) * 1.35;
           appendTransformedColoredGeo(
-            buckets.cozyColored,
+            cozyColoredBucket,
             buildCozyMilkCanPairGeometry(),
             mx,
             ruralContext.groundHeightAt(mx, mz),
@@ -1951,69 +660,23 @@ export function buildGeneratedArchitectureGroup(
       }
     }
   }
+
   group.userData.cozyBlock2Arch = { cropBedCount, hasPastureKit };
+  const archMeta: GeneratedCozyArchitectureMetadata = {
+    houseArchetypes,
+    civicArchetypes,
+    totalBuildings: houseArchetypes.length + civicArchetypes.length,
+  };
+  group.userData.cozyArchitecture = archMeta;
 
   const avgGroundY =
     houses.length > 0
       ? houses.reduce((sum, h) => sum + h.y, 0) / houses.length
       : (workshop?.y ?? 0.38);
 
-  const facadeBucketSpecs: readonly [THREE.BufferGeometry[], string, number, number][] = [
-    [buckets.wall, colors.wallHex, 0.88, 0.03],
-    [buckets.zocalo, colors.zocaloHex, 0.86, 0.04],
-    [buckets.roof, colors.roofHex, 0.84, 0.05],
-    [buckets.timber, colors.timberHex, 0.88, 0.04],
-    [buckets.stone, colors.stoneHex, 0.9, 0.04],
-  ];
-
   const facadeMaterials: THREE.MeshStandardMaterial[] = [];
 
-  for (const [geos, hex, rough, metal] of facadeBucketSpecs) {
-    if (geos.length === 0) continue;
-    const mat = makeMatteMaterial(hex, rough, metal);
-    applyCozyPainterlySurface(mat, 'cozy_facade', {
-      detailStrength: 0.82,
-      groundRefY: avgGroundY,
-      eaveRefHeight: 2.35,
-      rockColor: colors.stoneHex,
-      earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
-    });
-    facadeMaterials.push(mat);
-    const mesh = new THREE.Mesh(mergeStaticGeometries(geos), mat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    group.add(mesh);
-  }
-
-  // Merge non-facade solid matte accents (iron rejas, window panes, finials, flowerbox blooms)
-  // into 1 vertex-colored draw call with castShadow=false (saves 5 DC + 6 micro shadow passes).
-  const accentColoredGeos: THREE.BufferGeometry[] = [];
-  const accentSpecs: readonly [THREE.BufferGeometry[], string][] = [
-    [buckets.iron, colors.ironHex],
-    [buckets.window, colors.windowHex],
-    [buckets.gold, '#d4af5a'],
-    [buckets.pink, '#d94e74'],
-    [buckets.yellow, '#e8b642'],
-    [buckets.foliage, colors.foliagePrimaryHex],
-  ];
-  for (const [geos, hex] of accentSpecs) {
-    if (geos.length === 0) continue;
-    const merged = mergeStaticGeometries(geos);
-    accentColoredGeos.push(bakeSolidColorToGeometry(merged, hex));
-    merged.dispose();
-  }
-  if (accentColoredGeos.length > 0) {
-    const accentMesh = new THREE.Mesh(
-      mergeCozyColoredParts(accentColoredGeos),
-      makeMatteMaterial('#ffffff', 0.82, 0.06, { vertexColors: true })
-    );
-    accentMesh.name = 'GeneratedVillageAccentDetails';
-    accentMesh.castShadow = false;
-    accentMesh.receiveShadow = true;
-    group.add(accentMesh);
-  }
-
-  if (buckets.cozyColored.length > 0) {
+  if (cozyColoredBucket.length > 0) {
     const cozyMat = makeMatteMaterial('#ffffff', 0.86, 0.04, { vertexColors: true });
     applyCozyPainterlySurface(cozyMat, 'cozy_facade', {
       detailStrength: 0.72,
@@ -2023,7 +686,7 @@ export function buildGeneratedArchitectureGroup(
       earthColor: DIORAMA_PALETTE_THEMES.adventure.sandPath,
     });
     facadeMaterials.push(cozyMat);
-    const cozyMesh = new THREE.Mesh(mergeCozyColoredParts(buckets.cozyColored), cozyMat);
+    const cozyMesh = new THREE.Mesh(mergeCozyColoredParts(cozyColoredBucket), cozyMat);
     cozyMesh.name = 'GeneratedCozyArchitecturalDetails';
     cozyMesh.castShadow = true;
     cozyMesh.receiveShadow = true;

@@ -566,8 +566,8 @@ test('Refined Cozy honey-gold raking sun, grazing ochre-amber bounce & cozy_faca
     }
   });
   assert.ok(
-    cozyFacadeMeshCount >= 4,
-    `Expected >= 4 architectural facade buckets using cozy_facade, got ${cozyFacadeMeshCount}`
+    cozyFacadeMeshCount >= 1 && cozyFacadeMeshCount <= 2,
+    `Expected 1..2 unified cozy_facade architectural mesh(es), got ${cozyFacadeMeshCount}`
   );
   genZone.updateSolarLighting?.(
     new THREE.Vector3(0.72, 0.45, 0.52).normalize(),
