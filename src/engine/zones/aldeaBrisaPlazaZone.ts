@@ -44,8 +44,8 @@ import {
   type CozyCropBedKind,
 } from '../cozyBlock2Kit';
 import { buildCozyRockArchetype } from '../cozyNatureCatalog';
+import { appendCozyCivicBuilding } from '../cozyCivicBuildings';
 import {
-  appendAldeaBrisaChapel,
   batchGroupMeshesByMaterial,
   buildAldeaBrisaTerrain,
   buildChapelStainedGlassRosette,
@@ -278,10 +278,24 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   villageGroup.userData.houseWallPalettes = villageHouses.map((h) => h.palette.wall);
   villageGroup.userData.houseRoofPalettes = villageHouses.map((h) => h.palette.roof);
 
-  // --- 5b. White Village Chapel (Capilla) at (+4.6, -10.4) + Polychrome Stained-Glass Rosette ---
-  const chapelY = computeGroundHeight(4.6, -10.4) - 0.08;
-  appendAldeaBrisaChapel(buckets, 4.6, chapelY, -10.4);
-  const chapelRosette = buildChapelStainedGlassRosette(4.6, chapelY, -10.4);
+  // --- 5b. Cozy Village Church (Iglesia de la Aldea) at (+4.6, -10.4) + Polychrome Stained-Glass Rosette ---
+  const churchResult = appendCozyCivicBuilding(buckets.coloredArch ?? buckets.wall, {
+    archetype: 'iglesia_aldea',
+    x: 4.6,
+    z: -10.4,
+    rotY: 0,
+    groundHeightAt: computeGroundHeight,
+  });
+  const rosettePos = churchResult.rosetteAnchor ?? {
+    x: 4.85,
+    y: churchResult.grounding.floorY + 3.36,
+    z: -10.4 + 2.36,
+  };
+  const chapelRosette = buildChapelStainedGlassRosette(
+    rosettePos.x,
+    rosettePos.y - 3.32,
+    rosettePos.z - 2.38
+  );
   villageGroup.add(chapelRosette);
 
   // --- 5d. Spacious Walkable Hexagonal Kiosk (2 Grand N/S Staircases) + Cupola & Festive Bunting ---
@@ -289,7 +303,15 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
   const deckTopH = ALDEA_KIOSK_LAYOUT.deckHeightOffset;
   const hexAlignRot = Math.PI / 6; // aligns flat hexagonal faces cleanly along North (-Z) & South (+Z)
 
-  // 2-step hexagonal stone base plinth & wide walkable floor deck (top flush at plazaY + deckTopH)
+  // Deep hexagonal stone foundation skirt + 2-step plinth & wide walkable floor deck
+  pushGeo(
+    buckets.stone,
+    new THREE.CylinderGeometry(3.22, 3.34, 0.42, 6),
+    0,
+    plazaY - 0.19,
+    0,
+    hexAlignRot
+  );
   pushGeo(
     buckets.stone,
     new THREE.CylinderGeometry(3.04, 3.22, 0.17, 6),
@@ -335,11 +357,12 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
       [3.18, 0.36, deckTopH * 0.28],
     ];
     for (const [tz, td, th] of treadConfigs) {
+      const groundedH = th + 0.28;
       pushGeo(
         buckets.stone,
-        new THREE.BoxGeometry(stairW, th, td),
+        new THREE.BoxGeometry(stairW, groundedH, td),
         0,
-        plazaY + th * 0.5,
+        plazaY + th - groundedH * 0.5,
         dir * tz
       );
     }
@@ -512,12 +535,28 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     buckets.roof.push(hipGeo);
   }
 
-  // Double-tiered hexagonal terracotta kiosk roof + ventilated cupola lantern + sculpted golden finial
+  // Double-tiered hexagonal terracotta kiosk roof + stepped Cozy shingle collars + cupola
   pushGeo(
     buckets.roof,
     new THREE.CylinderGeometry(0.96, 3.62, 1.18, 6),
     0,
     beamY + 0.56,
+    0,
+    hexAlignRot
+  );
+  pushGeo(
+    buckets.roof,
+    new THREE.CylinderGeometry(1.78, 2.72, 0.2, 6),
+    0,
+    beamY + 0.64,
+    0,
+    hexAlignRot
+  );
+  pushGeo(
+    buckets.roof,
+    new THREE.CylinderGeometry(2.74, 3.68, 0.18, 6),
+    0,
+    beamY + 0.22,
     0,
     hexAlignRot
   );
