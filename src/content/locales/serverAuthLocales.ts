@@ -125,6 +125,18 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       tabs: {
         settings: 'Configuración servidor',
       },
+      loginInline: {
+        title: 'Iniciar sesión administrativa',
+        description:
+          'Accede con tu usuario o correo autorizado y contraseña para entrar al panel administrativo.',
+        usernameLabel: 'Usuario o correo',
+        usernamePlaceholder: 'Ej. AdminMito o admin@dominio.com',
+        passwordLabel: 'Contraseña',
+        submitCta: 'Iniciar sesión en Admin',
+        submittingCta: 'Verificando…',
+        cookieBlockedError:
+          'El inicio de sesión fue aceptado, pero el navegador no conservó la cookie de sesión. Si accedes por HTTP sin HTTPS, configura COOKIE_SECURE=false y ALLOW_INSECURE_HTTP_STAGING=true en el servidor.',
+      },
       mfaInline: {
         title: 'Activar o verificar MFA (TOTP) aquí',
         description:
@@ -280,6 +292,18 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       tabs: {
         settings: 'Server Settings',
       },
+      loginInline: {
+        title: 'Administrator Sign-In',
+        description:
+          'Sign in with your authorized staff username or email and password to access the admin panel.',
+        usernameLabel: 'Username or email',
+        usernamePlaceholder: 'e.g. AdminMito or admin@domain.com',
+        passwordLabel: 'Password',
+        submitCta: 'Sign in to Admin',
+        submittingCta: 'Verifying…',
+        cookieBlockedError:
+          'Sign-in succeeded, but the browser did not store the session cookie. If accessing over HTTP without HTTPS, set COOKIE_SECURE=false and ALLOW_INSECURE_HTTP_STAGING=true on the server.',
+      },
       mfaInline: {
         title: 'Enable or verify MFA (TOTP) here',
         description:
@@ -434,6 +458,18 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       tabs: {
         settings: 'Config. do servidor',
       },
+      loginInline: {
+        title: 'Login administrativo',
+        description:
+          'Entre com seu usuário ou e-mail autorizado e senha para acessar o painel administrativo.',
+        usernameLabel: 'Usuário ou e-mail',
+        usernamePlaceholder: 'Ex.: AdminMito ou admin@dominio.com',
+        passwordLabel: 'Senha',
+        submitCta: 'Entrar no Admin',
+        submittingCta: 'Verificando…',
+        cookieBlockedError:
+          'O login foi aceito, mas o navegador não salvou o cookie de sessão. Se estiver acessando via HTTP sem HTTPS, configure COOKIE_SECURE=false e ALLOW_INSECURE_HTTP_STAGING=true no servidor.',
+      },
       mfaInline: {
         title: 'Ativar ou verificar MFA (TOTP) aqui',
         description:
@@ -587,6 +623,18 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
       tabs: {
         settings: 'サーバー設定',
       },
+      loginInline: {
+        title: '管理者サインイン',
+        description:
+          '権限のあるスタッフアカウントのユーザー名またはメールとパスワードで管理パネルに入ります。',
+        usernameLabel: 'ユーザー名またはメール',
+        usernamePlaceholder: '例: AdminMito または admin@domain.com',
+        passwordLabel: 'パスワード',
+        submitCta: '管理パネルにサインイン',
+        submittingCta: '確認中…',
+        cookieBlockedError:
+          'サインインは成功しましたが、ブラウザがセッションCookieを保存しませんでした。HTTPSなしのHTTPでアクセスしている場合は、サーバーで COOKIE_SECURE=false と ALLOW_INSECURE_HTTP_STAGING=true を設定してください。',
+      },
       mfaInline: {
         title: 'ここで MFA (TOTP) を設定・確認',
         description:
@@ -737,6 +785,18 @@ export const SERVER_AUTH_LOCALE_ADDITIONS: Readonly<
     adminReal: {
       tabs: {
         settings: 'सर्वर सेटिंग्स',
+      },
+      loginInline: {
+        title: 'प्रशासक साइन-इन',
+        description:
+          'प्रशासनिक पैनल खोलने के लिए अपने अधिकृत स्टाफ़ उपयोगकर्ता नाम या ईमेल और पासवर्ड से साइन इन करें।',
+        usernameLabel: 'उपयोगकर्ता नाम या ईमेल',
+        usernamePlaceholder: 'उदा. AdminMito या admin@domain.com',
+        passwordLabel: 'पासवर्ड',
+        submitCta: 'Admin में साइन इन करें',
+        submittingCta: 'सत्यापन जारी है…',
+        cookieBlockedError:
+          'साइन-इन सफल रहा, लेकिन ब्राउज़र ने सत्र कुकी सहेजी नहीं। यदि आप HTTPS के बिना HTTP से खोल रहे हैं, तो सर्वर पर COOKIE_SECURE=false और ALLOW_INSECURE_HTTP_STAGING=true सेट करें।',
       },
       mfaInline: {
         title: 'यहीं MFA (TOTP) सक्षम या सत्यापित करें',

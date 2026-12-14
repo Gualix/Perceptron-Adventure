@@ -33,6 +33,7 @@ const ApiEnvSchema = z.object({
   SESSION_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   COOKIE_SAME_SITE: z.enum(['lax', 'none']).optional(),
+  ALLOW_INSECURE_HTTP_STAGING: z.enum(['true', 'false']).optional(),
   AUTH_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(500).default(20),
   TELEMETRY_RATE_LIMIT_MAX: z.coerce.number().int().min(3).max(500).default(30),
   ADMIN_RATE_LIMIT_MAX: z.coerce.number().int().min(5).max(500).default(60),
@@ -62,6 +63,7 @@ export interface ApiConfig {
   readonly sessionTtlHours: number;
   readonly cookieSecure: boolean;
   readonly cookieSameSite: 'lax' | 'none';
+  readonly allowInsecureHttpStaging: boolean;
   readonly authRateLimitMax: number;
   readonly telemetryRateLimitMax: number;
   readonly adminRateLimitMax: number;
@@ -195,6 +197,15 @@ export function parseApiConfig(
       ? undefined
       : rawCookieSameSite;
 
+  const rawAllowInsecureHttp = sanitizeDevOptional(
+    env.ALLOW_INSECURE_HTTP_STAGING,
+    isDev
+  );
+  const safeAllowInsecureHttp =
+    rawAllowInsecureHttp === 'true' || rawAllowInsecureHttp === 'false'
+      ? rawAllowInsecureHttp
+      : undefined;
+
   const rawAdminEmail = sanitizeDevOptional(env.ADMIN_EMAIL, isDev);
   const safeAdminEmail =
     isDev && rawAdminEmail !== undefined && !rawAdminEmail.includes('@')
@@ -229,6 +240,7 @@ export function parseApiConfig(
     SESSION_TTL_HOURS: sanitizeDevOptional(env.SESSION_TTL_HOURS, isDev),
     COOKIE_SECURE: safeCookieSecure,
     COOKIE_SAME_SITE: safeCookieSameSite,
+    ALLOW_INSECURE_HTTP_STAGING: safeAllowInsecureHttp,
     AUTH_RATE_LIMIT_MAX: sanitizeDevOptional(env.AUTH_RATE_LIMIT_MAX, isDev),
     TELEMETRY_RATE_LIMIT_MAX: sanitizeDevOptional(env.TELEMETRY_RATE_LIMIT_MAX, isDev),
     ADMIN_RATE_LIMIT_MAX: sanitizeDevOptional(env.ADMIN_RATE_LIMIT_MAX, isDev),
@@ -246,13 +258,14 @@ export function parseApiConfig(
   const allowedOriginSet = new Set<string>([corsOrigin, appOrigin]);
   const allowedOrigins = Array.from(allowedOriginSet);
 
+  const allowInsecureHttpStaging = parsed.ALLOW_INSECURE_HTTP_STAGING === 'true';
   const isHttpsPreview = Boolean(parsed.APP_URL?.startsWith('https://'));
   const defaultSsl: DatabaseSslMode =
     parsed.NODE_ENV === 'production' ? 'require' : 'disable';
   const cookieSecure =
     parsed.COOKIE_SECURE !== undefined
       ? parsed.COOKIE_SECURE === 'true'
-      : parsed.NODE_ENV === 'production' || isHttpsPreview;
+      : (parsed.NODE_ENV === 'production' && !allowInsecureHttpStaging) || isHttpsPreview;
   const cookieSameSite: 'lax' | 'none' =
     parsed.COOKIE_SAME_SITE ?? (isHttpsPreview && cookieSecure ? 'none' : 'lax');
 
@@ -286,6 +299,7 @@ export function parseApiConfig(
     sessionTtlHours: parsed.SESSION_TTL_HOURS,
     cookieSecure,
     cookieSameSite,
+    allowInsecureHttpStaging,
     authRateLimitMax: parsed.AUTH_RATE_LIMIT_MAX,
     telemetryRateLimitMax: parsed.TELEMETRY_RATE_LIMIT_MAX,
     adminRateLimitMax: parsed.ADMIN_RATE_LIMIT_MAX,
@@ -302,11 +316,13 @@ export function assertSafeProductionConfig(config: ApiConfig): void {
   if (config.nodeEnv !== 'production') {
     return;
   }
-  if (!config.corsOrigin.startsWith('https://')) {
-    throw new Error('Production CORS_ORIGIN must use https://.');
-  }
-  if (!config.cookieSecure) {
-    throw new Error('Production COOKIE_SECURE must be true.');
+  if (!config.allowInsecureHttpStaging) {
+    if (!config.corsOrigin.startsWith('https://')) {
+      throw new Error('Production CORS_ORIGIN must use https://.');
+    }
+    if (!config.cookieSecure) {
+      throw new Error('Production COOKIE_SECURE must be true.');
+    }
   }
   if (
     !config.authEncryptionKey ||

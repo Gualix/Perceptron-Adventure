@@ -18,6 +18,7 @@ import { isAdminStaffRole } from '../../core/adminAccess';
 import type { LocaleCode } from '../../core/i18n';
 import {
   createApiAuthService,
+  type ApiAuthService,
   type AuthFlowKind,
   type MfaSetupPayload,
   type RealAuthUser,
@@ -1049,5 +1050,117 @@ export function RealAccountPanel({
         ) : null}
       </form>
     </div>
+  );
+}
+
+export interface InlineAdminLoginFormProps {
+  readonly authService: ApiAuthService;
+  readonly onAuthenticated: () => Promise<string | null>;
+  readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
+}
+
+/**
+ * Reusable real-API password login form for the Admin Panel gate.
+ * Kept inside RealAccountPanel.tsx so all password inputs stay strictly centralized
+ * in the audited E10 auth module.
+ */
+export function InlineAdminLoginForm({
+  authService,
+  onAuthenticated,
+  t,
+}: InlineAdminLoginFormProps) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmedUser = username.trim();
+    if (!trimmedUser || !password) {
+      return;
+    }
+    setBusy(true);
+    setErrorMessage(null);
+    const loginRes = await authService.login({
+      username: trimmedUser,
+      password,
+    });
+    if (!loginRes.ok || !loginRes.data) {
+      setBusy(false);
+      setErrorMessage(loginRes.errorMessage ?? t('adminReal.gates.networkBody'));
+      return;
+    }
+    const postLoginError = await onAuthenticated();
+    setBusy(false);
+    if (postLoginError) {
+      setErrorMessage(postLoginError);
+      return;
+    }
+    setPassword('');
+    setErrorMessage(null);
+  };
+
+  return (
+    <form
+      onSubmit={(event) => void handleSubmit(event)}
+      className="border-t glass-divider pt-4 space-y-3.5"
+    >
+      <span className="block text-xs font-bold uppercase tracking-[0.08em] text-[var(--accent-sky)]">
+        {t('adminReal.loginInline.title')}
+      </span>
+      <div className="space-y-1">
+        <label
+          htmlFor="admin-inline-login-user"
+          className="block text-xs font-semibold text-[var(--ink-muted)]"
+        >
+          {t('adminReal.loginInline.usernameLabel')}
+        </label>
+        <input
+          id="admin-inline-login-user"
+          type="text"
+          required
+          autoComplete="username"
+          placeholder={t('adminReal.loginInline.usernamePlaceholder')}
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          className="glass-input w-full min-h-[42px] px-3 py-2 text-sm"
+        />
+      </div>
+      <div className="space-y-1">
+        <label
+          htmlFor="admin-inline-login-password"
+          className="block text-xs font-semibold text-[var(--ink-muted)]"
+        >
+          {t('adminReal.loginInline.passwordLabel')}
+        </label>
+        <input
+          id="admin-inline-login-password"
+          type="password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          className="glass-input w-full min-h-[42px] px-3 py-2 text-sm"
+        />
+      </div>
+      {errorMessage ? (
+        <p
+          role="alert"
+          className="text-xs font-bold text-[var(--accent-terracotta)] leading-relaxed"
+        >
+          {errorMessage}
+        </p>
+      ) : null}
+      <button
+        type="submit"
+        disabled={busy || username.trim().length === 0 || password.length === 0}
+        className="btn-tactile btn-lime-cta w-full min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold cursor-pointer disabled:opacity-60"
+      >
+        {busy
+          ? t('adminReal.loginInline.submittingCta')
+          : t('adminReal.loginInline.submitCta')}
+      </button>
+    </form>
   );
 }

@@ -43,6 +43,7 @@ import {
 import { SUPPORTED_LOCALES, type LocaleCode } from '../../core/i18n';
 import type { ExtendedWorldZoneId } from '../../core/territoryAtlas';
 import type { AtmospherePreferences } from '../../core/weatherSystem';
+import { InlineAdminLoginForm } from '../auth/RealAccountPanel';
 import { WorldGeneratorStudio } from './WorldGeneratorStudio';
 import { NpcStudio } from './NpcStudio';
 
@@ -424,6 +425,18 @@ export function RealAdminPanel({
     }
   };
 
+  const handleInlineAdminAuthenticated = useCallback(async (): Promise<string | null> => {
+    const verifySession = await adminService.getSession();
+    if (!verifySession.ok || !verifySession.data) {
+      if (verifySession.status === 401) {
+        return t('adminReal.loginInline.cookieBlockedError');
+      }
+      return verifySession.errorMessage ?? t('adminReal.gates.networkBody');
+    }
+    triggerVerifyAccess();
+    return null;
+  }, [adminService, t, triggerVerifyAccess]);
+
   const handleInlineVerifyMfa = async (event: React.FormEvent) => {
     event.preventDefault();
     setInlineMfaBusy(true);
@@ -618,12 +631,51 @@ export function RealAdminPanel({
         </main>
       ) : null}
 
-      {gateState === 'unauthenticated'
-        ? renderGateCard(
-            t('adminReal.gates.unauthenticatedTitle'),
-            t('adminReal.gates.unauthenticatedBody')
-          )
-        : null}
+      {gateState === 'unauthenticated' ? (
+        <main className="mx-auto max-w-xl px-4 py-12">
+          <div className="glass-panel glass-panel-solid p-6 sm:p-8 space-y-5">
+            <div className="flex items-start gap-3">
+              <ShieldOff
+                className="h-6 w-6 shrink-0 text-[var(--accent-gold)] mt-0.5"
+                aria-hidden="true"
+              />
+              <div className="space-y-1.5">
+                <h1 className="font-display text-lg sm:text-xl font-bold text-[var(--ink-primary)]">
+                  {t('adminReal.gates.unauthenticatedTitle')}
+                </h1>
+                <p className="text-sm text-[var(--ink-muted)] leading-relaxed">
+                  {t('adminReal.loginInline.description')}
+                </p>
+              </div>
+            </div>
+
+            <InlineAdminLoginForm
+              authService={authService}
+              onAuthenticated={handleInlineAdminAuthenticated}
+              t={t}
+            />
+
+            <div className="flex flex-wrap gap-3 pt-2 border-t glass-divider">
+              {onOpenAccount ? (
+                <button
+                  type="button"
+                  onClick={onOpenAccount}
+                  className="btn-tactile pill-option min-h-[40px] px-4 py-2 text-xs font-semibold cursor-pointer"
+                >
+                  {t('adminReal.openAccountCta')}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={triggerVerifyAccess}
+                className="btn-tactile pill-option min-h-[40px] px-4 py-2 text-xs font-semibold cursor-pointer"
+              >
+                {t('adminReal.refreshCta')}
+              </button>
+            </div>
+          </div>
+        </main>
+      ) : null}
 
       {gateState === 'forbidden'
         ? renderGateCard(

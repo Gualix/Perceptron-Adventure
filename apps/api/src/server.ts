@@ -6,6 +6,11 @@ import { resolveServerDatabaseClient } from './db/client';
 async function main(): Promise<void> {
   const config = parseApiConfig(process.env);
   assertSafeProductionConfig(config);
+  if (config.nodeEnv === 'production' && config.allowInsecureHttpStaging) {
+    console.warn(
+      '[perceptron-api] WARNING: Running in temporary HTTP staging mode (ALLOW_INSECURE_HTTP_STAGING=true). Enable HTTPS and remove this flag before public launch.'
+    );
+  }
   const db = await resolveServerDatabaseClient(config);
   const mailer = createMailAdapterFromConfig(config);
 
