@@ -92,12 +92,13 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
     stairWidth: 1.72,
   });
 
-  // Main warm cream nave walls + half-timber gable framing
+  // Main warm cream nave walls (omit front gable braces so polychrome rosette sits cleanly on cream plaster!)
   appendCozyHalfTimberWall(b, {
     width: w,
     height: h,
     depth: d,
     gableHeight: gableH,
+    omitFrontGableBraces: true,
     wallHex: COZY_ARCH_PALETTE.plasterCream,
   });
 
@@ -112,13 +113,23 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
     overhangZ: 0.42,
   });
 
-  // Side-integrated Stone Bell Tower on front-left (-X, +Z) with slate-blue spire, golden bell & weathervane
-  const tx = -1.68;
-  const tz = 1.38;
-  const towerBaseW = 1.32;
+  // Side-integrated Stone Bell Tower positioned cleanly outside the left roof slope (-X corner)
+  const tx = -(w * 0.5 + 0.46);
+  const tz = 1.28;
+  const towerBaseW = 1.24;
   const towerH = 4.25;
   const skirtBottom = b.grounding.localSkirtBottomY;
   const towerFullH = towerH - skirtBottom;
+  // Stone plinth base around tower bottom + warm cream tower shaft
+  b.pushBox(
+    towerBaseW + 0.2,
+    Math.max(0.7, 0.12 - skirtBottom),
+    towerBaseW + 0.2,
+    COZY_ARCH_PALETTE.stoneMid,
+    tx,
+    skirtBottom + Math.max(0.7, 0.12 - skirtBottom) * 0.5,
+    tz
+  );
   b.pushBox(
     towerBaseW,
     towerFullH,
@@ -128,6 +139,16 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
     skirtBottom + towerFullH * 0.5,
     tz
   );
+  // Tower lancet window on front face so the bell tower never looks blank
+  appendCozyWindowWithFlowerbox(b, {
+    lx: tx,
+    ly: 2.05,
+    lz: tz + towerBaseW * 0.5 + 0.02,
+    width: 0.46,
+    height: 0.88,
+    withShutters: false,
+    withFlowerbox: false,
+  });
   // Stone corner quoins & horizontal molding bands on bell tower
   b.pushBox(
     towerBaseW + 0.14,
@@ -597,6 +618,7 @@ function buildPosadaComunal(b: CozyBuildingBuilder): void {
     height: h,
     depth: d,
     gableHeight: gableH,
+    gableAxis: 'x',
     wallHex: COZY_ARCH_PALETTE.plasterWarm,
     includeMidBand: true,
   });

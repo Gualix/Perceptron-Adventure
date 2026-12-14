@@ -584,12 +584,17 @@ export function buildCozyStripedAwningGeometry(
   ledger.translate(0, 0.01, 0.03);
   parts.push(shadeKitPart(ledger, '#8b5936', '#6b4328', '#482c19', -0.03, 0.05));
 
+  const primaryMidHex = `#${new THREE.Color(stripeColorA).multiplyScalar(0.84).getHexString()}`;
+  const primaryBotHex = `#${new THREE.Color(stripeColorA).multiplyScalar(0.66).getHexString()}`;
+  const secondaryMidHex = `#${new THREE.Color(stripeColorB).multiplyScalar(0.92).getHexString()}`;
+  const secondaryBotHex = `#${new THREE.Color(stripeColorB).multiplyScalar(0.78).getHexString()}`;
+
   for (let i = 0; i < count; i += 1) {
     const sx = -width * 0.5 + (i + 0.5) * stripeW;
     const isPrimary = i % 2 === 0;
     const topHex = isPrimary ? stripeColorA : stripeColorB;
-    const midHex = isPrimary ? '#bd3d2e' : '#e6dcc8';
-    const botHex = isPrimary ? '#8f2b20' : '#c4b8a2';
+    const midHex = isPrimary ? primaryMidHex : secondaryMidHex;
+    const botHex = isPrimary ? primaryBotHex : secondaryBotHex;
 
     const panel = new THREE.BoxGeometry(stripeW + 0.006, 0.042, slopeLen);
     panel.rotateX(pitchAngle);

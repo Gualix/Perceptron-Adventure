@@ -208,6 +208,7 @@ function buildCasaFamiliar(b: CozyBuildingBuilder): void {
     height: h,
     depth: d,
     gableHeight: gableH,
+    gableAxis: 'x',
     wallHex: COZY_ARCH_PALETTE.plasterWarm,
   });
   // Rotate roof 90° so the long shingled face faces the front with twin dormers
@@ -310,8 +311,8 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
   appendCozyStoneFoundationAndStairs(b, {
     width: w,
     depth: d,
-    doorOffsetX: 0.82,
-    stairWidth: 1.2,
+    doorOffsetX: 0.96,
+    stairWidth: 1.18,
   });
   appendCozyHalfTimberWall(b, {
     width: w,
@@ -340,9 +341,9 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
     width: 0.58,
   });
 
-  // Ground-floor window + side entrance door
+  // Ground-floor window + right entrance door (clearly separated from balcony corbels!)
   appendCozyWindowWithFlowerbox(b, {
-    lx: -0.68,
+    lx: -0.78,
     ly: 1.05,
     lz: d * 0.5 + 0.02,
     width: 0.96,
@@ -350,34 +351,35 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
     flowerHex: COZY_ARCH_PALETTE.flowerYellow,
   });
   appendCozyArchedDoor(b, {
-    lx: 0.88,
+    lx: 0.96,
     lz: d * 0.5 + 0.02,
     width: 0.88,
     height: 1.56,
     doorHex: COZY_ARCH_PALETTE.doorWood,
   });
 
-  // 2nd-floor protruding wooden balcony overflowing with flowers
+  // 2nd-floor protruding wooden balcony shifted cleanly left over the window (never hitting the door!)
   const balY = 1.98;
-  const balW = 2.68;
-  const balD = 0.82;
+  const balW = 2.02;
+  const balCenterX = -0.68;
+  const balD = 0.78;
   const balZ = d * 0.5 + balD * 0.5;
-  b.pushBox(balW, 0.14, balD, COZY_ARCH_PALETTE.timberMid, -0.18, balY, balZ);
-  // Diagonal support corbels under balcony deck
-  for (const bx of [-1.25, 0.88]) {
+  b.pushBox(balW, 0.14, balD, COZY_ARCH_PALETTE.timberMid, balCenterX, balY, balZ);
+  // Diagonal support corbels tucked cleanly at left/right of the window (clear of door at lx=0.96)
+  for (const bx of [-1.42, 0.08]) {
     b.pushBox(
       0.14,
-      0.56,
+      0.52,
       0.14,
       COZY_ARCH_PALETTE.timberDark,
       bx,
-      balY - 0.3,
-      d * 0.5 + 0.34,
+      balY - 0.28,
+      d * 0.5 + 0.3,
       0.52
     );
   }
   // Balcony corner posts & top rail + balusters
-  for (const bx of [-1.46, 1.1]) {
+  for (const bx of [-1.62, 0.26]) {
     b.pushBox(
       0.14,
       0.86,
@@ -393,12 +395,12 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
     0.1,
     0.12,
     COZY_ARCH_PALETTE.timberLight,
-    -0.18,
+    balCenterX,
     balY + 0.86,
     d * 0.5 + balD - 0.06
   );
-  for (let i = 0; i < 6; i += 1) {
-    const px = -1.2 + i * 0.42;
+  for (let i = 0; i < 5; i += 1) {
+    const px = -1.36 + i * 0.34;
     b.pushBox(
       0.08,
       0.72,
@@ -408,9 +410,11 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
       balY + 0.44,
       d * 0.5 + balD - 0.06
     );
-    // Colorful flower cluster along balcony rail
+    // Rounded Cozy flower cluster along balcony rail
+    const bloom = new THREE.IcosahedronGeometry(0.15, 0);
+    bloom.scale(1.12, 0.82, 1.05);
     b.push(
-      new THREE.OctahedronGeometry(0.17, 0),
+      bloom,
       i % 2 === 0 ? COZY_ARCH_PALETTE.rosePink : COZY_ARCH_PALETTE.flowerYellow,
       px,
       balY + 0.94,
@@ -420,28 +424,28 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
 
   // Upper balcony double window & hanging lantern
   appendCozyWindowWithFlowerbox(b, {
-    lx: -0.18,
+    lx: balCenterX,
     ly: 2.75,
     lz: d * 0.5 + 0.02,
-    width: 1.06,
+    width: 1.02,
     height: 0.9,
     withFlowerbox: false,
   });
-  appendCozyHangingLantern(b, -1.35, 3.12, d * 0.5 + 0.18);
+  appendCozyHangingLantern(b, 0.96, 2.38, d * 0.5 + 0.08);
 
-  // Cascading green ivy vines draping from roof down balcony & facade
+  // Cascading green ivy vines framing the outer corner posts (never blocking the door!)
   appendCozyClimbingVines(b, {
-    lx: -1.62,
+    lx: -1.68,
     startY: 3.45,
-    lz: d * 0.5 + 0.14,
-    length: 2.6,
+    lz: d * 0.5 + 0.1,
+    length: 2.5,
     kind: 'ivy',
   });
   appendCozyClimbingVines(b, {
-    lx: 1.08,
-    startY: 2.75,
-    lz: d * 0.5 + 0.24,
-    length: 2.2,
+    lx: 1.68,
+    startY: 3.2,
+    lz: d * 0.5 + 0.1,
+    length: 2.35,
     kind: 'ivy',
   });
 
@@ -516,10 +520,10 @@ function buildCasaEsquina(b: CozyBuildingBuilder): void {
     segments: 8,
   });
 
-  // Arched teal turret doorway + upper turret window
+  // Arched teal turret doorway seated cleanly proud of octagonal turret face (zero z-fighting!)
   appendCozyArchedDoor(b, {
     lx: tx,
-    lz: tz + 0.94,
+    lz: tz + 1.01,
     width: 0.84,
     height: 1.56,
     doorHex: COZY_ARCH_PALETTE.doorTeal,
@@ -527,38 +531,50 @@ function buildCasaEsquina(b: CozyBuildingBuilder): void {
   appendCozyWindowWithFlowerbox(b, {
     lx: tx,
     ly: 2.65,
-    lz: tz + 0.94,
+    lz: tz + 0.98,
     width: 0.68,
     height: 0.68,
     withShutters: false,
     flowerHex: COZY_ARCH_PALETTE.rosePink,
   });
 
-  // Striped teal/cream shop awning & outdoor display shelf with golden honey jars
+  // Striped teal/cream shop awning (narrowed cleanly clear of octagonal turret, no protruding struts)
   const awningGeo = buildCozyStripedAwningGeometry({
-    width: 2.1,
-    projection: 0.92,
-    drop: 0.44,
+    width: 1.68,
+    projection: 0.78,
+    drop: 0.4,
     stripeCount: 6,
     stripeColorA: COZY_ROOF_PALETTES.teal.base,
     stripeColorB: COZY_ARCH_PALETTE.plasterCream,
-    includeBrackets: true,
+    includeBrackets: false,
   });
-  const awningWorld = new THREE.Group();
-  void awningWorld;
-  const { wx, wz } = b.localToWorldXZ(-0.55, d * 0.5 + 0.04);
+  const { wx, wz } = b.localToWorldXZ(-0.82, d * 0.5 + 0.03);
   appendTransformedColoredGeo(b.bucket, awningGeo, wx, b.originY + 1.88, wz, b.rotY);
 
-  // Display counter + jars under awning
-  b.pushBox(1.88, 0.78, 0.54, COZY_ARCH_PALETTE.timberMid, -0.58, 0.42, d * 0.5 + 0.34);
-  b.pushBox(1.96, 0.08, 0.62, COZY_ARCH_PALETTE.timberLight, -0.58, 0.84, d * 0.5 + 0.34);
+  // Ground-seated wooden shop display counter (extends deeply into terrain — ZERO floating!)
+  const counterX = -0.82;
+  const counterZ = d * 0.5 + 0.34;
+  b.pushOnGround(
+    new THREE.BoxGeometry(1.62, 1.15, 0.52),
+    COZY_ARCH_PALETTE.timberMid,
+    counterX,
+    0.34,
+    counterZ
+  );
+  b.pushOnGround(
+    new THREE.BoxGeometry(1.7, 0.08, 0.6),
+    COZY_ARCH_PALETTE.timberLight,
+    counterX,
+    0.94,
+    counterZ
+  );
   for (let i = 0; i < 4; i += 1) {
-    b.push(
-      new THREE.CylinderGeometry(0.08, 0.09, 0.2, 6),
+    b.pushOnGround(
+      new THREE.CylinderGeometry(0.075, 0.085, 0.2, 6),
       i % 2 === 0 ? COZY_ARCH_PALETTE.brassGold : COZY_ARCH_PALETTE.terracottaPot,
-      -1.22 + i * 0.42,
-      0.98,
-      d * 0.5 + 0.34
+      counterX - 0.54 + i * 0.36,
+      1.08,
+      counterZ
     );
   }
 
@@ -596,8 +612,8 @@ function buildCasaJardin(b: CozyBuildingBuilder): void {
   appendCozyStoneFoundationAndStairs(b, {
     width: w,
     depth: d,
-    doorOffsetX: -0.45,
-    stairWidth: 1.25,
+    doorOffsetX: -0.72,
+    stairWidth: 1.22,
   });
   appendCozyHalfTimberWall(b, {
     width: w,
@@ -622,49 +638,51 @@ function buildCasaJardin(b: CozyBuildingBuilder): void {
     width: 0.62,
   });
 
-  // Arched wooden door framed by pink climbing roses
+  // Arched wooden door shifted cleanly left, framed by soft rounded pink climbing roses
   appendCozyArchedDoor(b, {
-    lx: -0.45,
+    lx: -0.72,
     lz: d * 0.5 + 0.02,
-    width: 0.96,
+    width: 0.94,
     height: 1.62,
     doorHex: COZY_ARCH_PALETTE.doorWood,
   });
   appendCozyClimbingVines(b, {
-    lx: -1.1,
-    startY: 1.95,
-    lz: d * 0.5 + 0.14,
-    length: 1.7,
+    lx: -1.32,
+    startY: 1.88,
+    lz: d * 0.5 + 0.08,
+    length: 1.62,
     kind: 'roses',
   });
   appendCozyClimbingVines(b, {
-    lx: 0.2,
-    startY: 1.95,
-    lz: d * 0.5 + 0.14,
-    length: 1.7,
+    lx: -0.14,
+    startY: 1.88,
+    lz: d * 0.5 + 0.08,
+    length: 1.62,
     kind: 'roses',
   });
-  // Rose crown over door arch
+  // Rounded rose crown hugging the door arch (well clear of right window shutter!)
   for (let i = 0; i < 4; i += 1) {
+    const roseGeo = new THREE.IcosahedronGeometry(0.13, 0);
+    roseGeo.scale(1.12, 0.86, 0.78);
     b.push(
-      new THREE.OctahedronGeometry(0.15, 0),
+      roseGeo,
       i % 2 === 0 ? COZY_ARCH_PALETTE.rosePink : COZY_ARCH_PALETTE.vineGreen,
-      -0.88 + i * 0.28,
-      1.98 + Math.sin((i / 3) * Math.PI) * 0.16,
-      d * 0.5 + 0.16
+      -1.12 + i * 0.27,
+      1.92 + Math.sin((i / 3) * Math.PI) * 0.14,
+      d * 0.5 + 0.09
     );
   }
 
-  // Front window with green shutters & flowerbox
+  // Front window with green shutters & flowerbox (well clear of door & lantern!)
   appendCozyWindowWithFlowerbox(b, {
-    lx: 1.05,
+    lx: 1.08,
     ly: 1.15,
     lz: d * 0.5 + 0.02,
-    width: 0.84,
+    width: 0.82,
     height: 0.8,
     flowerHex: COZY_ARCH_PALETTE.flowerYellow,
   });
-  appendCozyHangingLantern(b, 0.25, 1.56, d * 0.5 + 0.1);
+  appendCozyHangingLantern(b, 0.14, 1.76, d * 0.5 + 0.08);
 
   // Side timber pergola on +X with hanging purple wisteria & raised vegetable garden bed
   const px0 = w * 0.5 + 0.12;

@@ -534,31 +534,22 @@ export function appendCozyStoneFoundationAndStairs(
         topY - 0.03,
         cz + 0.01
       );
-    }
-
-    // Grounded cheek walls flanking the staircase
-    const totalRun = steps * treadDepth;
-    const cheekH = Math.max(0.32, 0.14 - skirtBottom);
-    const cheekCenterY = skirtBottom + cheekH * 0.5;
-    for (const side of [-1, 1]) {
-      b.pushBox(
-        0.2,
-        cheekH,
-        totalRun + 0.12,
-        COZY_ARCH_PALETTE.stoneDark,
-        doorX + side * (stairWidth * 0.5 + 0.14),
-        cheekCenterY,
-        startZ + totalRun * 0.5
-      );
-      b.pushBox(
-        0.24,
-        0.07,
-        totalRun + 0.16,
-        COZY_ARCH_PALETTE.stoneLight,
-        doorX + side * (stairWidth * 0.5 + 0.14),
-        0.15,
-        startZ + totalRun * 0.5
-      );
+      // Low stepped side curb descending smoothly with each tread (grounded to skirtBottom)
+      const curbTopY = topY + 0.05;
+      const curbH = Math.max(0.24, curbTopY - skirtBottom);
+      const curbCenterY = skirtBottom + curbH * 0.5;
+      for (const side of [-1, 1]) {
+        const curbX = doorX + side * (stepW * 0.5 + 0.1);
+        b.pushBox(
+          0.18,
+          curbH,
+          treadDepth + 0.06,
+          COZY_ARCH_PALETTE.stoneMid,
+          curbX,
+          curbCenterY,
+          cz
+        );
+      }
     }
   }
 }
@@ -596,6 +587,8 @@ export function appendCozyHalfTimberWall(
     readonly height: number;
     readonly depth: number;
     readonly gableHeight?: number;
+    readonly gableAxis?: 'z' | 'x';
+    readonly omitFrontGableBraces?: boolean;
     readonly baseY?: number;
     readonly wallHex?: string;
     readonly timberHex?: string;
@@ -644,47 +637,57 @@ export function appendCozyHalfTimberWall(
   }
 
   // Optional triangular gable prism + half-timber king-post & V-braces
+  const gableAxis = options.gableAxis ?? 'z';
   if (gableH > 0.1) {
-    b.push(
-      createCozyGablePrismGeometry(width, gableH, depth),
-      wallHex,
-      0,
-      baseY + height,
-      0,
-      0,
-      0,
-      0,
-      0.02
-    );
-
-    for (const sz of [-1, 1]) {
-      const fz = sz * (depth * 0.5 + 0.03);
-      // Central vertical king-post
-      b.pushBox(
-        0.13,
-        gableH * 0.86,
-        0.1,
-        timberHex,
+    if (gableAxis === 'x') {
+      // Side gables (±X) for 90°-rotated roofs (e.g., casa_familiar, posada_comunal)
+      const sideGable = createCozyGablePrismGeometry(depth, gableH, width);
+      b.push(sideGable, wallHex, 0, baseY + height, 0, 0, Math.PI * 0.5, 0, 0.02);
+    } else {
+      b.push(
+        createCozyGablePrismGeometry(width, gableH, depth),
+        wallHex,
         0,
-        baseY + height + gableH * 0.43,
-        fz
+        baseY + height,
+        0,
+        0,
+        0,
+        0,
+        0.02
       );
-      // Diagonal V-struts from center base up to slope rafters
-      const strutLen = Math.hypot(width * 0.24, gableH * 0.48);
-      const strutAngle = Math.atan2(gableH * 0.48, width * 0.24);
-      for (const sx of [-1, 1]) {
+
+      for (const sz of [-1, 1]) {
+        if (sz === 1 && options.omitFrontGableBraces) {
+          continue;
+        }
+        const fz = sz * (depth * 0.5 + 0.03);
+        // Central vertical king-post
         b.pushBox(
-          strutLen,
-          0.11,
-          0.09,
+          0.13,
+          gableH * 0.86,
+          0.1,
           timberHex,
-          sx * width * 0.13,
-          baseY + height + gableH * 0.3,
-          fz,
           0,
-          0,
-          sx * strutAngle
+          baseY + height + gableH * 0.43,
+          fz
         );
+        // Diagonal V-struts from center base up to slope rafters
+        const strutLen = Math.hypot(width * 0.24, gableH * 0.48);
+        const strutAngle = Math.atan2(gableH * 0.48, width * 0.24);
+        for (const sx of [-1, 1]) {
+          b.pushBox(
+            strutLen,
+            0.11,
+            0.09,
+            timberHex,
+            sx * width * 0.13,
+            baseY + height + gableH * 0.3,
+            fz,
+            0,
+            0,
+            sx * strutAngle
+          );
+        }
       }
     }
   }
@@ -769,8 +772,8 @@ export function appendCozyShingledRoof(
     );
 
     // Sculpted staggered shingle rows laid cleanly ON TOP of the deck (chunky Cozy proportions)
-    const rowCount = Math.max(3, Math.min(4, Math.round(slopeLen / 0.78)));
-    const tileCols = Math.max(3, Math.min(5, Math.round(roofLenZ / 1.05)));
+    const rowCount = Math.max(3, Math.min(4, Math.round(slopeLen / 0.82)));
+    const tileCols = Math.max(3, Math.min(4, Math.round(roofLenZ / 1.18)));
     const rowStep = slopeLen / rowCount;
     const colStep = roofLenZ / tileCols;
 
@@ -787,18 +790,29 @@ export function appendCozyShingledRoof(
       const tileX = side * horiz + nx * lift;
       const tileY = peakY - vert + ny * lift;
 
-      for (let c = 0; c < tileCols; c += 1) {
-        const stagger = r % 2 === 0 ? 0 : colStep * 0.42;
-        let tz = -roofLenZ * 0.5 + (c + 0.5) * colStep + stagger;
-        if (tz > roofLenZ * 0.5 - colStep * 0.25) {
-          tz -= roofLenZ;
+      const halfLenZ = roofLenZ * 0.5 - 0.02;
+      const stagger = r % 2 === 0 ? 0 : colStep * 0.46;
+      const startCol = stagger > 0 ? -1 : 0;
+      for (let c = startCol; c < tileCols; c += 1) {
+        const rawCenter = -roofLenZ * 0.5 + (c + 0.5) * colStep + stagger;
+        const halfTile = colStep * 0.46;
+        const zMin = Math.max(-halfLenZ, rawCenter - halfTile);
+        const zMax = Math.min(halfLenZ, rawCenter + halfTile);
+        const clampedW = zMax - zMin;
+        if (clampedW < 0.18) {
+          continue;
         }
+        const tz = (zMin + zMax) * 0.5;
         const tone =
-          shingleTones[(r * 3 + c * 5 + (side > 0 ? 1 : 0)) % shingleTones.length];
+          shingleTones[
+            (((r * 3 + (c + 2) * 5 + (side > 0 ? 1 : 0)) % shingleTones.length) +
+              shingleTones.length) %
+              shingleTones.length
+          ];
         emit(
-          rowStep * 1.06,
+          rowStep * 1.04,
           0.075,
-          colStep * 0.92,
+          clampedW,
           tone,
           tileX,
           tileY,
@@ -1130,61 +1144,64 @@ export function appendCozyArchedDoor(
     b.push(geo, hex, options.lx, baseY, options.lz, 0, rotY, 0);
   };
 
-  // Stone surround jambs & arch voussoirs
-  pushLocal(
-    new THREE.BoxGeometry(0.18, h * 0.72, 0.2),
-    COZY_ARCH_PALETTE.stoneMid,
-    -w * 0.54,
-    h * 0.36,
-    0.02
-  );
-  pushLocal(
-    new THREE.BoxGeometry(0.18, h * 0.72, 0.2),
-    COZY_ARCH_PALETTE.stoneMid,
-    w * 0.54,
-    h * 0.36,
-    0.02
-  );
+  // True watertight arched wooden door panel + continuous stone arch surround (zero gaps!)
+  const halfW = w * 0.47;
+  const rectH = Math.max(0.45, h - halfW);
+  const archFrameOuterR = halfW + 0.15;
 
-  const archCenterY = h * 0.7;
-  const archR = w * 0.54;
-  for (let i = 0; i < 5; i += 1) {
-    const a = (i / 4) * Math.PI;
-    const vx = Math.cos(a) * archR;
-    const vy = archCenterY + Math.sin(a) * (w * 0.44);
-    const stone = new THREE.BoxGeometry(0.26, 0.18, 0.22);
-    stone.rotateZ(a - Math.PI * 0.5);
-    pushLocal(
-      stone,
-      i % 2 === 0 ? COZY_ARCH_PALETTE.stoneLight : COZY_ARCH_PALETTE.stoneMid,
-      vx,
-      vy,
-      0.03
-    );
-  }
+  // 1. Extruded stone horseshoe arch surround (continuous Jambs + Arch Ring)
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-archFrameOuterR, 0);
+  archShape.lineTo(-archFrameOuterR, rectH);
+  archShape.absarc(0, rectH, archFrameOuterR, Math.PI, 0, true);
+  archShape.lineTo(archFrameOuterR, 0);
+  archShape.lineTo(halfW, 0);
+  archShape.lineTo(halfW, rectH);
+  archShape.absarc(0, rectH, halfW, 0, Math.PI, false);
+  archShape.lineTo(-halfW, 0);
+  archShape.closePath();
 
-  // Main wooden door panel + arched fan top
-  pushLocal(new THREE.BoxGeometry(w * 0.94, h * 0.72, 0.12), doorHex, 0, h * 0.36, 0.01);
-  const fan = new THREE.CylinderGeometry(
-    w * 0.47,
-    w * 0.47,
-    0.12,
-    6,
-    1,
-    false,
+  const archFrameGeo = new THREE.ExtrudeGeometry(archShape, {
+    depth: 0.2,
+    bevelEnabled: false,
+    curveSegments: 4,
+    steps: 1,
+  });
+  archFrameGeo.translate(0, 0, -0.06);
+  pushLocal(archFrameGeo, COZY_ARCH_PALETTE.stoneMid, 0, 0, 0);
+
+  // Subtle keystone accent at top of stone arch
+  pushLocal(
+    new THREE.BoxGeometry(0.19, 0.2, 0.23),
+    COZY_ARCH_PALETTE.stoneLight,
     0,
-    Math.PI
+    rectH + halfW + 0.08,
+    0.04
   );
-  fan.rotateX(Math.PI * 0.5);
-  fan.rotateZ(-Math.PI * 0.5);
-  pushLocal(fan, doorHex, 0, archCenterY, 0.01);
+
+  // 2. Single-piece extruded arched wooden door panel seated snugly inside stone frame
+  const doorShape = new THREE.Shape();
+  doorShape.moveTo(-halfW - 0.01, 0);
+  doorShape.lineTo(-halfW - 0.01, rectH);
+  doorShape.absarc(0, rectH, halfW + 0.01, Math.PI, 0, true);
+  doorShape.lineTo(halfW + 0.01, 0);
+  doorShape.closePath();
+
+  const doorGeo = new THREE.ExtrudeGeometry(doorShape, {
+    depth: 0.12,
+    bevelEnabled: false,
+    curveSegments: 4,
+    steps: 1,
+  });
+  doorGeo.translate(0, 0, -0.04);
+  pushLocal(doorGeo, doorHex, 0, 0, 0);
 
   if (options.doubleDoor) {
     pushLocal(
-      new THREE.BoxGeometry(0.05, h * 0.92, 0.15),
+      new THREE.BoxGeometry(0.05, h * 0.96, 0.14),
       COZY_ARCH_PALETTE.timberDark,
       0,
-      h * 0.46,
+      h * 0.48,
       0.03
     );
     pushLocal(
@@ -1214,14 +1231,14 @@ export function appendCozyArchedDoor(
       new THREE.BoxGeometry(w * 0.52, 0.06, 0.05),
       COZY_ARCH_PALETTE.ironDark,
       -w * 0.16,
-      h * 0.56,
+      h * 0.54,
       0.08
     );
     pushLocal(
-      new THREE.OctahedronGeometry(0.065, 0),
+      new THREE.IcosahedronGeometry(0.055, 0),
       COZY_ARCH_PALETTE.brassGold,
-      w * 0.28,
-      h * 0.44,
+      w * 0.26,
+      h * 0.42,
       0.1
     );
   }
@@ -1335,11 +1352,13 @@ export function appendCozyWindowWithFlowerbox(
       -h * 0.5 - 0.08,
       0.15
     );
-    const bloomCount = 3;
+    const bloomCount = 2;
     for (let i = 0; i < bloomCount; i += 1) {
-      const fx = -w * 0.34 + (i / (bloomCount - 1)) * (w * 0.68);
+      const fx = -w * 0.24 + i * (w * 0.48);
       const tone = i === 1 ? COZY_ARCH_PALETTE.flowerYellow : flowerHex;
-      pushLocal(new THREE.OctahedronGeometry(0.12, 0), tone, fx, -h * 0.5 + 0.01, 0.18);
+      const bloom = new THREE.IcosahedronGeometry(0.12, 0);
+      bloom.scale(1.18, 0.84, 1.05);
+      pushLocal(bloom, tone, fx, -h * 0.5 + 0.01, 0.18);
     }
   }
 }
@@ -1447,21 +1466,25 @@ export function appendCozyClimbingVines(
           ? COZY_ARCH_PALETTE.flowerYellow
           : COZY_ARCH_PALETTE.vineBright;
 
-  const steps = Math.max(3, Math.round(options.length / 0.48));
+  const steps = Math.max(3, Math.round(options.length / 0.5));
   for (let i = 0; i < steps; i += 1) {
     const t = i / Math.max(1, steps - 1);
-    const sway = Math.sin(i * 1.45) * 0.14;
+    const sway = Math.sin(i * 1.45) * 0.1;
     const vx = options.lx + sway;
     const vy = options.startY - t * options.length;
-    const radius = 0.16 + (1 - t) * 0.06;
-    b.push(new THREE.OctahedronGeometry(radius, 0), leafHex, vx, vy, options.lz);
+    const radius = 0.14 + (1 - t) * 0.05;
+    const leafGeo = new THREE.IcosahedronGeometry(radius, 0);
+    leafGeo.scale(1.1, 0.9, 0.72);
+    b.push(leafGeo, leafHex, vx, vy, options.lz - 0.04);
     if (i % 2 === 1) {
+      const bloomGeo = new THREE.IcosahedronGeometry(radius * 0.65, 0);
+      bloomGeo.scale(1.1, 0.85, 0.75);
       b.push(
-        new THREE.OctahedronGeometry(radius * 0.72, 0),
+        bloomGeo,
         blossomHex,
-        vx + (i % 4 === 1 ? 0.09 : -0.09),
-        vy - 0.04,
-        options.lz + 0.08
+        vx + (i % 4 === 1 ? 0.08 : -0.08),
+        vy - 0.03,
+        options.lz + 0.02
       );
     }
   }
@@ -1547,37 +1570,35 @@ export function appendCozyPerimeterGarden(
   const hw = options.halfWidth;
   const hd = options.halfDepth;
 
-  // Lush flowering shrubs & border stones flanking the front corners (always seated on real ground!)
+  // Lush rounded flowering shrubs & border stones flanking the front corners (always seated on real ground!)
   const shrubCoords: readonly [number, number, number][] = [
     [-(hw + 0.52), hd + 0.35, 1.0],
     [hw + 0.52, hd + 0.35, 0.92],
-    [-(hw + 0.58), -hd * 0.25, 0.88],
-    [hw + 0.58, -hd * 0.18, 0.94],
   ];
   for (let i = 0; i < shrubCoords.length; i += 1) {
     const [sx, sz, sc] = shrubCoords[i]!;
+    const bushGeo = new THREE.IcosahedronGeometry(0.36 * sc, 0);
+    bushGeo.scale(1.16, 0.84, 1.1);
     b.pushOnGround(
-      new THREE.OctahedronGeometry(0.42 * sc, 0),
+      bushGeo,
       i % 2 === 0 ? COZY_ARCH_PALETTE.bushMid : COZY_ARCH_PALETTE.bushLight,
       sx,
       0.22 * sc,
       sz,
       i * 0.9
     );
+    const bloomGeo = new THREE.IcosahedronGeometry(0.13 * sc, 0);
+    bloomGeo.scale(1.1, 0.82, 1.1);
     b.pushOnGround(
-      new THREE.OctahedronGeometry(0.15 * sc, 0),
+      bloomGeo,
       i % 2 === 0 ? flowerHex : COZY_ARCH_PALETTE.flowerYellow,
       sx + 0.14,
-      0.42 * sc,
+      0.4 * sc,
       sz + 0.12
     );
-    b.pushOnGround(
-      new THREE.OctahedronGeometry(0.24 * sc, 0),
-      COZY_ARCH_PALETTE.stoneMid,
-      sx - 0.26,
-      0.08,
-      sz + 0.22
-    );
+    const rockGeo = new THREE.IcosahedronGeometry(0.22 * sc, 0);
+    rockGeo.scale(1.2, 0.65, 1.05);
+    b.pushOnGround(rockGeo, COZY_ARCH_PALETTE.stoneMid, sx - 0.26, 0.08, sz + 0.22);
   }
 
   // Low rustic wooden fence wings on left & right of front garden
