@@ -1,5 +1,12 @@
 # PERCEPTRON — Production HTTPS/TLS Reverse Proxy (Caddy 2 in Docker Compose)
 # Automatic Let's Encrypt TLS 1.2/1.3 + HTTP->HTTPS redirect + HSTS.
+# Strictly h1/h2 over TCP 443 so browsers never stall on UDP 443 behind TCP-only firewalls.
+
+{
+    servers {
+        protocols h1 h2
+    }
+}
 
 {$PERCEPTRON_DOMAIN:perceptron.world} {
     encode zstd gzip
