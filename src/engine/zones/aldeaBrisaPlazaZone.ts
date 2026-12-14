@@ -535,7 +535,7 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     buckets.roof.push(hipGeo);
   }
 
-  // Double-tiered hexagonal terracotta kiosk roof + stepped Cozy shingle collars + cupola
+  // Double-tiered hexagonal terracotta kiosk roof + crisp carved timber eave fascia + cupola
   pushGeo(
     buckets.roof,
     new THREE.CylinderGeometry(0.96, 3.62, 1.18, 6),
@@ -545,18 +545,10 @@ export function buildAldeaBrisaPlazaZone(ctx: ZoneBuildContext): WorldZoneInstan
     hexAlignRot
   );
   pushGeo(
-    buckets.roof,
-    new THREE.CylinderGeometry(1.78, 2.72, 0.2, 6),
+    buckets.timber,
+    new THREE.CylinderGeometry(3.58, 3.68, 0.11, 6),
     0,
-    beamY + 0.64,
-    0,
-    hexAlignRot
-  );
-  pushGeo(
-    buckets.roof,
-    new THREE.CylinderGeometry(2.74, 3.68, 0.18, 6),
-    0,
-    beamY + 0.22,
+    beamY - 0.03,
     0,
     hexAlignRot
   );

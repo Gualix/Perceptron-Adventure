@@ -358,24 +358,24 @@ function buildCasaBalcon(b: CozyBuildingBuilder): void {
     doorHex: COZY_ARCH_PALETTE.doorWood,
   });
 
-  // 2nd-floor protruding wooden balcony shifted cleanly left over the window (never hitting the door!)
-  const balY = 1.98;
-  const balW = 2.02;
+  // 2nd-floor protruding wooden balcony raised cleanly above ground-floor window lintel & shutters
+  const balY = 2.12;
+  const balW = 2.04;
   const balCenterX = -0.68;
   const balD = 0.78;
   const balZ = d * 0.5 + balD * 0.5;
   b.pushBox(balW, 0.14, balD, COZY_ARCH_PALETTE.timberMid, balCenterX, balY, balZ);
-  // Diagonal support corbels tucked cleanly at left/right of the window (clear of door at lx=0.96)
-  for (const bx of [-1.42, 0.08]) {
+  // Short steep support corbels strictly ABOVE ground-floor window lintel (y > 1.72)
+  for (const bx of [-1.58, 0.2]) {
     b.pushBox(
-      0.14,
-      0.52,
-      0.14,
+      0.13,
+      0.34,
+      0.13,
       COZY_ARCH_PALETTE.timberDark,
       bx,
-      balY - 0.28,
-      d * 0.5 + 0.3,
-      0.52
+      balY - 0.19,
+      d * 0.5 + 0.22,
+      0.64
     );
   }
   // Balcony corner posts & top rail + balusters
@@ -481,14 +481,16 @@ function buildCasaEsquina(b: CozyBuildingBuilder): void {
     gableHeight: gableH,
     wallHex: '#f5ebd6',
   });
+  // Shifted roof terminates cleanly inside the octagonal turret core (never pokes out the far side!)
   appendCozyShingledRoof(b, {
-    width: w,
+    width: w - 0.72,
     depth: d,
     eaveY: h,
     peakHeight: gableH,
     style: 'teal',
-    overhangX: 0.42,
-    overhangZ: 0.4,
+    overhangX: 0.34,
+    overhangZ: 0.38,
+    localOffsetX: -0.36,
   });
 
   // Octagonal Corner Turret on front-right (+X, +Z) with conical teal roof & golden finial
@@ -588,8 +590,8 @@ function buildCasaEsquina(b: CozyBuildingBuilder): void {
     withShutters: false,
     flowerHex: COZY_ARCH_PALETTE.flowerYellow,
   });
-  appendCozyHangingLantern(b, 0.44, 1.72, d * 0.5 + 0.08);
-  appendCozyHangingSign(b, tx + 0.82, 1.95, tz + 0.15, COZY_ARCH_PALETTE.brassGold);
+  appendCozyHangingLantern(b, 0.36, 1.72, d * 0.5 + 0.08);
+  appendCozyHangingSign(b, tx + 1.02, 2.18, tz + 0.08, COZY_ARCH_PALETTE.brassGold);
   appendStreetLanternPost(b, -(w * 0.5 + 0.72), d * 0.5 + 0.65);
 
   appendCozyPerimeterGarden(b, {
@@ -684,74 +686,74 @@ function buildCasaJardin(b: CozyBuildingBuilder): void {
   });
   appendCozyHangingLantern(b, 0.14, 1.76, d * 0.5 + 0.08);
 
-  // Side timber pergola on +X with hanging purple wisteria & raised vegetable garden bed
-  const px0 = w * 0.5 + 0.12;
-  const px1 = w * 0.5 + 1.55;
+  // Side timber pergola seated cleanly outside the stone plinth on +X with full perimeter beams
+  const px0 = w * 0.5 + 0.36;
+  const px1 = w * 0.5 + 1.66;
   for (const px of [px0, px1]) {
     for (const pz of [-0.75, 0.85]) {
       b.pushOnGround(
-        new THREE.BoxGeometry(0.14, 2.05, 0.14),
+        new THREE.BoxGeometry(0.14, 2.15, 0.14),
         COZY_ARCH_PALETTE.timberMid,
         px,
-        1.0,
+        1.05,
         pz
       );
     }
+    b.pushBox(0.14, 0.14, 1.76, COZY_ARCH_PALETTE.timberDark, px, 2.02, 0.05);
   }
   for (const pz of [-0.75, -0.22, 0.32, 0.85]) {
     b.pushBox(
-      1.62,
+      1.52,
       0.11,
       0.11,
       COZY_ARCH_PALETTE.timberLight,
       (px0 + px1) * 0.5,
-      2.02,
+      2.08,
       pz
     );
     // Hanging purple wisteria clusters
     b.push(
-      new THREE.ConeGeometry(0.16, 0.55, 6),
+      new THREE.ConeGeometry(0.16, 0.52, 6),
       COZY_ARCH_PALETTE.wisteriaPurple,
-      px1 - 0.28,
-      1.72,
+      px1 - 0.24,
+      1.78,
       pz,
       Math.PI
     );
-    b.push(
-      new THREE.OctahedronGeometry(0.24, 0),
-      COZY_ARCH_PALETTE.vineGreen,
-      (px0 + px1) * 0.5,
-      2.18,
-      pz
-    );
+    const leafGeo = new THREE.IcosahedronGeometry(0.2, 0);
+    leafGeo.scale(1.15, 0.78, 1.05);
+    b.push(leafGeo, COZY_ARCH_PALETTE.vineGreen, (px0 + px1) * 0.5, 2.22, pz);
   }
-  // Raised wooden garden bed with sculpted Low Poly cabbages under the wisteria pergola
+  // Raised wooden garden bed with sculpted rounded Low Poly cabbages under the wisteria pergola
   const bedCx = (px0 + px1) * 0.5;
   b.pushOnGround(
-    new THREE.BoxGeometry(1.18, 0.34, 1.38),
+    new THREE.BoxGeometry(1.06, 0.34, 1.32),
     COZY_ARCH_PALETTE.timberMid,
     bedCx,
     0.16,
     0.05
   );
-  b.pushOnGround(new THREE.BoxGeometry(1.04, 0.08, 1.24), '#6f4c30', bedCx, 0.32, 0.05);
-  for (const gx of [-0.26, 0.26]) {
-    for (const gz of [-0.34, 0.05, 0.44]) {
+  b.pushOnGround(new THREE.BoxGeometry(0.94, 0.08, 1.18), '#6f4c30', bedCx, 0.32, 0.05);
+  for (const gx of [-0.22, 0.22]) {
+    for (const gz of [-0.32, 0.05, 0.42]) {
+      const cab = new THREE.IcosahedronGeometry(0.16, 0);
+      cab.scale(1.15, 0.82, 1.15);
       b.pushOnGround(
-        new THREE.OctahedronGeometry(0.18, 0),
+        cab,
         gz === 0.05 ? COZY_ARCH_PALETTE.bushLight : COZY_ARCH_PALETTE.vineGreen,
         bedCx + gx,
-        0.44,
+        0.42,
         gz
       );
     }
   }
 
+  // Fence ONLY on the left (-X) side so it never intersects the right (+X) pergola vegetable garden!
   appendCozyPerimeterGarden(b, {
     halfWidth: w * 0.5,
     halfDepth: d * 0.5,
     flowerHex: COZY_ARCH_PALETTE.rosePink,
-    includeFence: true,
+    fenceSides: 'left',
   });
 }
 

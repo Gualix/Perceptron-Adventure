@@ -114,9 +114,9 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
   });
 
   // Side-integrated Stone Bell Tower positioned cleanly outside the left roof slope (-X corner)
-  const tx = -(w * 0.5 + 0.46);
+  const tx = -(w * 0.5 + 0.52);
   const tz = 1.28;
-  const towerBaseW = 1.24;
+  const towerBaseW = 1.22;
   const towerH = 4.25;
   const skirtBottom = b.grounding.localSkirtBottomY;
   const towerFullH = towerH - skirtBottom;
@@ -139,13 +139,29 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
     skirtBottom + towerFullH * 0.5,
     tz
   );
-  // Tower lancet window on front face so the bell tower never looks blank
+  // Sculpted stone corner quoins & mid stone belt band so tower shaft looks handcrafted
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      for (const qy of [0.55, 2.35]) {
+        b.pushBox(
+          0.22,
+          0.28,
+          0.22,
+          qy > 1.5 ? COZY_ARCH_PALETTE.stoneLight : COZY_ARCH_PALETTE.stoneMid,
+          tx + sx * (towerBaseW * 0.5 - 0.02),
+          qy,
+          tz + sz * (towerBaseW * 0.5 - 0.02)
+        );
+      }
+    }
+  }
+  // Tower lancet window seated cleanly BELOW the main roof eave (never clipped!)
   appendCozyWindowWithFlowerbox(b, {
     lx: tx,
-    ly: 2.05,
+    ly: 1.56,
     lz: tz + towerBaseW * 0.5 + 0.02,
-    width: 0.46,
-    height: 0.88,
+    width: 0.44,
+    height: 0.82,
     withShutters: false,
     withFlowerbox: false,
   });
@@ -238,8 +254,8 @@ function buildIglesiaAldea(b: CozyBuildingBuilder): {
     doorHex: COZY_ARCH_PALETTE.doorWood,
     doubleDoor: true,
   });
-  appendCozyHangingLantern(b, -0.68, 1.56, d * 0.5 + 0.08);
-  appendCozyHangingLantern(b, 1.18, 1.56, d * 0.5 + 0.08);
+  appendCozyHangingLantern(b, -0.86, 1.56, d * 0.5 + 0.06);
+  appendCozyHangingLantern(b, 1.36, 1.56, d * 0.5 + 0.06);
 
   // Side arched windows along right & left nave walls
   for (const wz of [-1.05, 0.65]) {

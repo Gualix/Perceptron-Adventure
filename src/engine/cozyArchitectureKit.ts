@@ -71,12 +71,12 @@ export const COZY_ROOF_PALETTES: Readonly<
 };
 
 export const COZY_ARCH_PALETTE = {
-  plasterCream: '#f6ebd4',
-  plasterWarm: '#efe0c2',
-  plasterShade: '#e3d0ae',
-  timberMid: '#6b452a',
-  timberLight: '#845938',
-  timberDark: '#4d301c',
+  plasterCream: '#f2e0ba',
+  plasterWarm: '#ead3a7',
+  plasterShade: '#dcc090',
+  timberMid: '#633e24',
+  timberLight: '#7e5232',
+  timberDark: '#472b17',
   stoneLight: '#b3abb1',
   stoneMid: '#968f97',
   stoneDark: '#756f79',
@@ -447,7 +447,7 @@ export function appendCozyStoneFoundationAndStairs(
   for (let row = 0; row < courseRows; row += 1) {
     const ry = -0.22;
     const blockH = 0.28;
-    // Front & Back courses
+    // Front course (rear -Z faces outer island rim/foliage, keeping triangle budget lean)
     const countX = Math.max(2, Math.round(width / 1.35));
     const stepX = width / countX;
     for (let i = 0; i < countX; i += 1) {
@@ -455,15 +455,6 @@ export function appendCozyStoneFoundationAndStairs(
       const bw = stepX * 0.88;
       const tone = stoneTones[i % stoneTones.length];
       b.pushBox(bw, blockH, 0.12, tone, bx, ry, depth * 0.5 + 0.15);
-      b.pushBox(
-        bw,
-        blockH,
-        0.12,
-        stoneTones[(i + 1) % stoneTones.length],
-        bx,
-        ry,
-        -(depth * 0.5 + 0.15)
-      );
     }
     // Left & Right courses
     const countZ = Math.max(2, Math.round(depth / 1.35));
@@ -601,10 +592,39 @@ export function appendCozyHalfTimberWall(
   const timberHex = options.timberHex ?? COZY_ARCH_PALETTE.timberMid;
   const gableH = options.gableHeight ?? 0;
 
-  // Main plaster wall volume
-  b.pushBox(width, height, depth, wallHex, 0, baseY + height * 0.5, 0, 0, 0, 0, 0.02);
+  // Two-band vertical AO plaster walls: lower warm-ochre bounce band + upper sunlit honey plaster
+  const wallBaseColor = new THREE.Color(wallHex);
+  const botHex = `#${wallBaseColor.clone().lerp(new THREE.Color('#d2b486'), 0.34).getHexString()}`;
+  const bandBotH = height * 0.3;
+  const bandTopH = height - bandBotH;
+  b.pushBox(
+    width,
+    bandBotH + 0.01,
+    depth,
+    botHex,
+    0,
+    baseY + bandBotH * 0.5,
+    0,
+    0,
+    0,
+    0,
+    0.022
+  );
+  b.pushBox(
+    width,
+    bandTopH + 0.01,
+    depth,
+    wallHex,
+    0,
+    baseY + bandBotH + bandTopH * 0.5,
+    0,
+    0,
+    0,
+    0,
+    0.026
+  );
 
-  // Corner vertical timber posts
+  // Corner vertical timber posts + bold sculpted stone corner quoins on lower wall corners
   const postW = 0.17;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
@@ -617,7 +637,46 @@ export function appendCozyHalfTimberWall(
         baseY + height * 0.5,
         sz * (depth * 0.5 - 0.02)
       );
+      // Sculpted stone corner quoin bridging the masonry plinth into the plaster walls
+      b.pushBox(
+        0.26,
+        0.34,
+        0.26,
+        COZY_ARCH_PALETTE.stoneMid,
+        sx * (width * 0.5 - 0.01),
+        baseY + 0.32,
+        sz * (depth * 0.5 - 0.01)
+      );
     }
+  }
+
+  // Intermediate vertical timber studs, corner knee-braces & subtle recessed plaster/stone bricks on side walls
+  for (const sx of [-1, 1]) {
+    const sideX = sx * (width * 0.5 + 0.02);
+    // Mid vertical stud & subtle diagonal upper knee braces
+    b.pushBox(0.11, height - 0.14, 0.13, timberHex, sideX, baseY + height * 0.5, 0);
+    for (const sz of [-1, 1]) {
+      b.pushBox(
+        0.1,
+        0.58,
+        0.1,
+        timberHex,
+        sideX,
+        baseY + height - 0.36,
+        sz * (depth * 0.5 - 0.28),
+        sz * 0.72
+      );
+    }
+    // Exposed warm stone accent brick breaking up blank side plaster
+    b.pushBox(
+      0.06,
+      0.16,
+      0.34,
+      COZY_ARCH_PALETTE.stoneLight,
+      sideX,
+      baseY + height * 0.38,
+      sx * (depth * 0.24)
+    );
   }
 
   // Top & bottom horizontal timber tie beams around all 4 facades
@@ -771,9 +830,9 @@ export function appendCozyShingledRoof(
       0.018
     );
 
-    // Sculpted staggered shingle rows laid cleanly ON TOP of the deck (chunky Cozy proportions)
-    const rowCount = Math.max(3, Math.min(4, Math.round(slopeLen / 0.82)));
-    const tileCols = Math.max(3, Math.min(4, Math.round(roofLenZ / 1.18)));
+    // Sculpted staggered shingle rows laid cleanly ON TOP of the deck (3 chunky Cozy rows)
+    const rowCount = 3;
+    const tileCols = Math.max(3, Math.min(4, Math.round(roofLenZ / 1.25)));
     const rowStep = slopeLen / rowCount;
     const colStep = roofLenZ / tileCols;
 
@@ -839,7 +898,7 @@ export function appendCozyShingledRoof(
     }
 
     // Under-eave timber rafters strictly BELOW the deck (y offset -0.14 so they NEVER poke through!)
-    const rafterCount = Math.max(3, Math.round(roofLenZ / 1.15));
+    const rafterCount = Math.max(3, Math.round(roofLenZ / 1.35));
     for (let k = 0; k < rafterCount; k += 1) {
       const rz =
         -roofLenZ * 0.42 + (k / Math.max(1, rafterCount - 1)) * (roofLenZ * 0.84);
@@ -877,38 +936,33 @@ export function appendCozyThatchedRoof(
 
   for (const side of [-1, 1]) {
     const rotZ = -side * slopeAngle;
-    const midRun = halfRun * 0.5;
-    const midDrop = midRun * Math.tan(slopeAngle);
-    b.pushBox(
-      slopeLen,
-      0.34,
-      roofLenZ,
-      palette.base,
-      side * midRun,
-      peakY - midDrop + 0.08,
-      0,
-      0,
-      0,
-      rotZ,
-      0.035
-    );
-    // Thick organic overlapping straw bundles along eaves & mid-slope
-    const bundleCount = 5;
-    for (let i = 0; i < bundleCount; i += 1) {
-      const bz = -roofLenZ * 0.42 + (i / (bundleCount - 1)) * (roofLenZ * 0.84);
-      const wave = Math.sin(i * 1.35) * 0.06;
-      const eaveX = side * (halfRun - 0.18);
-      const eaveY = peakY - (halfRun - 0.18) * Math.tan(slopeAngle) + 0.04 + wave;
-      b.push(
-        new THREE.OctahedronGeometry(0.36, 0),
-        i % 2 === 0 ? palette.altB : palette.altA,
-        eaveX,
-        eaveY,
-        bz,
+    // 3 overlapping stepped beveled straw courses (warm golden -> deep honey -> shaded ochre) — zero spiky shapes!
+    const layerSpecs: readonly [number, number, number, string][] = [
+      [0.0, 0.42, 0.32, palette.altB],
+      [0.34, 0.72, 0.3, palette.base],
+      [0.64, 1.02, 0.28, palette.altA],
+    ];
+    for (let i = 0; i < layerSpecs.length; i += 1) {
+      const [tStart, tEnd, thick, hex] = layerSpecs[i]!;
+      const len = (tEnd - tStart) * slopeLen;
+      const midAlong = (tStart + tEnd) * 0.5 * slopeLen;
+      const horiz = midAlong * Math.cos(slopeAngle);
+      const vert = midAlong * Math.sin(slopeAngle);
+      const nx = side * Math.sin(slopeAngle);
+      const ny = Math.cos(slopeAngle);
+      const lift = 0.06 + (2 - i) * 0.05;
+      b.pushBox(
+        len,
+        thick,
+        roofLenZ + i * 0.06,
+        hex,
+        side * horiz + nx * lift,
+        peakY - vert + ny * lift,
         0,
-        i * 0.7,
+        0,
+        0,
         rotZ,
-        0.03
+        0.032
       );
     }
   }
@@ -1415,27 +1469,29 @@ export function appendCozyHangingLantern(
   ly: number,
   lz: number
 ): void {
-  b.pushBox(0.06, 0.06, 0.26, COZY_ARCH_PALETTE.ironDark, lx, ly + 0.22, lz);
+  // Wall mounting plate anchored cleanly into the plaster wall + wrought-iron arm
+  b.pushBox(0.11, 0.24, 0.06, COZY_ARCH_PALETTE.ironDark, lx, ly + 0.18, lz - 0.07);
+  b.pushBox(0.06, 0.06, 0.24, COZY_ARCH_PALETTE.ironDark, lx, ly + 0.22, lz + 0.02);
   b.push(
     new THREE.ConeGeometry(0.15, 0.12, 6),
     COZY_ARCH_PALETTE.ironDark,
     lx,
     ly + 0.12,
-    lz + 0.08
+    lz + 0.1
   );
   b.push(
     new THREE.CylinderGeometry(0.1, 0.08, 0.2, 6),
     COZY_ARCH_PALETTE.windowAmber,
     lx,
     ly - 0.02,
-    lz + 0.08
+    lz + 0.1
   );
   b.push(
     new THREE.CylinderGeometry(0.11, 0.06, 0.06, 6),
     COZY_ARCH_PALETTE.ironDark,
     lx,
     ly - 0.14,
-    lz + 0.08
+    lz + 0.1
   );
 }
 
@@ -1564,6 +1620,7 @@ export function appendCozyPerimeterGarden(
     readonly halfDepth: number;
     readonly flowerHex?: string;
     readonly includeFence?: boolean;
+    readonly fenceSides?: 'both' | 'left' | 'none';
   }
 ): void {
   const flowerHex = options.flowerHex ?? COZY_ARCH_PALETTE.rosePink;
@@ -1587,7 +1644,7 @@ export function appendCozyPerimeterGarden(
       sz,
       i * 0.9
     );
-    const bloomGeo = new THREE.IcosahedronGeometry(0.13 * sc, 0);
+    const bloomGeo = new THREE.OctahedronGeometry(0.13 * sc, 0);
     bloomGeo.scale(1.1, 0.82, 1.1);
     b.pushOnGround(
       bloomGeo,
@@ -1596,14 +1653,16 @@ export function appendCozyPerimeterGarden(
       0.4 * sc,
       sz + 0.12
     );
-    const rockGeo = new THREE.IcosahedronGeometry(0.22 * sc, 0);
+    const rockGeo = new THREE.OctahedronGeometry(0.22 * sc, 0);
     rockGeo.scale(1.2, 0.65, 1.05);
     b.pushOnGround(rockGeo, COZY_ARCH_PALETTE.stoneMid, sx - 0.26, 0.08, sz + 0.22);
   }
 
-  // Low rustic wooden fence wings on left & right of front garden
-  if (options.includeFence) {
-    for (const side of [-1, 1]) {
+  // Low rustic wooden fence wings on left &/or right of front garden
+  const fenceSides = options.fenceSides ?? (options.includeFence ? 'both' : 'none');
+  if (fenceSides !== 'none') {
+    const sides = fenceSides === 'left' ? ([-1] as const) : ([-1, 1] as const);
+    for (const side of sides) {
       const fx = side * (hw + 0.85);
       for (const fz of [hd * 0.1, hd * 0.72]) {
         b.pushOnGround(
