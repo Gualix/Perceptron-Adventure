@@ -3476,6 +3476,27 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
   );
   handGeo.dispose();
 
+  // Verify back gear & chest accessories sit flush against the sculpted torso (zero air gaps in profile)
+  mito.updateAppearance({
+    ...CANONICAL_MITO_APPEARANCE,
+    outfit: 'cartographer-tunic',
+    backGear: 'lantern-camp-pack',
+    accessory: 'dario-compass',
+  });
+  mito.animate(0, true, 0);
+  mito.root.updateMatrixWorld(true);
+  const outfitBox = new THREE.Box3().setFromObject(mito.outfitSlot);
+  const packBox = new THREE.Box3().setFromObject(mito.backGearSlot);
+  const accBox = new THREE.Box3().setFromObject(mito.accessorySlot);
+  assert.ok(
+    packBox.max.z >= outfitBox.min.z - 0.01,
+    `Back pack front (maxZ=${packBox.max.z.toFixed(3)}) must seat flush against torso back (minZ=${outfitBox.min.z.toFixed(3)})`
+  );
+  assert.ok(
+    accBox.min.z <= outfitBox.max.z + 0.015,
+    `Chest accessory (minZ=${accBox.min.z.toFixed(3)}) must sit flush against torso chest (maxZ=${outfitBox.max.z.toFixed(3)})`
+  );
+
   for (const faceShape of ['oval', 'heart', 'square', 'round', 'angular'] as const) {
     mito.updateAppearance({
       ...CANONICAL_MITO_APPEARANCE,
