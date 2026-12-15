@@ -3399,6 +3399,37 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
     broad.rightArmX > base.rightArmX + 0.04,
     `Broad build must widen shoulders to prevent arm/torso clipping (base=${base.rightArmX.toFixed(3)}, broad=${broad.rightArmX.toFixed(3)})`
   );
+
+  // Stylized ~5-head proportions & 3 body silhouettes (standard / slender / athletic)
+  const stdProps = computeAnatomicalProportions(1.0, 1.0, 'standard');
+  const slenderProps = computeAnatomicalProportions(1.0, 1.0, 'slender');
+  const athleticProps = computeAnatomicalProportions(1.0, 1.0, 'athletic');
+  assert.ok(
+    stdProps.hipsBaseY / stdProps.effectiveTopY >= 0.44,
+    `Stylized 5-head rig must allocate >= 44% height to legs (got ${(stdProps.hipsBaseY / stdProps.effectiveTopY).toFixed(3)})`
+  );
+  assert.ok(
+    slenderProps.shoulderX < stdProps.shoulderX &&
+      athleticProps.shoulderX > stdProps.shoulderX,
+    'Silhouettes must differentiate shoulder span (slender < standard < athletic)'
+  );
+  assert.ok(
+    slenderProps.pelvisScaleX > slenderProps.torsoScaleX,
+    'Slender silhouette must define waist-to-hip contour'
+  );
+  for (const silhouette of ['standard', 'slender', 'athletic'] as const) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      bodySilhouette: silhouette,
+    });
+    mito.animate(0, true, 0);
+    mito.root.updateMatrixWorld(true);
+    const silBox = new THREE.Box3().setFromObject(mito.root);
+    assert.ok(
+      Math.abs(silBox.min.y) < 0.025,
+      `Silhouette "${silhouette}" must stay grounded at Y=0.000 (got minY=${silBox.min.y.toFixed(4)})`
+    );
+  }
   assertStrictMatteTree(mito.root, 'mitoProportionsAudit');
 
   // Unified modular NPC rig builds cleanly with full Character Creator appearance & proportions

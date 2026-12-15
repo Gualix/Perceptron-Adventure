@@ -7,13 +7,18 @@ import {
   BODY_HEIGHT_MAX,
   BODY_HEIGHT_MIN,
   BODY_HEIGHT_PRESETS,
+  BODY_SILHOUETTE_DEFAULT,
+  BODY_SILHOUETTE_OPTIONS,
+  type BodySilhouetteId,
 } from '../../content/avatarCatalog';
 
 export interface BodyProportionsControlsProps {
   readonly bodyHeight?: number;
   readonly bodyBuild?: number;
+  readonly bodySilhouette?: BodySilhouetteId;
   readonly onChangeHeight: (height: number) => void;
   readonly onChangeBuild: (build: number) => void;
+  readonly onChangeSilhouette?: (silhouette: BodySilhouetteId) => void;
   readonly testIdPrefix?: string;
   readonly t: (key: string, params?: Readonly<Record<string, string | number>>) => string;
 }
@@ -21,8 +26,10 @@ export interface BodyProportionsControlsProps {
 export function BodyProportionsControls({
   bodyHeight = BODY_HEIGHT_DEFAULT,
   bodyBuild = BODY_BUILD_DEFAULT,
+  bodySilhouette = BODY_SILHOUETTE_DEFAULT,
   onChangeHeight,
   onChangeBuild,
+  onChangeSilhouette,
   testIdPrefix = 'body',
   t,
 }: BodyProportionsControlsProps) {
@@ -40,6 +47,39 @@ export function BodyProportionsControls({
 
   return (
     <div className="space-y-3.5 rounded-2xl border border-white/12 bg-[#081730]/55 p-3.5">
+      {/* Silhouette (Estándar / Esbelta / Atlética) */}
+      {onChangeSilhouette && (
+        <>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-100">
+                {t('creatorStudio.bodySilhouetteLabel')}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {BODY_SILHOUETTE_OPTIONS.map((opt) => {
+                const isActive = bodySilhouette === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={isActive}
+                    data-testid={`${testIdPrefix}-silhouette-${opt.id}`}
+                    onClick={() => onChangeSilhouette(opt.id)}
+                    className={`min-h-[30px] cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                      isActive ? 'creator-chip-active' : 'creator-chip-idle'
+                    }`}
+                  >
+                    {t(opt.labelKey)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div aria-hidden="true" className="h-px bg-white/10" />
+        </>
+      )}
+
       {/* Height (Altura) */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">

@@ -147,6 +147,7 @@ export function migrateSaveSnapshot(
     materialFinish: safeAppearance.materialFinish,
     bodyHeight: String(safeAppearance.bodyHeight ?? 1),
     bodyBuild: String(safeAppearance.bodyBuild ?? 1),
+    bodySilhouette: safeAppearance.bodySilhouette ?? 'standard',
   };
 
   return {

@@ -121,24 +121,24 @@ export function createNpcPortraitScene(
   const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 40);
 
   // Soft matte studio 3-point lighting matching Aldea Brisa (zero PointLight / glow)
-  const keyLight = new THREE.DirectionalLight('#fff2da', isStudio ? 1.44 : 1.38);
-  keyLight.position.set(3.2, 5.2, 4.0);
+  const keyLight = new THREE.DirectionalLight('#fff4e2', isStudio ? 1.46 : 1.4);
+  keyLight.position.set(3.2, 5.4, 4.0);
   configureStudioShadows(keyLight, { isSoftwareWebGL, isPortrait: !isStudio });
   scene.add(keyLight);
 
   const hemiLight = new THREE.HemisphereLight(
-    '#d0e3f7',
-    '#627858',
-    isStudio ? 0.76 : 0.76
+    '#d2e4f8',
+    '#687962',
+    isStudio ? 0.78 : 0.76
   );
   scene.add(hemiLight);
 
-  const softFillLight = new THREE.DirectionalLight('#cde0f5', isStudio ? 0.4 : 0.28);
-  softFillLight.position.set(-3.0, 2.0, 2.6);
+  const softFillLight = new THREE.DirectionalLight('#d4e5f7', isStudio ? 0.45 : 0.3);
+  softFillLight.position.set(-3.0, 2.2, 2.8);
   scene.add(softFillLight);
 
-  const rimLight = new THREE.DirectionalLight('#9ab8d6', 0.38);
-  rimLight.position.set(-2.8, 2.8, -3.2);
+  const rimLight = new THREE.DirectionalLight('#dce8f5', 0.48);
+  rimLight.position.set(-2.6, 3.1, -3.4);
   scene.add(rimLight);
 
   const stageRoot = new THREE.Group();
@@ -158,15 +158,15 @@ export function createNpcPortraitScene(
   stageRoot.add(rig.root);
 
   const applyCameraFraming = () => {
-    const heightDelta = Math.max(-0.28, Math.min(0.42, rig.effectiveHeight - 1.5));
+    const heightDelta = Math.max(-0.34, Math.min(0.68, rig.effectiveHeight - 1.56));
     if (isStudio) {
-      const dist = (4.65 + Math.max(0, heightDelta * 0.9)) / currentZoom;
-      const camY = 1.06 + heightDelta * 0.52 + (currentZoom - 1) * 0.24;
-      const lookY = 0.84 + heightDelta * 0.56 + (currentZoom - 1) * 0.28;
+      const dist = (4.85 + Math.max(0, heightDelta * 1.0)) / currentZoom;
+      const camY = 1.08 + heightDelta * 0.56 + (currentZoom - 1) * 0.24;
+      const lookY = 0.86 + heightDelta * 0.58 + (currentZoom - 1) * 0.28;
       camera.position.set(0, camY, dist);
       camera.lookAt(0, lookY, 0);
     } else {
-      const headFocusY = 1.32 + heightDelta * 0.85;
+      const headFocusY = 1.34 + heightDelta * 0.86;
       camera.position.set(0.38, headFocusY + 0.14, 3.12);
       camera.lookAt(0, headFocusY, 0);
     }

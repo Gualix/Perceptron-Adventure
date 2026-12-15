@@ -265,6 +265,7 @@ function createModularNpcRig(def: NpcDef): ProceduralNpcRig {
     ...modular,
     bodyHeight: resolvedHeight,
     bodyBuild: resolvedBuild,
+    bodySilhouette: modular.bodySilhouette,
   });
   mitoRig.root.name = `${def.id}:ModularBody`;
   root.add(mitoRig.root);

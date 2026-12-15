@@ -45,16 +45,16 @@ export interface MitoStudioController {
 function getPresetCameraFrame(
   angle: StudioAnglePreset,
   zoom: StudioZoomPreset,
-  effectiveHeight = 1.5
+  effectiveHeight = 1.74
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
-  const heightDelta = Math.max(-0.28, Math.min(0.42, effectiveHeight - 1.5));
+  const heightDelta = Math.max(-0.34, Math.min(0.62, effectiveHeight - 1.74));
   const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.62 : Math.PI;
-  const baseDistance = zoom === 1 ? 4.95 : zoom === 1.25 ? 2.95 : 1.68;
-  const distance = baseDistance + (zoom === 1 ? Math.max(0, heightDelta * 0.95) : 0);
-  const baseTargetY = zoom === 1 ? 0.42 : zoom === 1.25 ? 0.88 : 1.22;
+  const baseDistance = zoom === 1 ? 5.25 : zoom === 1.25 ? 3.1 : 1.72;
+  const distance = baseDistance + (zoom === 1 ? Math.max(0, heightDelta * 1.05) : 0);
+  const baseTargetY = zoom === 1 ? 0.62 : zoom === 1.25 ? 1.06 : 1.48;
   const targetY =
-    baseTargetY + heightDelta * (zoom === 1 ? 0.55 : zoom === 1.25 ? 0.72 : 0.88);
-  const cameraY = targetY + (zoom === 1 ? 0.36 : zoom === 1.25 ? 0.16 : 0.06);
+    baseTargetY + heightDelta * (zoom === 1 ? 0.56 : zoom === 1.25 ? 0.72 : 0.88);
+  const cameraY = targetY + (zoom === 1 ? 0.34 : zoom === 1.25 ? 0.14 : 0.05);
   return {
     position: new THREE.Vector3(
       Math.sin(yaw) * distance,
@@ -118,21 +118,21 @@ export function createMitoStudio(options: MitoStudioOptions): MitoStudioControll
   controls.maxPolarAngle = Math.PI * 0.56;
   controls.update();
 
-  // Crisp matte 3-point directional lighting (warm key vs balanced cool fill) + calibrated 2048 soft shadows
-  const keyLight = new THREE.DirectionalLight('#fff2da', 1.46);
-  keyLight.position.set(3.2, 5.2, 3.8);
+  // Crisp matte 3-point directional lighting (warm key vs soft sky fill + clean contour rim) + 2048 shadows
+  const keyLight = new THREE.DirectionalLight('#fff4e2', 1.48);
+  keyLight.position.set(3.2, 5.4, 4.0);
   configureStudioShadows(keyLight, { isSoftwareWebGL });
   scene.add(keyLight);
 
-  const hemiLight = new THREE.HemisphereLight('#c8dcf2', '#64765d', 0.72);
+  const hemiLight = new THREE.HemisphereLight('#d2e4f8', '#687962', 0.76);
   scene.add(hemiLight);
 
-  const softFillLight = new THREE.DirectionalLight('#cee0f5', 0.42);
-  softFillLight.position.set(-3.2, 2.0, 2.6);
+  const softFillLight = new THREE.DirectionalLight('#d4e5f7', 0.46);
+  softFillLight.position.set(-3.2, 2.2, 2.8);
   scene.add(softFillLight);
 
-  const rimLight = new THREE.DirectionalLight('#9bb8d6', 0.42);
-  rimLight.position.set(-2.8, 3.0, -3.4);
+  const rimLight = new THREE.DirectionalLight('#dce8f5', 0.5);
+  rimLight.position.set(-2.6, 3.2, -3.4);
   scene.add(rimLight);
 
   let transitioningCamera = false;

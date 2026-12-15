@@ -1325,8 +1325,10 @@ export function CharacterCreatorScreen({
                   <BodyProportionsControls
                     bodyHeight={appearance.bodyHeight}
                     bodyBuild={appearance.bodyBuild}
+                    bodySilhouette={appearance.bodySilhouette}
                     onChangeHeight={(h) => updateAppearance('bodyHeight', h)}
                     onChangeBuild={(b) => updateAppearance('bodyBuild', b)}
+                    onChangeSilhouette={(s) => updateAppearance('bodySilhouette', s)}
                     testIdPrefix="creator-body"
                     t={t}
                   />

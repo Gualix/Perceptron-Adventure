@@ -1218,11 +1218,15 @@ export function NpcStudio({
                   <BodyProportionsControls
                     bodyHeight={draft.palette.bodyScale.height}
                     bodyBuild={draft.palette.bodyScale.width}
+                    bodySilhouette={modularAppearance.bodySilhouette}
                     onChangeHeight={(h) =>
                       updateBodyScale(h, draft.palette.bodyScale.width)
                     }
                     onChangeBuild={(w) =>
                       updateBodyScale(draft.palette.bodyScale.height, w)
+                    }
+                    onChangeSilhouette={(s) =>
+                      updateModularAppearance({ bodySilhouette: s })
                     }
                     testIdPrefix="npc-body"
                     t={t}

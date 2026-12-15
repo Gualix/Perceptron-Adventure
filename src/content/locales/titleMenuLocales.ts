@@ -63,6 +63,12 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
       bodyProportionsTitle: 'Altura y complexión',
       bodyHeightLabel: 'Altura',
       bodyBuildLabel: 'Complexión',
+      bodySilhouetteLabel: 'Silueta corporal',
+      silhouettes: {
+        standard: 'Estándar',
+        slender: 'Esbelta',
+        athletic: 'Atlética',
+      },
       npcGearTab: 'Equipo y acabado',
       bodyPresets: {
         short: 'Bajo',
@@ -192,6 +198,12 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
       bodyProportionsTitle: 'Height & build',
       bodyHeightLabel: 'Height',
       bodyBuildLabel: 'Build',
+      bodySilhouetteLabel: 'Body silhouette',
+      silhouettes: {
+        standard: 'Standard',
+        slender: 'Slender',
+        athletic: 'Athletic',
+      },
       npcGearTab: 'Gear & finish',
       bodyPresets: {
         short: 'Short',
@@ -321,6 +333,12 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
       bodyProportionsTitle: 'Altura e porte',
       bodyHeightLabel: 'Altura',
       bodyBuildLabel: 'Porte',
+      bodySilhouetteLabel: 'Silhueta corporal',
+      silhouettes: {
+        standard: 'Padrão',
+        slender: 'Esguia',
+        athletic: 'Atlética',
+      },
       npcGearTab: 'Equip. e acabamento',
       bodyPresets: {
         short: 'Baixo',
@@ -450,6 +468,12 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
       bodyProportionsTitle: '身長と体格',
       bodyHeightLabel: '身長',
       bodyBuildLabel: '体格',
+      bodySilhouetteLabel: 'シルエット',
+      silhouettes: {
+        standard: '標準',
+        slender: 'スリム',
+        athletic: 'アスリート',
+      },
       npcGearTab: '装備と仕上げ',
       bodyPresets: {
         short: '低め',
@@ -579,6 +603,12 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
       bodyProportionsTitle: 'ऊँचाई और बनावट',
       bodyHeightLabel: 'ऊँचाई',
       bodyBuildLabel: 'बनावट',
+      bodySilhouetteLabel: 'शारीरिक आकार',
+      silhouettes: {
+        standard: 'मानक',
+        slender: 'छरहरा',
+        athletic: 'एथलेटिक',
+      },
       npcGearTab: 'उपकरण और फिनिश',
       bodyPresets: {
         short: 'छोटा',

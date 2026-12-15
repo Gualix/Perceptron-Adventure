@@ -191,6 +191,16 @@ export const BODY_BUILD_PRESETS: readonly BodyProportionPreset[] = [
   { id: 'broad', labelKey: 'creatorStudio.bodyPresets.broad', value: 1.26 },
 ] as const;
 
+export type BodySilhouetteId = 'standard' | 'slender' | 'athletic';
+
+export const BODY_SILHOUETTE_DEFAULT: BodySilhouetteId = 'standard';
+
+export const BODY_SILHOUETTE_OPTIONS: readonly StyleOption<BodySilhouetteId>[] = [
+  { id: 'standard', labelKey: 'creatorStudio.silhouettes.standard' },
+  { id: 'slender', labelKey: 'creatorStudio.silhouettes.slender' },
+  { id: 'athletic', labelKey: 'creatorStudio.silhouettes.athletic' },
+] as const;
+
 export interface AvatarAppearance {
   readonly hairstyle: HairstyleId;
   readonly hairColor: HairColorId;
@@ -209,6 +219,7 @@ export interface AvatarAppearance {
   readonly materialFinish: MaterialFinishId;
   readonly bodyHeight?: number;
   readonly bodyBuild?: number;
+  readonly bodySilhouette?: BodySilhouetteId;
 }
 
 export const HAIRSTYLE_OPTIONS: readonly StyleOption<HairstyleId>[] = [
@@ -892,4 +903,5 @@ export const CANONICAL_MITO_APPEARANCE: AvatarAppearance = {
   materialFinish: 'matte-cloth',
   bodyHeight: BODY_HEIGHT_DEFAULT,
   bodyBuild: BODY_BUILD_DEFAULT,
+  bodySilhouette: BODY_SILHOUETTE_DEFAULT,
 } as const;

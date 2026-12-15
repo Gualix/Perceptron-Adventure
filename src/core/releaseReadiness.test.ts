@@ -54,7 +54,11 @@ test('E27 TLS configs, rollback workflow, and launch runbook satisfy release rea
     'utf8'
   );
   assert.ok(caddyfile.includes('Strict-Transport-Security'), 'Caddyfile must set HSTS');
-  assert.ok(caddyfile.includes('reverse_proxy 127.0.0.1:8080'));
+  assert.ok(
+    caddyfile.includes('reverse_proxy web:8080') ||
+      caddyfile.includes('reverse_proxy 127.0.0.1:8080'),
+    'Caddyfile must reverse_proxy to web:8080 (containerized) or 127.0.0.1:8080'
+  );
 
   const rollbackWorkflow = fs.readFileSync(
     path.join(ROOT_DIR, '.github/workflows/rollback.yml'),

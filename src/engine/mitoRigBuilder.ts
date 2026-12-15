@@ -6,6 +6,7 @@ import {
   BODY_HEIGHT_DEFAULT,
   BODY_HEIGHT_MAX,
   BODY_HEIGHT_MIN,
+  BODY_SILHOUETTE_DEFAULT,
   EYE_COLOR_OPTIONS,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -16,6 +17,7 @@ import {
   SKIN_TONE_OPTIONS,
   type AvatarAppearance,
   type BackGearId,
+  type BodySilhouetteId,
   type EyebrowStyleId,
   type FacialFeatureId,
   type MaterialFinishOption,
@@ -557,21 +559,93 @@ export function createFacetedWedgeGeometry(
   return finalizeFacetedGeometry(geo);
 }
 
-// Compact heroic rig constants (grounded flush at Y = 0.00; total height ~1.58)
-const HIPS_BASE_Y = 0.48;
+interface LimbLoftTier {
+  readonly y: number;
+  readonly rx: number;
+  readonly rz: number;
+  readonly zOffset?: number;
+}
+
+/**
+ * Builds a sleek 8-sided faceted anatomical limb loft (thigh, calf, upper arm, forearm)
+ * with clean octagonal catch-planes and sealed caps — zero blocky rectangular shafts.
+ */
+function createFacetedLimbLoftGeometry(
+  tiers: readonly LimbLoftTier[]
+): THREE.BufferGeometry {
+  const segs = 8;
+  const positions: number[] = [];
+  const indices: number[] = [];
+
+  for (const t of tiers) {
+    const zOff = t.zOffset ?? 0;
+    for (let j = 0; j < segs; j += 1) {
+      const a = ((j + 0.5) / segs) * Math.PI * 2;
+      positions.push(Math.sin(a) * t.rx, t.y, Math.cos(a) * t.rz + zOff);
+    }
+  }
+
+  for (let i = 0; i < tiers.length - 1; i += 1) {
+    const r0 = i * segs;
+    const r1 = (i + 1) * segs;
+    for (let j = 0; j < segs; j += 1) {
+      const next = (j + 1) % segs;
+      const a = r0 + j;
+      const b = r0 + next;
+      const c = r1 + next;
+      const d = r1 + j;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+
+  const botCenter = positions.length / 3;
+  positions.push(0, tiers[0].y, tiers[0].zOffset ?? 0);
+  for (let j = 0; j < segs; j += 1) {
+    const next = (j + 1) % segs;
+    indices.push(botCenter, next, j);
+  }
+
+  const last = tiers.length - 1;
+  const topCenter = positions.length / 3;
+  positions.push(0, tiers[last].y, tiers[last].zOffset ?? 0);
+  const topRing = last * segs;
+  for (let j = 0; j < segs; j += 1) {
+    const next = (j + 1) % segs;
+    indices.push(topCenter, topRing + j, topRing + next);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  return finalizeFacetedGeometry(geo);
+}
+
+// Stylized Cozy Low Poly ~5.1-head heroic rig constants (grounded flush at Y = 0.00; total height ~1.74)
+const HIPS_BASE_Y = 0.8;
 const TORSO_BASE_Y = 0.03;
-const HEAD_BASE_Y = 0.71;
-const SHOULDER_X = 0.312;
-const SHOULDER_Y = 0.418;
-const ARM_OUTWARD_Z = 0.115;
+const HEAD_BASE_Y = 0.72;
+const SHOULDER_X = 0.214;
+const SHOULDER_Y = 0.442;
+const ARM_OUTWARD_Z = 0.072;
+
+// Base calibration factors transforming modular garment slots to sleek ~5-head proportions
+const BASE_TORSO_SCALE_X = 0.73;
+const BASE_TORSO_SCALE_Y = 1.08;
+const BASE_TORSO_SCALE_Z = 0.73;
+const BASE_HEAD_SCALE = 0.84;
+const BASE_HAND_SCALE = 0.82;
+const BASE_FOOT_SCALE_XZ = 0.78;
+const BASE_FOOT_SCALE_Y = 0.76;
 
 export interface AnatomicalProportions {
   readonly bodyHeight: number;
   readonly bodyBuild: number;
+  readonly bodySilhouette: BodySilhouetteId;
   readonly legScaleY: number;
   readonly torsoScaleY: number;
   readonly torsoScaleX: number;
   readonly torsoScaleZ: number;
+  readonly pelvisScaleX: number;
   readonly armScaleY: number;
   readonly limbScaleXZ: number;
   readonly handScale: number;
@@ -579,6 +653,7 @@ export interface AnatomicalProportions {
   readonly footScaleY: number;
   readonly neckScaleY: number;
   readonly neckScaleXZ: number;
+  readonly headScaleX: number;
   readonly headScaleY: number;
   readonly headScaleXZ: number;
   readonly hipsBaseY: number;
@@ -601,14 +676,15 @@ export interface AnatomicalProportions {
 }
 
 /**
- * Computes zero-shear anatomical proportions from `bodyHeight` (0.80..1.24) and
- * `bodyBuild` (0.78..1.28) so tall characters elongate naturally in legs & torso
- * without egg-shaped heads, broad builds widen shoulder & hip spacing cleanly
- * without arm/torso clipping, and footwear always rests flush at Y = 0.000.
+ * Computes zero-shear ~5-head stylized anatomical proportions from `bodyHeight` (0.80..1.24),
+ * `bodyBuild` (0.78..1.28), and `bodySilhouette` ('standard' | 'slender' | 'athletic')
+ * so legs represent ~47% of total height, neck is cleanly visible, shoulders & waist follow
+ * the chosen silhouette without arm/torso clipping, and footwear always rests flush at Y = 0.000.
  */
 export function computeAnatomicalProportions(
   rawHeight?: number,
-  rawBuild?: number
+  rawBuild?: number,
+  rawSilhouette?: BodySilhouetteId
 ): AnatomicalProportions {
   const bodyHeight = Math.max(
     BODY_HEIGHT_MIN,
@@ -628,56 +704,86 @@ export function computeAnatomicalProportions(
         : BODY_BUILD_DEFAULT
     )
   );
+  const bodySilhouette: BodySilhouetteId =
+    rawSilhouette === 'slender' || rawSilhouette === 'athletic'
+      ? rawSilhouette
+      : BODY_SILHOUETTE_DEFAULT;
+
+  // Silhouette modifiers (slender = feminine/graceful, athletic = broad-shouldered/firm)
+  const silTorsoX =
+    bodySilhouette === 'slender' ? 0.88 : bodySilhouette === 'athletic' ? 1.07 : 1.0;
+  const silTorsoZ =
+    bodySilhouette === 'slender' ? 0.91 : bodySilhouette === 'athletic' ? 1.05 : 1.0;
+  const silPelvisX =
+    bodySilhouette === 'slender' ? 1.04 : bodySilhouette === 'athletic' ? 1.0 : 1.0;
+  const silShoulder =
+    bodySilhouette === 'slender' ? 0.89 : bodySilhouette === 'athletic' ? 1.08 : 1.0;
+  const silLimb =
+    bodySilhouette === 'slender' ? 0.89 : bodySilhouette === 'athletic' ? 1.06 : 1.0;
+  const silHeadX =
+    bodySilhouette === 'slender' ? 0.95 : bodySilhouette === 'athletic' ? 1.03 : 1.0;
+  const silNeck =
+    bodySilhouette === 'slender' ? 0.88 : bodySilhouette === 'athletic' ? 1.08 : 1.0;
 
   const dh = bodyHeight - 1;
   const db = bodyBuild - 1;
 
-  const legScaleY = 1 + dh * 1.55;
-  const torsoScaleY = 1 + dh * 1.22;
-  const torsoScaleX = bodyBuild;
-  const torsoScaleZ = 1 + db * 1.18;
-  const armScaleY = 1 + dh * 1.12;
-  const limbScaleXZ = 1 + db * 0.62;
-  const handScale = 1 + dh * 0.35 + db * 0.22;
-  const footScaleXZ = 1 + db * 0.28 + dh * 0.18;
-  const footScaleY = 1 + dh * 0.18;
+  const legScaleY = 1 + dh * 1.45;
+  const torsoScaleY = BASE_TORSO_SCALE_Y * (1 + dh * 1.12);
+  const torsoScaleX = BASE_TORSO_SCALE_X * bodyBuild * silTorsoX;
+  const torsoScaleZ = BASE_TORSO_SCALE_Z * (1 + db * 1.1) * silTorsoZ;
+  const pelvisScaleX = BASE_TORSO_SCALE_X * bodyBuild * silPelvisX;
+  const armScaleY = 1 + dh * 1.08;
+  const limbScaleXZ = (1 + db * 0.56) * silLimb;
+  const handScale =
+    BASE_HAND_SCALE *
+    (1 + dh * 0.3 + db * 0.18) *
+    (bodySilhouette === 'slender' ? 0.92 : 1.0);
+  const footScaleXZ =
+    BASE_FOOT_SCALE_XZ *
+    (1 + db * 0.24 + dh * 0.16) *
+    (bodySilhouette === 'slender' ? 0.92 : 1.0);
+  const footScaleY = BASE_FOOT_SCALE_Y * (1 + dh * 0.16);
 
   const neckScaleY = 1 + dh * 0.35;
-  const neckScaleXZ = 1 + db * 0.42;
+  const neckScaleXZ = (1 + db * 0.36) * silNeck;
   // Optical head counter-compensation: gentle scale with height & build, never egg-stretched
-  const headScaleY = 1 + dh * 0.28;
-  const headScaleXZ = headScaleY * (1 + db * 0.22);
+  const headScaleY = BASE_HEAD_SCALE * (1 + dh * 0.24);
+  const headScaleXZ = headScaleY * (1 + db * 0.16);
+  const headScaleX = headScaleXZ * silHeadX;
 
   // Exact leg drop math: 0.02 + shinDrop + footDrop === hipsBaseY -> sole always at Y = 0.000
-  const shinDrop = 0.19 * legScaleY;
-  const footDrop = 0.11 + 0.16 * legScaleY;
+  const shinDrop = 0.36 * legScaleY;
+  const footDrop = 0.095 + 0.325 * legScaleY;
   const hipsBaseY = 0.02 + shinDrop + footDrop;
 
-  const legOffsetX = 0.122 + db * 0.068;
-  const neckOffsetY = 0.465 * torsoScaleY;
-  const headOffsetY = (HEAD_BASE_Y - 0.465) * neckScaleY;
-  const shoulderX = SHOULDER_X + db * 0.26;
-  const shoulderY = SHOULDER_Y * torsoScaleY;
-  const armOutwardZ = ARM_OUTWARD_Z + (db > 0 ? db * 0.1 : db * 0.06);
-  const forearmOffsetY = -0.205 * armScaleY;
-  const handOffsetY = -0.158 * armScaleY;
+  const legOffsetX = (0.094 + db * 0.044) * (bodySilhouette === 'slender' ? 0.98 : 1.0);
+  const neckOffsetY = 0.455 * torsoScaleY;
+  const headOffsetY = (HEAD_BASE_Y - 0.502) * neckScaleY;
+  const shoulderX = (SHOULDER_X + db * 0.18) * silShoulder;
+  const shoulderY = (SHOULDER_Y / BASE_TORSO_SCALE_Y) * torsoScaleY;
+  const armOutwardZ = ARM_OUTWARD_Z + (db > 0 ? db * 0.07 : db * 0.04);
+  const forearmOffsetY = -0.245 * armScaleY;
+  const handOffsetY = -0.205 * armScaleY;
 
-  const backGearOffsetY = (torsoScaleY - 1) * 0.24;
-  const backGearOffsetZ = -(torsoScaleZ - 1) * 0.155;
-  const backGearScaleX = 1 + db * 0.36;
-  const backGearScaleY = 1 + dh * 0.36;
-  const backGearScaleZ = 1 + db * 0.32;
+  const backGearOffsetY = (torsoScaleY - BASE_TORSO_SCALE_Y) * 0.24 + 0.02;
+  const backGearOffsetZ = -(torsoScaleZ - BASE_TORSO_SCALE_Z) * 0.15 + 0.042;
+  const backGearScaleX = 0.78 * (1 + db * 0.32) * silTorsoX;
+  const backGearScaleY = 0.92 * (1 + dh * 0.32);
+  const backGearScaleZ = 0.8 * (1 + db * 0.28);
 
   const effectiveTopY =
-    hipsBaseY + TORSO_BASE_Y + neckOffsetY + headOffsetY + 0.28 * headScaleY;
+    hipsBaseY + TORSO_BASE_Y + neckOffsetY + headOffsetY + 0.24 * headScaleY;
 
   return {
     bodyHeight,
     bodyBuild,
+    bodySilhouette,
     legScaleY,
     torsoScaleY,
     torsoScaleX,
     torsoScaleZ,
+    pelvisScaleX,
     armScaleY,
     limbScaleXZ,
     handScale,
@@ -685,6 +791,7 @@ export function computeAnatomicalProportions(
     footScaleY,
     neckScaleY,
     neckScaleXZ,
+    headScaleX,
     headScaleY,
     headScaleXZ,
     hipsBaseY,
@@ -977,22 +1084,22 @@ export function buildPrismaticNoseGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds a sturdy beveled Low Poly neck deeply anchored into both the torso and skull base
- * so head pitch/tilt never exposes a neck gap.
+ * Builds a sleek, visible beveled Low Poly neck deeply anchored into both the torso and skull base
+ * so head pitch/tilt never exposes a neck gap while matching stylized 5-head proportions.
  */
 export function buildFacetedNeckGeometry(): THREE.BufferGeometry {
-  const neck = createBeveledPrismGeometry(0.09, 0.116, 0.2, 8, 0.014, 1.06, 0.94);
-  neck.translate(0, 0.095, 0);
+  const neck = createBeveledPrismGeometry(0.056, 0.068, 0.22, 8, 0.01, 1.02, 0.96);
+  neck.translate(0, 0.1, 0);
   return neck;
 }
 
 /**
- * Builds a robust, angular faceted hand (1 single draw call per hand) using minimal-segment
- * beveled BoxGeometry blocks matching Mito's compact body proportions:
- * - deeply seated wrist plug tucked well inside the leather wrist bracer
- * - chunky beveled block palm + continuous knuckle bridge
- * - solid 2-block beveled thumb rooted cleanly into the palm's thenar pad
- * - 4 sturdy angular beveled fingers united across the palm with crisp bevel grooves & zero floating tips
+ * Builds a sleek, stylized faceted hand (1 single draw call per hand) matching the
+ * 5-head stylized proportions of reference characters:
+ * - tapered wrist plug tucked cleanly inside sleeve cuff
+ * - slender beveled palm + smooth knuckle bridge
+ * - natural 2-segment angled thumb
+ * - 4 slender tapered fingers with relaxed curl & zero blocky bulk
  */
 export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
   const inner = -side;
@@ -1014,60 +1121,60 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     parts.push(geo);
   };
 
-  // 1) Sturdy wrist plug buried deeply inside the leather wrist bracer (zero wrist gap on sway)
+  // 1) Slender wrist plug anchored cleanly inside the wrist cuff
   pushPart(
-    createMinimalBeveledBoxGeometry(0.082, 0.048, 0.092, 0.01, 0.94, 0.94, 1.04, 1.04),
+    createMinimalBeveledBoxGeometry(0.058, 0.044, 0.072, 0.008, 0.92, 0.92, 1.02, 1.02),
     0,
     0.004,
     0
   );
 
-  // 2) Chunky beveled rectangular palm block
+  // 2) Sleek tapered palm block
   pushPart(
-    createMinimalBeveledBoxGeometry(0.078, 0.096, 0.118, 0.014, 0.94, 0.92, 1.04, 1.03),
+    createMinimalBeveledBoxGeometry(0.052, 0.094, 0.096, 0.011, 0.9, 0.88, 1.02, 1.0),
     0,
-    -0.056,
+    -0.054,
     0.002
   );
 
-  // 3) Continuous beveled knuckle bridge fusing palm cleanly into all 4 finger bases
+  // 3) Smooth beveled knuckle bridge
   pushPart(
-    createMinimalBeveledBoxGeometry(0.068, 0.032, 0.116, 0.008),
-    side * 0.008,
-    -0.096,
+    createMinimalBeveledBoxGeometry(0.046, 0.026, 0.094, 0.006),
+    side * 0.005,
+    -0.092,
     0.002
   );
 
-  // 4) Beveled thenar pad & robust 2-block angular thumb overlapping cleanly at every joint
+  // 4) Natural slender thumb rooted into thenar pad
   pushPart(
-    createMinimalBeveledBoxGeometry(0.056, 0.058, 0.058, 0.01),
-    inner * 0.014,
-    -0.052,
-    0.048,
-    -0.22,
+    createMinimalBeveledBoxGeometry(0.038, 0.046, 0.044, 0.008),
+    inner * 0.01,
+    -0.048,
+    0.038,
+    -0.2,
     0,
     inner * -0.14
   );
   pushPart(
-    createMinimalBeveledBoxGeometry(0.036, 0.048, 0.038, 0.007, 0.98, 0.98, 0.92, 0.92),
-    inner * 0.024,
-    -0.068,
-    0.07,
-    -0.46,
+    createMinimalBeveledBoxGeometry(0.025, 0.044, 0.028, 0.005, 0.96, 0.96, 0.88, 0.88),
+    inner * 0.018,
+    -0.066,
+    0.058,
+    -0.42,
     0,
-    inner * -0.2
+    inner * -0.18
   );
   pushPart(
-    createMinimalBeveledBoxGeometry(0.033, 0.04, 0.034, 0.006, 0.96, 0.96, 0.84, 0.84),
-    inner * 0.035,
-    -0.098,
-    0.084,
-    -0.16,
+    createMinimalBeveledBoxGeometry(0.022, 0.038, 0.024, 0.004, 0.94, 0.94, 0.78, 0.78),
+    inner * 0.028,
+    -0.094,
+    0.07,
+    -0.14,
     0,
-    inner * -0.38
+    inner * -0.34
   );
 
-  // 5) 4 sturdy beveled angular fingers tightly united side-by-side with crisp bevel grooves
+  // 5) 4 slender tapered fingers with relaxed gentle curl
   const fingerSpecs: readonly {
     readonly z: number;
     readonly w: number;
@@ -1078,23 +1185,22 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     readonly curl2: number;
   }[] = [
     // Index
-    { z: 0.041, w: 0.034, d: 0.0285, l1: 0.048, l2: 0.038, curl1: 0.16, curl2: 0.44 },
-    // Middle (broadest & longest)
-    { z: 0.014, w: 0.035, d: 0.029, l1: 0.052, l2: 0.042, curl1: 0.2, curl2: 0.5 },
+    { z: 0.034, w: 0.023, d: 0.021, l1: 0.048, l2: 0.038, curl1: 0.14, curl2: 0.36 },
+    // Middle
+    { z: 0.011, w: 0.024, d: 0.022, l1: 0.054, l2: 0.042, curl1: 0.18, curl2: 0.42 },
     // Ring
-    { z: -0.013, w: 0.034, d: 0.0285, l1: 0.048, l2: 0.038, curl1: 0.24, curl2: 0.56 },
+    { z: -0.012, w: 0.023, d: 0.021, l1: 0.048, l2: 0.038, curl1: 0.22, curl2: 0.48 },
     // Pinky
-    { z: -0.039, w: 0.031, d: 0.0265, l1: 0.041, l2: 0.033, curl1: 0.28, curl2: 0.62 },
+    { z: -0.033, w: 0.02, d: 0.019, l1: 0.04, l2: 0.032, curl1: 0.26, curl2: 0.54 },
   ];
 
   for (const f of fingerSpecs) {
-    // Proximal block starts inside the knuckle bridge (knuckY = -0.094) for zero base gap
-    const knuckY = -0.094;
+    const knuckY = -0.092;
     const p1Half = f.l1 * 0.5;
     const p1X = inner * Math.sin(f.curl1) * p1Half;
     const p1Y = knuckY - Math.cos(f.curl1) * p1Half;
     pushPart(
-      createMinimalBeveledBoxGeometry(f.w, f.l1, f.d, 0.0065, 1.0, 1.0, 0.94, 0.96),
+      createMinimalBeveledBoxGeometry(f.w, f.l1, f.d, 0.0045, 0.98, 0.98, 0.9, 0.92),
       p1X,
       p1Y,
       f.z,
@@ -1103,8 +1209,7 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
       inner * -f.curl1
     );
 
-    // Distal block overlaps proximal tip deeply (l1 - 0.014) so zero dark seam appears from any angle
-    const jointDist = f.l1 - 0.014;
+    const jointDist = f.l1 - 0.012;
     const jointX = inner * Math.sin(f.curl1) * jointDist;
     const jointY = knuckY - Math.cos(f.curl1) * jointDist;
     const p2Half = f.l2 * 0.5;
@@ -1112,14 +1217,14 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     const p2Y = jointY - Math.cos(f.curl2) * p2Half;
     pushPart(
       createMinimalBeveledBoxGeometry(
-        f.w * 0.94,
+        f.w * 0.9,
         f.l2,
-        f.d * 0.95,
-        0.0055,
-        0.98,
-        0.98,
-        0.84,
-        0.88
+        f.d * 0.9,
+        0.004,
+        0.96,
+        0.96,
+        0.76,
+        0.8
       ),
       p2X,
       p2Y,
@@ -4565,19 +4670,18 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     // Outward sturdy heroic hang clear of wide belt & jacket flaps
     arm.rotation.z = side * ARM_OUTWARD_Z;
 
-    // Merged faceted shoulder socket (embedded deeply inside torso) + sturdy upper sleeve (1 DC)
-    const capGeo = createBeveledBoxGeometry(0.168, 0.128, 0.162, 0.026);
-    capGeo.translate(side * -0.012, -0.008, 0);
-    const sleeveGeo = createBeveledPrismGeometry(
-      0.084,
-      0.076,
-      0.195,
-      8,
-      0.016,
-      1.0,
-      1.04
-    );
-    sleeveGeo.translate(0, -0.118, 0);
+    // Merged sleek faceted shoulder cap + tapered octagonal sleeve (1 DC)
+    const capGeo = createFacetedLimbLoftGeometry([
+      { y: -0.04, rx: 0.056, rz: 0.058 },
+      { y: 0.012, rx: 0.064, rz: 0.064 },
+      { y: 0.042, rx: 0.044, rz: 0.046 },
+    ]);
+    capGeo.translate(side * -0.014, 0, 0);
+    const sleeveGeo = createFacetedLimbLoftGeometry([
+      { y: -0.255, rx: 0.048, rz: 0.05 },
+      { y: -0.145, rx: 0.053, rz: 0.055 },
+      { y: -0.018, rx: 0.06, rz: 0.062 },
+    ]);
     const upperArmMesh = new THREE.Mesh(
       mergeStaticGeometries([capGeo, sleeveGeo]),
       sleeveMat
@@ -4588,41 +4692,33 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
     const forearm = new THREE.Group();
     forearm.name = side === -1 ? 'MitoLeftForearm' : 'MitoRightForearm';
-    forearm.position.set(0, -0.205, 0);
+    forearm.position.set(0, -0.245, 0);
     arm.add(forearm);
 
-    // Sturdy bare faceted forearm skin anchored deeply into both elbow cuff and wrist bracer
+    // Sleek tapered faceted forearm skin anchored into elbow cuff & slender wrist
     const lowerArm = new THREE.Mesh(
-      createBeveledPrismGeometry(0.066, 0.052, 0.176, 8, 0.014, 0.96, 1.04),
+      createFacetedLimbLoftGeometry([
+        { y: -0.205, rx: 0.032, rz: 0.034 },
+        { y: -0.115, rx: 0.039, rz: 0.042 },
+        { y: 0.012, rx: 0.046, rz: 0.048 },
+      ]),
       skinMat
     );
-    lowerArm.position.set(0, -0.072, 0);
     lowerArm.castShadow = true;
     lowerArm.receiveShadow = true;
     forearm.add(lowerArm);
 
-    // Rolled sleeve cuff spanning the elbow hinge + sturdy leather wrist bracer (merged 1 DC)
-    const elbowCuffGeo = createBeveledPrismGeometry(
-      0.085,
-      0.079,
-      0.062,
-      8,
-      0.012,
-      1.02,
-      1.04
-    );
-    elbowCuffGeo.translate(0, -0.008, 0);
-    const wristBracerGeo = createBeveledBoxGeometry(
-      0.124,
-      0.082,
-      0.13,
-      0.018,
-      1.04,
-      1.04,
-      0.95,
-      0.96
-    );
-    wristBracerGeo.translate(0, -0.13, 0);
+    // Subtle rolled sleeve cuff at elbow + trim wrist cuff/watch band (merged 1 DC)
+    const elbowCuffGeo = createFacetedLimbLoftGeometry([
+      { y: -0.036, rx: 0.055, rz: 0.057 },
+      { y: 0.008, rx: 0.058, rz: 0.06 },
+      { y: 0.022, rx: 0.052, rz: 0.054 },
+    ]);
+    const wristBracerGeo = createFacetedLimbLoftGeometry([
+      { y: -0.19, rx: 0.039, rz: 0.041 },
+      { y: -0.168, rx: 0.041, rz: 0.043 },
+      { y: -0.15, rx: 0.039, rz: 0.041 },
+    ]);
     const bracerMesh = new THREE.Mesh(
       mergeStaticGeometries([elbowCuffGeo, wristBracerGeo]),
       bracerMat
@@ -4630,10 +4726,10 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     bracerMesh.castShadow = true;
     forearm.add(bracerMesh);
 
-    // Hand mounted deeply inside the wrist bracer cavity (zero gap under any wrist animation)
+    // Slender hand anchored cleanly at wrist
     const hand = new THREE.Group();
     hand.name = side === -1 ? 'MitoLeftHand' : 'MitoRightHand';
-    hand.position.set(0, -0.158, 0.002);
+    hand.position.set(0, -0.205, 0.002);
     hand.rotation.z = side * -0.06;
 
     const handMesh = new THREE.Mesh(buildFacetedHandGeometry(side), skinMat);
@@ -4664,7 +4760,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   backGearSlot.name = 'Slot_MitoBackGear';
   torsoGroup.add(backGearSlot);
 
-  // Articulated Compact Sturdy Legs (sealed hip -> thigh -> knee cap overlap -> calf -> grounded boot at Y = 0.00)
+  // Articulated Stylized Long Legs (sculpted hip -> tapered thigh -> knee -> calf -> slender ankle -> grounded shoe at Y = 0.00)
   const buildLeg = (
     side: -1 | 1
   ): {
@@ -4676,43 +4772,41 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   } => {
     const leg = new THREE.Group();
     leg.name = side === -1 ? 'MitoLeftLeg' : 'MitoRightLeg';
-    leg.position.set(side * 0.122, -0.02, 0);
+    leg.position.set(side * 0.094, -0.02, 0);
 
-    // Sturdy beveled thigh + merged hip-socket dome embedded inside pelvis (0 extra DC, zero sprint clipping)
-    const hipDomeGeo = createBeveledBoxGeometry(0.168, 0.115, 0.172, 0.04);
-    const thighShaftGeo = createBeveledBoxGeometry(
-      0.17,
-      0.215,
-      0.174,
-      0.028,
-      1.0,
-      0.94,
-      0.94,
-      0.96
-    );
-    thighShaftGeo.translate(0, -0.094, 0);
-    const thighGeo = mergeStaticGeometries([hipDomeGeo, thighShaftGeo]);
+    // Sculpted 8-sided faceted thigh with anatomical taper from hip socket down to knee
+    const thighGeo = createFacetedLimbLoftGeometry([
+      { y: -0.368, rx: 0.056, rz: 0.058, zOffset: 0.003 },
+      { y: -0.24, rx: 0.064, rz: 0.068, zOffset: 0.002 },
+      { y: -0.08, rx: 0.074, rz: 0.078, zOffset: 0 },
+      { y: 0.036, rx: 0.072, rz: 0.074, zOffset: 0 },
+    ]);
     const thigh = new THREE.Mesh(thighGeo, pantsMat);
     thigh.castShadow = true;
+    thigh.receiveShadow = true;
     leg.add(thigh);
 
     const shin = new THREE.Group();
     shin.name = side === -1 ? 'MitoLeftShin' : 'MitoRightShin';
-    shin.position.set(0, -0.19, 0);
+    shin.position.set(0, -0.36, 0);
     leg.add(shin);
 
-    // Merged knee-hinge cap + slimmed calf centered inside boot shaft (zero pants clipping through boot front!)
-    const kneeCapGeo = createBeveledBoxGeometry(0.15, 0.078, 0.156, 0.024);
-    const calfGeo = createBeveledBoxGeometry(0.132, 0.175, 0.136, 0.02);
-    calfGeo.translate(0, -0.088, -0.006);
-    const calf = new THREE.Mesh(mergeStaticGeometries([kneeCapGeo, calfGeo]), pantsMat);
+    // Sculpted knee -> calf muscle contour -> slender ankle tucking cleanly into footwear collar
+    const calfGeo = createFacetedLimbLoftGeometry([
+      { y: -0.345, rx: 0.042, rz: 0.045, zOffset: -0.006 },
+      { y: -0.23, rx: 0.052, rz: 0.056, zOffset: -0.008 },
+      { y: -0.11, rx: 0.059, rz: 0.063, zOffset: -0.004 },
+      { y: 0.028, rx: 0.055, rz: 0.057, zOffset: 0.002 },
+    ]);
+    const calf = new THREE.Mesh(calfGeo, pantsMat);
     calf.castShadow = true;
+    calf.receiveShadow = true;
     shin.add(calf);
 
-    // Foot slot placed at y = -0.27 relative to knee -> 0.48 - 0.02 - 0.19 - 0.27 = 0.00 EXACT flush!
+    // Foot slot placed at y = -0.42 relative to knee -> 0.80 - 0.02 - 0.36 - 0.42 = 0.000 EXACT flush!
     const footSlot = new THREE.Group();
     footSlot.name = side === -1 ? 'Slot_MitoLeftFoot' : 'Slot_MitoRightFoot';
-    footSlot.position.set(0, -0.27, 0);
+    footSlot.position.set(0, -0.42, 0);
     shin.add(footSlot);
 
     return { leg, shin, footSlot, thigh, calf };
@@ -4763,15 +4857,16 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   // Active anatomical proportions (updated immediately when appearance changes)
   let activeProps = computeAnatomicalProportions(
     initialAppearance.bodyHeight,
-    initialAppearance.bodyBuild
+    initialAppearance.bodyBuild,
+    initialAppearance.bodySilhouette
   );
 
   const applyProportions = (props: AnatomicalProportions) => {
     activeProps = props;
 
     hipsGroup.position.y = props.hipsBaseY;
-    pelvis.scale.set(props.torsoScaleX, 1, props.torsoScaleZ);
-    waistSlot.scale.set(props.torsoScaleX, 1, props.torsoScaleZ);
+    pelvis.scale.set(props.pelvisScaleX, 1, props.torsoScaleZ);
+    waistSlot.scale.set(props.pelvisScaleX, 1, props.torsoScaleZ);
 
     outfitSlot.scale.set(props.torsoScaleX, props.torsoScaleY, props.torsoScaleZ);
     accessorySlot.scale.set(props.torsoScaleX, props.torsoScaleY, props.torsoScaleZ);
@@ -4785,7 +4880,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     neckGroup.position.y = props.neckOffsetY;
     neck.scale.set(props.neckScaleXZ, props.neckScaleY, props.neckScaleXZ);
     headGroup.position.y = props.headOffsetY;
-    headGroup.scale.set(props.headScaleXZ, props.headScaleY, props.headScaleXZ);
+    headGroup.scale.set(props.headScaleX, props.headScaleY, props.headScaleXZ);
 
     for (const [side, armRig] of [[-1, leftArmRig] as const, [1, rightArmRig] as const]) {
       armRig.arm.position.set(side * props.shoulderX, props.shoulderY, 0);
@@ -4983,7 +5078,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     activeCompass = builtAcc.compassMesh;
 
     applyProportions(
-      computeAnatomicalProportions(appearance.bodyHeight, appearance.bodyBuild)
+      computeAnatomicalProportions(
+        appearance.bodyHeight,
+        appearance.bodyBuild,
+        appearance.bodySilhouette
+      )
     );
   };
 

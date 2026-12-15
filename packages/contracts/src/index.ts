@@ -1079,6 +1079,7 @@ export const ModularAvatarAppearanceSchema = z
     materialFinish: z.string().trim().min(1).max(40),
     bodyHeight: z.number().min(0.8).max(1.24).default(1.0),
     bodyBuild: z.number().min(0.78).max(1.28).default(1.0),
+    bodySilhouette: z.enum(['standard', 'slender', 'athletic']).optional(),
   })
   .strict();
 export type ModularAvatarAppearanceContract = z.infer<

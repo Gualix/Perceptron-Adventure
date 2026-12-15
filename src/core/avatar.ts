@@ -8,6 +8,8 @@ import {
   BODY_HEIGHT_DEFAULT,
   BODY_HEIGHT_MAX,
   BODY_HEIGHT_MIN,
+  BODY_SILHOUETTE_DEFAULT,
+  BODY_SILHOUETTE_OPTIONS,
   CANONICAL_MITO_APPEARANCE,
   EYE_COLOR_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
@@ -25,6 +27,7 @@ import {
   type AccessoryId,
   type AvatarAppearance,
   type BackGearId,
+  type BodySilhouetteId,
   type EyebrowStyleId,
   type EyeColorId,
   type FacialFeatureId,
@@ -281,6 +284,11 @@ export function sanitizeAppearance(raw: unknown): AvatarAppearance {
     ),
     bodyHeight: clampBodyHeight(r.bodyHeight),
     bodyBuild: clampBodyBuild(r.bodyBuild),
+    bodySilhouette: pickValidId<BodySilhouetteId>(
+      r.bodySilhouette,
+      BODY_SILHOUETTE_OPTIONS,
+      BODY_SILHOUETTE_DEFAULT
+    ),
   };
 }
 
@@ -540,7 +548,9 @@ export function areAppearancesEqual(a: AvatarAppearance, b: AvatarAppearance): b
     a.accessoryColor === b.accessoryColor &&
     a.materialFinish === b.materialFinish &&
     clampBodyHeight(a.bodyHeight) === clampBodyHeight(b.bodyHeight) &&
-    clampBodyBuild(a.bodyBuild) === clampBodyBuild(b.bodyBuild)
+    clampBodyBuild(a.bodyBuild) === clampBodyBuild(b.bodyBuild) &&
+    (a.bodySilhouette ?? BODY_SILHOUETTE_DEFAULT) ===
+      (b.bodySilhouette ?? BODY_SILHOUETTE_DEFAULT)
   );
 }
 
