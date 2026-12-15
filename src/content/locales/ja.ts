@@ -269,7 +269,7 @@ export const jaCatalog = {
         breezeTeal: 'ブリーズ青緑',
       },
       outfitPatterns: {
-        solid: '無地マット',
+        solid: '柄なし',
         breezeStripes: 'そよ風ストライプ',
         hillsDiamond: '丘のダイヤ柄',
         chevronTrail: 'トレイルシェブロン',

@@ -4997,3 +4997,52 @@ test('Cozy Water System deploys across Aldea Brisa, Sendero Cristales, and Gener
     assetManager.disposeAll();
   }
 });
+
+test('Mito rig articulates ankle pitch dynamically during walking, resets cleanly on reducedMotion, and renders solid pattern cleanly', () => {
+  const solidRig = createMitoRig({
+    ...CANONICAL_MITO_APPEARANCE,
+    outfitPattern: 'solid',
+    materialFinish: 'matte-cloth',
+    footwear: 'workshop-greaves',
+  });
+
+  // Solid + matte-cloth should not bind a fabric pattern map onto outfit meshes
+  let outfitHasPatternMap = false;
+  solidRig.outfitSlot.traverse((node) => {
+    if (node instanceof THREE.Mesh) {
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const mat of mats) {
+        if (mat instanceof THREE.MeshStandardMaterial && mat.map !== null) {
+          outfitHasPatternMap = true;
+        }
+      }
+    }
+  });
+  assert.equal(
+    outfitHasPatternMap,
+    false,
+    'outfitPattern "solid" with matte-cloth must not apply a fabric pattern map'
+  );
+
+  // Sample several phases of a walk cycle and confirm dynamic ankle articulation
+  let minAnkleX = Number.POSITIVE_INFINITY;
+  let maxAnkleX = Number.NEGATIVE_INFINITY;
+  for (let step = 0; step < 36; step += 1) {
+    solidRig.animate(step * 0.04, false, 1, 0.04, false, 0);
+    minAnkleX = Math.min(minAnkleX, solidRig.footwearSlot.rotation.x);
+    maxAnkleX = Math.max(maxAnkleX, solidRig.footwearSlot.rotation.x);
+  }
+  assert.ok(
+    maxAnkleX - minAnkleX > 0.2,
+    `Expected dynamic ankle articulation during walking (got range ${minAnkleX.toFixed(3)}..${maxAnkleX.toFixed(3)})`
+  );
+
+  // reducedMotion must reset footSlot rotation cleanly to 0
+  solidRig.animate(2.0, true, 1, 0.016, false, 0);
+  assert.equal(solidRig.footwearSlot.rotation.x, 0);
+  assert.equal(solidRig.footwearSlot.rotation.y, 0);
+  assert.equal(solidRig.footwearSlot.rotation.z, 0);
+
+  assertStrictMatteTree(solidRig.root, 'mito_solid_ankle_gait');
+  solidRig.dispose();
+});

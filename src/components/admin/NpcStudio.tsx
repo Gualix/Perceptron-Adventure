@@ -1487,6 +1487,17 @@ export function NpcStudio({
                       )}
                     </span>
                     <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                    {modularAppearance.outfitPattern !== 'solid' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateModularAppearance({ outfitPattern: 'solid' })
+                        }
+                        className="shrink-0 cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-slate-100 transition hover:border-amber-300/60 hover:bg-amber-300/20"
+                      >
+                        {t('creator.options.outfitPatterns.solid')}
+                      </button>
+                    ) : null}
                   </div>
                   <div className="grid grid-cols-4 gap-2">
                     {OUTFIT_PATTERN_OPTIONS.map((opt) => {

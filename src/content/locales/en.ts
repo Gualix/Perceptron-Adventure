@@ -270,7 +270,7 @@ export const enCatalog = {
         breezeTeal: 'Breeze Teal',
       },
       outfitPatterns: {
-        solid: 'Solid Matte',
+        solid: 'No pattern',
         breezeStripes: 'Breeze Stripes',
         hillsDiamond: 'Hills Diamond',
         chevronTrail: 'Trail Chevron',

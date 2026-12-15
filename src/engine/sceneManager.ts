@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createSoftContactShadowTexture } from './studioPedestal';
 import {
   CANONICAL_MITO_APPEARANCE,
   type AvatarAppearance,
@@ -462,20 +463,33 @@ export function createWorldSceneManager(
 
   // Persistent playable Mito rig (never re-created on zone transitions -> zero ΔGeo leaks)
   const mitoRig = createMitoRig(options.initialAppearance ?? CANONICAL_MITO_APPEARANCE);
+  const contactShadowTex = createSoftContactShadowTexture();
   const contactShadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.42, 16),
-    new THREE.MeshBasicMaterial({
-      color: '#2e2232',
-      transparent: true,
-      opacity: 0.27,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
+    contactShadowTex
+      ? new THREE.PlaneGeometry(0.92, 0.92)
+      : new THREE.CircleGeometry(0.38, 20),
+    contactShadowTex
+      ? new THREE.MeshBasicMaterial({
+          map: contactShadowTex,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
+      : new THREE.MeshBasicMaterial({
+          color: '#2e2232',
+          transparent: true,
+          opacity: 0.16,
+          depthWrite: false,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        })
   );
   contactShadow.rotation.x = -Math.PI / 2;
-  contactShadow.position.y = 0.025;
+  contactShadow.position.y = 0.018;
   mitoRig.root.add(contactShadow);
   scene.add(mitoRig.root);
 
@@ -2121,6 +2135,7 @@ export function createWorldSceneManager(
       scene.remove(weatherParticles.group);
       weatherParticles.dispose();
       scene.remove(mitoRig.root);
+      contactShadowTex?.dispose();
       mitoRig.dispose();
       scene.remove(nimboRig.root);
       nimboRig.dispose();

@@ -3962,36 +3962,36 @@ function buildSingleFootwearMesh(
     }
   } else if (footwear === 'workshop-greaves') {
     const plate = new THREE.Mesh(
-      createBeveledBoxGeometry(0.122, 0.16, 0.048, 0.012),
+      createBeveledBoxGeometry(0.112, 0.148, 0.036, 0.01),
       metalTrimMat
     );
-    plate.position.set(0, 0.165, 0.084);
+    plate.position.set(0, 0.162, 0.078);
     const strap = new THREE.Mesh(
-      createBeveledBoxGeometry(0.172, 0.032, 0.184, 0.008),
+      createBeveledBoxGeometry(0.148, 0.026, 0.158, 0.007),
       soleMat
     );
-    strap.position.set(0, 0.195, -0.004);
+    strap.position.set(0, 0.192, -0.006);
     group.add(plate, strap);
   } else if (footwear === 'high-explorer-boots') {
     // Tall knee-guard explorer boots with double buckled straps & reinforced toe guard
     const foldCuff = new THREE.Mesh(
-      createBeveledBoxGeometry(0.184, 0.062, 0.194, 0.018),
+      createBeveledBoxGeometry(0.162, 0.056, 0.172, 0.016),
       soleMat
     );
-    foldCuff.position.set(0, 0.268, -0.004);
+    foldCuff.position.set(0, 0.268, -0.006);
     group.add(foldCuff);
 
     for (const y of [0.148, 0.214]) {
       const strap = new THREE.Mesh(
-        createBeveledBoxGeometry(0.172, 0.026, 0.184, 0.006),
+        createBeveledBoxGeometry(0.152, 0.024, 0.162, 0.006),
         soleMat
       );
-      strap.position.set(0, y, -0.004);
+      strap.position.set(0, y, -0.006);
       const clasp = new THREE.Mesh(
-        createBeveledBoxGeometry(0.026, 0.03, 0.032, 0.005),
+        createBeveledBoxGeometry(0.022, 0.028, 0.028, 0.005),
         metalTrimMat
       );
-      clasp.position.set(side * 0.088, y, 0.016);
+      clasp.position.set(side * 0.078, y, 0.014);
       group.add(strap, clasp);
     }
 
@@ -4107,10 +4107,10 @@ function buildSingleFootwearMesh(
     );
     stitch.position.set(0, 0.112, 0.084);
     const collar = new THREE.Mesh(
-      createBeveledBoxGeometry(0.176, 0.046, 0.186, 0.014),
+      createBeveledBoxGeometry(0.156, 0.042, 0.166, 0.012),
       accentMat
     );
-    collar.position.set(0, 0.215, -0.004);
+    collar.position.set(0, 0.215, -0.006);
     group.add(stitch, collar);
   }
 
@@ -5594,6 +5594,8 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     rightLegRig.leg.rotation.set(0, 0, 0);
     leftLegRig.shin.rotation.set(0, 0, 0);
     rightLegRig.shin.rotation.set(0, 0, 0);
+    leftLegRig.footSlot.rotation.set(0, 0, 0);
+    rightLegRig.footSlot.rotation.set(0, 0, 0);
     for (const pivot of eyelidPivots) {
       pivot.rotation.x = EYELID_OPEN_ROT_X;
     }
@@ -5781,9 +5783,9 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
       const idleHeadPitch =
         (-breathWave * 0.015 + Math.sin(elapsedSeconds * 0.64) * 0.01) * idleWeight;
 
-      // Leg & Knee articulation (scaled cleanly for compact sturdy legs)
+      // Leg, Knee & Ankle articulation (heel-strike -> flat-stance -> toe-off -> swing clearance)
       const hipSwingAmp = (0.5 + blendSprint * 0.3) * blendMove;
-      const kneeBendAmp = (0.62 + blendSprint * 0.36) * blendMove;
+      const kneeBendAmp = (0.72 + blendSprint * 0.42) * blendMove;
 
       const leftHipRot = -sinP * hipSwingAmp;
       const rightHipRot = sinP * hipSwingAmp;
@@ -5796,17 +5798,40 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
         Math.max(0, -cosP + 0.25) * kneeBendAmp
       );
 
+      // Compute ankle pitch so the sole lands heel-first, stays flat in mid-stance, pushes off on toe-off, and clears ground in swing
+      const computeAnklePitch = (
+        sinLeg: number,
+        cosLeg: number,
+        hipRot: number,
+        kneeRot: number
+      ): number => {
+        if (blendMove <= 0.001) return 0;
+        const targetWorldPitch =
+          -sinLeg * (0.26 + blendSprint * 0.1) +
+          Math.max(0, -sinLeg) * (0.08 + blendSprint * 0.08) -
+          Math.max(0, cosLeg) * 0.06;
+        const rawAnkle = (targetWorldPitch - (hipRot + kneeRot)) * blendMove;
+        return Math.max(-0.58, Math.min(0.45, rawAnkle));
+      };
+
+      const leftFootRotX = computeAnklePitch(sinP, cosP, leftHipRot, leftKneeRot);
+      const rightFootRotX = computeAnklePitch(-sinP, -cosP, rightHipRot, rightKneeRot);
+      const naturalToeOut = 0.08 * (1 - 0.5 * blendMove);
+
       leftLegRig.leg.rotation.x = leftHipRot;
       rightLegRig.leg.rotation.x = rightHipRot;
       leftLegRig.leg.rotation.z = -swayWave * 0.012 * idleWeight;
       rightLegRig.leg.rotation.z = -swayWave * 0.012 * idleWeight;
       leftLegRig.shin.rotation.x = leftKneeRot;
       rightLegRig.shin.rotation.x = rightKneeRot;
+      leftLegRig.footSlot.rotation.set(leftFootRotX, -naturalToeOut, 0);
+      rightLegRig.footSlot.rotation.set(rightFootRotX, naturalToeOut, 0);
 
-      // Pelvis vertical stride bounce, stance-aligned lateral weight shift, pelvic drop & natural pelvic twist
+      // Pelvis vertical stride bounce (peaks at mid-stance cos(2p)=+1, dips at split-stance cos(2p)=-1 so feet stay grounded)
       const strideIntensity = Math.min(1, blendMove * 1.45);
-      const strideBob = Math.abs(sinP) * (0.036 + blendSprint * 0.024) * strideIntensity;
-      const strideDrop = -(0.015 + blendSprint * 0.015) * strideIntensity;
+      const stanceArc = 0.5 * (1 + Math.cos(stridePhase * 2));
+      const strideBob = stanceArc * (0.028 + blendSprint * 0.022) * strideIntensity;
+      const strideDrop = -(0.024 + blendSprint * 0.018) * strideIntensity;
       const lateralWeightShift = cosP * (0.022 + blendSprint * 0.012) * strideIntensity;
       const stopInertia =
         sprintStopTimer > 0 ? Math.sin((sprintStopTimer / 0.28) * Math.PI) * 0.14 : 0;

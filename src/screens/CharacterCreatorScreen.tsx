@@ -572,7 +572,11 @@ export function CharacterCreatorScreen({
     });
   };
 
-  const renderSectionHeader = (title: string, activeLabel?: string) => (
+  const renderSectionHeader = (
+    title: string,
+    activeLabel?: string,
+    action?: React.ReactNode
+  ) => (
     <div className="flex items-center gap-2.5">
       <div className="flex min-w-0 items-baseline gap-1.5">
         <span className="shrink-0 text-[11px] font-bold tracking-[0.12em] text-[#8bc2f5] uppercase">
@@ -590,6 +594,7 @@ export function CharacterCreatorScreen({
         ) : null}
       </div>
       <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+      {action}
     </div>
   );
 
@@ -1541,7 +1546,17 @@ export function CharacterCreatorScreen({
                 <div data-creator-section="outfitPattern" className="space-y-2.5">
                   {renderSectionHeader(
                     t('creator.sections.outfitPattern'),
-                    getOptionLabel(OUTFIT_PATTERN_OPTIONS, appearance.outfitPattern, t)
+                    getOptionLabel(OUTFIT_PATTERN_OPTIONS, appearance.outfitPattern, t),
+                    appearance.outfitPattern !== 'solid' ? (
+                      <button
+                        type="button"
+                        data-testid="creator-pattern-clear"
+                        onClick={() => updateAppearance('outfitPattern', 'solid')}
+                        className="shrink-0 cursor-pointer rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold text-slate-100 transition hover:border-amber-300/60 hover:bg-amber-300/20"
+                      >
+                        {t('creator.options.outfitPatterns.solid')}
+                      </button>
+                    ) : null
                   )}
                   <div
                     role="group"

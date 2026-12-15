@@ -272,7 +272,7 @@ export const ptBrCatalog = {
         breezeTeal: 'Turquesa brisa',
       },
       outfitPatterns: {
-        solid: 'Liso fosco',
+        solid: 'Sem estampa',
         breezeStripes: 'Listras de brisa',
         hillsDiamond: 'Losangos da colina',
         chevronTrail: 'Chevron da trilha',

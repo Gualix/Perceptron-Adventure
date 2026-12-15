@@ -271,7 +271,7 @@ export const esCatalog = {
         breezeTeal: 'Turquesa brisa',
       },
       outfitPatterns: {
-        solid: 'Liso mate',
+        solid: 'Sin estampado',
         breezeStripes: 'Rayas de brisa',
         hillsDiamond: 'Rombos de colina',
         chevronTrail: 'Chevrón viajero',

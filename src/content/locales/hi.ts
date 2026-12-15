@@ -267,7 +267,7 @@ export const hiCatalog = {
         breezeTeal: 'पवन फ़िरोज़ा',
       },
       outfitPatterns: {
-        solid: 'सादा मैट',
+        solid: 'बिना प्रिंट',
         breezeStripes: 'पवन धारियाँ',
         hillsDiamond: 'पहाड़ी हीरा',
         chevronTrail: 'पगडंडी शेवरॉन',

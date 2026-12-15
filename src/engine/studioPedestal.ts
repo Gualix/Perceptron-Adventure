@@ -31,7 +31,7 @@ export function configureStudioShadows(
   keyLight.shadow.camera.updateProjectionMatrix();
 }
 
-function createSoftContactShadowTexture(): THREE.CanvasTexture | null {
+export function createSoftContactShadowTexture(): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') {
     return null;
   }
