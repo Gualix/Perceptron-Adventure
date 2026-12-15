@@ -316,6 +316,10 @@ export const esCatalog = {
         rangerMoccasins: 'Botines de ruta',
         highExplorerBoots: 'Botas altas',
         ridgeSandals: 'Sandalias de risco',
+        oxfordShoes: 'Zapatos Oxford',
+        canvasHighTops: 'Tenis altos',
+        buckleLoafers: 'Mocasines de hebilla',
+        armoredStriders: 'Botas de guardián',
       },
       accessories: {
         none: 'Ninguno',

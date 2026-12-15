@@ -314,6 +314,10 @@ export const jaCatalog = {
         rangerMoccasins: 'レンジャーブーツ',
         highExplorerBoots: 'ロング探索ブーツ',
         ridgeSandals: '山道サンダル',
+        oxfordShoes: 'オックスフォード靴',
+        canvasHighTops: 'ハイカットスニーカー',
+        buckleLoafers: 'バックルローファー',
+        armoredStriders: '守護者ブーツ',
       },
       accessories: {
         none: 'なし',

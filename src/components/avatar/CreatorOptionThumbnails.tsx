@@ -993,6 +993,50 @@ export function GearThumbnail({
         </svg>
       );
     }
+    if (id === 'oxford-shoes') {
+      return (
+        <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
+          <path d="M18,38 L36,38 L44,48 L64,52 L64,62 L18,62 Z" fill={primaryHex} />
+          <rect x="17" y="58" width="47" height="6" rx="2" fill={shadeHex} />
+          <rect x="18" y="61" width="16" height="5" rx="1.5" fill={shadeHex} />
+          <line x1="39" y1="43" x2="45" y2="43" stroke={shadeHex} strokeWidth="2.5" />
+          <line x1="41" y1="47" x2="47" y2="47" stroke={shadeHex} strokeWidth="2.5" />
+        </svg>
+      );
+    }
+    if (id === 'canvas-high-tops') {
+      return (
+        <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
+          <path d="M20,22 L40,22 L45,46 L63,50 L63,63 L18,63 Z" fill={primaryHex} />
+          <rect x="18" y="57" width="45" height="7" rx="2.5" fill="#f0ece4" />
+          <path d="M51,50 L63,52 L63,58 L51,58 Z" fill="#f0ece4" />
+          <rect x="20" y="22" width="21" height="6" rx="2" fill="#f0ece4" />
+          <line x1="38" y1="33" x2="44" y2="33" stroke="#f0ece4" strokeWidth="2.5" />
+          <line x1="40" y1="39" x2="46" y2="39" stroke="#f0ece4" strokeWidth="2.5" />
+          <line x1="42" y1="45" x2="48" y2="45" stroke="#f0ece4" strokeWidth="2.5" />
+        </svg>
+      );
+    }
+    if (id === 'buckle-loafers') {
+      return (
+        <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
+          <path d="M18,40 L37,40 L45,49 L63,53 L63,62 L18,62 Z" fill={primaryHex} />
+          <rect x="17" y="58" width="46" height="6" rx="2" fill={shadeHex} />
+          <rect x="35" y="45" width="14" height="5" rx="2" fill="#e5b852" />
+        </svg>
+      );
+    }
+    if (id === 'armored-striders') {
+      return (
+        <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">
+          <path d="M21,18 L42,18 L46,48 L62,53 L62,64 L19,64 Z" fill={primaryHex} />
+          <rect x="19" y="59" width="43" height="6" rx="2" fill={shadeHex} />
+          <polygon points="33,22 44,24 46,49 35,49" fill="#d4a84f" />
+          <polygon points="50,52 62,54 62,60 50,60" fill="#d4a84f" />
+          <rect x="21" y="34" width="22" height="4" fill={shadeHex} />
+        </svg>
+      );
+    }
     if (id === 'workshop-greaves') {
       return (
         <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden="true">

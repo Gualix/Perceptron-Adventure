@@ -312,6 +312,10 @@ export const hiCatalog = {
         rangerMoccasins: 'रेंजर बूट',
         highExplorerBoots: 'ऊँचे अन्वेषक बूट',
         ridgeSandals: 'पहाड़ी सैंडल',
+        oxfordShoes: 'ऑक्सफ़ोर्ड जूते',
+        canvasHighTops: 'हाई-टॉप स्नीकर्स',
+        buckleLoafers: 'बकल लोफ़र्स',
+        armoredStriders: 'रक्षक बूट्स',
       },
       accessories: {
         none: 'कोई नहीं',

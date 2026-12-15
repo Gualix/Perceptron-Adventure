@@ -315,6 +315,10 @@ export const enCatalog = {
         rangerMoccasins: 'Ranger Boots',
         highExplorerBoots: 'High Explorer Boots',
         ridgeSandals: 'Ridge Sandals',
+        oxfordShoes: 'Oxford Shoes',
+        canvasHighTops: 'High-Top Sneakers',
+        buckleLoafers: 'Buckle Loafers',
+        armoredStriders: 'Guardian Boots',
       },
       accessories: {
         none: 'None',

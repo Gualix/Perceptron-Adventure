@@ -317,6 +317,10 @@ export const ptBrCatalog = {
         rangerMoccasins: 'Botinas de rota',
         highExplorerBoots: 'Botas cano alto',
         ridgeSandals: 'Sandálias de trilha',
+        oxfordShoes: 'Sapatos Oxford',
+        canvasHighTops: 'Tênis cano alto',
+        buckleLoafers: 'Mocassins com fivela',
+        armoredStriders: 'Botas de guardião',
       },
       accessories: {
         none: 'Nenhum',

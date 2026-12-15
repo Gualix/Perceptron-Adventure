@@ -529,8 +529,8 @@ test('Character creator 3D overhaul: all 14 hairstyles, 12 outfits, 9 dyes, 7 ba
         `Pattern "${pattern.id}" must generate a DataTexture`
       );
       assert.equal(tex.colorSpace, THREE.SRGBColorSpace);
-      assert.equal(tex.image.width, 64);
-      assert.equal(tex.image.height, 64);
+      assert.equal(tex.image.width, 128);
+      assert.equal(tex.image.height, 128);
       tex.dispose();
     }
 
@@ -3496,6 +3496,57 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
     accBox.min.z <= outfitBox.max.z + 0.015,
     `Chest accessory (minZ=${accBox.min.z.toFixed(3)}) must sit flush against torso chest (maxZ=${outfitBox.max.z.toFixed(3)})`
   );
+
+  // Verify procedural outfits with active fabric patterns carry non-zero triplanar UVs
+  mito.updateAppearance({
+    ...CANONICAL_MITO_APPEARANCE,
+    outfit: 'cartographer-tunic',
+    outfitPattern: 'breeze-stripes',
+  });
+  let outfitMeshWithValidUv = 0;
+  mito.outfitSlot.traverse((node) => {
+    if (node instanceof THREE.Mesh) {
+      const uv = node.geometry.attributes.uv as THREE.BufferAttribute | undefined;
+      if (uv && uv.count > 0) {
+        let minU = Infinity;
+        let maxU = -Infinity;
+        for (let i = 0; i < uv.count; i += 1) {
+          const u = uv.getX(i);
+          if (u < minU) minU = u;
+          if (u > maxU) maxU = u;
+        }
+        if (maxU - minU > 0.05) {
+          outfitMeshWithValidUv += 1;
+        }
+      }
+    }
+  });
+  assert.ok(
+    outfitMeshWithValidUv >= 1,
+    'Outfit meshes must carry non-degenerate UVs for procedural fabric patterns'
+  );
+
+  // Verify the 4 new sculpted footwear options rest flush at Y = 0.000 and obey matte PBR
+  for (const fw of [
+    'oxford-shoes',
+    'canvas-high-tops',
+    'buckle-loafers',
+    'armored-striders',
+  ] as const) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      footwear: fw,
+      outfitPattern: 'breeze-stripes',
+    });
+    mito.animate(0, true, 0);
+    mito.root.updateMatrixWorld(true);
+    const fwBox = new THREE.Box3().setFromObject(mito.root);
+    assert.ok(
+      Math.abs(fwBox.min.y) < 0.025,
+      `Footwear "${fw}" must rest flush at Y=0.000 (got minY=${fwBox.min.y.toFixed(4)})`
+    );
+    assertStrictMatteTree(mito.root, `mitoFootwear:${fw}`);
+  }
 
   for (const faceShape of ['oval', 'heart', 'square', 'round', 'angular'] as const) {
     mito.updateAppearance({

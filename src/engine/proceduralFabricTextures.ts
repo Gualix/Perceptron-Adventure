@@ -7,7 +7,7 @@ interface RgbTuple {
   readonly b: number;
 }
 
-const TEXTURE_SIZE = 64;
+const TEXTURE_SIZE = 128;
 
 function parseHexColor(hex: string): RgbTuple {
   const clean = hex.replace('#', '').trim();
@@ -107,101 +107,107 @@ function evaluateOutfitPatternPixel(
       return primary;
 
     case 'breeze-stripes': {
-      const band = (x * 2 + y) % 16;
-      if (band < 6) {
+      // Crisp vertical tailored stripes matching the UI preview card
+      const band = x % 32;
+      if (band < 10) {
         return mixRgb(primary, shade, 0.72);
       }
-      if (band === 7 || band === 8) {
-        return mixRgb(primary, accent, 0.78);
+      if (band === 12 || band === 13 || band === 14) {
+        return mixRgb(primary, accent, 0.85);
+      }
+      if (band >= 22 && band < 26) {
+        return mixRgb(primary, shade, 0.48);
       }
       return primary;
     }
 
     case 'hills-diamond': {
-      const tx = (x % 16) - 8;
-      const ty = (y % 16) - 8;
+      const tx = (x % 32) - 16;
+      const ty = (y % 32) - 16;
       const manhattan = Math.abs(tx) + Math.abs(ty);
-      if (manhattan <= 2) {
-        return mixRgb(primary, accent, 0.88);
+      if (manhattan <= 4) {
+        return mixRgb(primary, accent, 0.9);
       }
-      if (manhattan === 5 || manhattan === 6) {
+      if (manhattan >= 9 && manhattan <= 12) {
         return mixRgb(primary, shade, 0.82);
       }
-      if (manhattan > 8) {
+      if (manhattan > 16) {
         return mixRgb(primary, shade, 0.42);
       }
       return primary;
     }
 
     case 'chevron-trail': {
-      const half = 16;
+      const half = 32;
       const vx = x % (half * 2);
       const zig = vx < half ? vx : half * 2 - vx;
-      const band = (y + zig) % 16;
-      if (band < 6) {
-        return mixRgb(primary, shade, 0.76);
+      const band = (y + zig) % 32;
+      if (band < 11) {
+        return mixRgb(primary, shade, 0.78);
       }
-      if (band === 6 || band === 7) {
-        return mixRgb(primary, accent, 0.72);
+      if (band >= 12 && band <= 15) {
+        return mixRgb(primary, accent, 0.86);
       }
       return primary;
     }
 
     case 'grid-tartan': {
-      const gx = x % 16;
-      const gy = y % 16;
-      const inBandX = gx < 4;
-      const inBandY = gy < 4;
+      const gx = x % 32;
+      const gy = y % 32;
+      const inBandX = gx < 8;
+      const inBandY = gy < 8;
       if (inBandX && inBandY) {
-        return mixRgb(shade, { r: 22, g: 26, b: 34 }, 0.25);
+        return mixRgb(shade, { r: 22, g: 26, b: 34 }, 0.28);
       }
       if (inBandX || inBandY) {
         return mixRgb(primary, shade, 0.74);
       }
-      if (gx === 10 || gy === 10) {
-        return mixRgb(primary, accent, 0.75);
+      if (gx === 19 || gx === 20 || gy === 19 || gy === 20) {
+        return mixRgb(primary, accent, 0.84);
       }
       return primary;
     }
 
     case 'wind-bands': {
-      const ry = y % 32;
-      if (ry >= 4 && ry <= 8) {
-        return mixRgb(primary, shade, 0.8);
+      // Crisp diagonal wind bands matching the UI preview card
+      const diag = (x + y) % 48;
+      if (diag < 14) {
+        return mixRgb(primary, shade, 0.76);
       }
-      if (ry === 10 || ry === 11) {
-        return mixRgb(primary, accent, 0.86);
+      if (diag >= 16 && diag <= 20) {
+        return mixRgb(primary, accent, 0.88);
       }
-      if (ry >= 13 && ry <= 16) {
-        const notch = x % 8 < 4;
-        return notch ? mixRgb(primary, shade, 0.7) : mixRgb(primary, accent, 0.48);
+      if (diag >= 30 && diag <= 36) {
+        return mixRgb(primary, shade, 0.48);
       }
       return primary;
     }
 
     case 'quilted-stitch': {
-      const u = (x + y) % 16;
-      const v = (x - y + 64) % 16;
-      const onSeamU = u === 0 || u === 15;
-      const onSeamV = v === 0 || v === 15;
-      if (onSeamU || onSeamV) {
-        const dash = ((x + y) >> 1) % 3 === 0;
-        return dash ? mixRgb(primary, accent, 0.65) : mixRgb(primary, shade, 0.88);
+      const u = (x + y) % 32;
+      const v = (x - y + 128) % 32;
+      const onSeamU = u <= 1 || u >= 30;
+      const onSeamV = v <= 1 || v >= 30;
+      if (onSeamU && onSeamV) {
+        return mixRgb(primary, accent, 0.88);
       }
-      // Gentle pillowed bevel inside each diamond cell
-      const distEdge = Math.min(u, 15 - u, v, 15 - v);
-      const lift = Math.min(1, distEdge / 6);
-      return mixRgb(mixRgb(primary, shade, 0.2), primary, lift);
+      if (onSeamU || onSeamV) {
+        const dash = ((x + y) >> 2) % 3 === 0;
+        return dash ? mixRgb(primary, accent, 0.65) : mixRgb(primary, shade, 0.86);
+      }
+      const distEdge = Math.min(u, 31 - u, v, 31 - v);
+      const lift = Math.min(1, distEdge / 10);
+      return mixRgb(mixRgb(primary, shade, 0.22), primary, lift);
     }
 
     case 'botanical-dots': {
-      const row = Math.floor(y / 16);
-      const offsetX = (row & 1) === 0 ? 0 : 8;
-      const cx = ((x + offsetX) % 16) - 8;
-      const cy = (y % 16) - 8;
+      const row = Math.floor(y / 32);
+      const offsetX = (row & 1) === 0 ? 0 : 16;
+      const cx = ((x + offsetX) % 32) - 16;
+      const cy = (y % 32) - 16;
       const d = Math.abs(cx) + Math.abs(cy);
-      if (d <= 2) {
-        return mixRgb(primary, accent, 0.9);
+      if (d <= 5) {
+        return mixRgb(primary, accent, 0.92);
       }
       if (d === 3 && (cx === 0 || cy === 0)) {
         return mixRgb(primary, shade, 0.78);

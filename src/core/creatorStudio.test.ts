@@ -247,7 +247,7 @@ test('Expanded creator catalog counts, outfit dye resolution, and full 5-locale 
   assert.equal(OUTFIT_PATTERN_OPTIONS.length, 8);
   assert.equal(PANTS_COLOR_OPTIONS.length, 8);
   assert.equal(BACK_GEAR_OPTIONS.length, 7);
-  assert.equal(FOOTWEAR_OPTIONS.length, 6);
+  assert.equal(FOOTWEAR_OPTIONS.length, 10);
   assert.equal(ACCESSORY_OPTIONS.length, 10);
   assert.equal(ACCESSORY_COLOR_OPTIONS.length, 8);
   assert.equal(MATERIAL_FINISH_OPTIONS.length, 7);

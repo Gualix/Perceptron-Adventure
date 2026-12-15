@@ -159,6 +159,40 @@ function finalizeFacetedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometr
     geo.dispose();
   }
   nonIndexed.computeVertexNormals();
+  // Ensure clean triplanar box UVs on every procedural beveled/loft geometry so fabric
+  // patterns (stripes, tartan, chevron, diamond, quilted, botanical) project crisply in 3D.
+  if (!nonIndexed.attributes.uv) {
+    const pos = nonIndexed.attributes.position as THREE.BufferAttribute;
+    const norm = nonIndexed.attributes.normal as THREE.BufferAttribute;
+    const uvs = new Float32Array(pos.count * 2);
+    const uvScale = 2.0;
+    for (let i = 0; i < pos.count; i += 3) {
+      const nx = Math.abs(norm.getX(i) + norm.getX(i + 1) + norm.getX(i + 2));
+      const ny = Math.abs(norm.getY(i) + norm.getY(i + 1) + norm.getY(i + 2));
+      const nz = Math.abs(norm.getZ(i) + norm.getZ(i + 1) + norm.getZ(i + 2));
+      for (let k = 0; k < 3; k += 1) {
+        const vi = i + k;
+        const x = pos.getX(vi);
+        const y = pos.getY(vi);
+        const z = pos.getZ(vi);
+        let u: number;
+        let v: number;
+        if (ny >= nx && ny >= nz) {
+          u = x * uvScale + 0.5;
+          v = z * uvScale + 0.5;
+        } else if (nx >= nz) {
+          u = z * uvScale + 0.5;
+          v = y * uvScale + 0.5;
+        } else {
+          u = x * uvScale + 0.5;
+          v = y * uvScale + 0.5;
+        }
+        uvs[vi * 2] = u;
+        uvs[vi * 2 + 1] = v;
+      }
+    }
+    nonIndexed.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  }
   return nonIndexed;
 }
 
@@ -2958,8 +2992,8 @@ function buildOutfitMesh(
     accentHex,
     pattern,
     finish,
-    2.2,
-    2.2
+    1.35,
+    1.35
   );
   const shadeTex = createAccessoryFabricTexture(
     finish.id,
@@ -3967,6 +4001,104 @@ function buildSingleFootwearMesh(
     );
     toeGuard.position.set(0, 0.072, 0.138);
     group.add(toeGuard);
+  } else if (footwear === 'oxford-shoes') {
+    // Tailored dress leather Oxford shoe (Reference 1): low heel, stitched cap-toe & fine laces
+    const heel = new THREE.Mesh(
+      createBeveledBoxGeometry(0.146, 0.032, 0.082, 0.008),
+      soleMat
+    );
+    heel.position.set(0, 0.022, -0.052);
+    const capSeam = new THREE.Mesh(
+      createBeveledBoxGeometry(0.138, 0.02, 0.016, 0.004),
+      soleMat
+    );
+    capSeam.position.set(0, 0.088, 0.108);
+    const ankleCollar = new THREE.Mesh(
+      createBeveledBoxGeometry(0.148, 0.036, 0.156, 0.01),
+      soleMat
+    );
+    ankleCollar.position.set(0, 0.156, -0.006);
+    group.add(heel, capSeam, ankleCollar);
+    for (let i = 0; i < 3; i += 1) {
+      const lace = new THREE.Mesh(
+        createBeveledBoxGeometry(0.062, 0.01, 0.016, 0.003),
+        soleMat
+      );
+      lace.position.set(0, 0.104 + i * 0.018, 0.078 - i * 0.012);
+      group.add(lace);
+    }
+  } else if (footwear === 'canvas-high-tops') {
+    // Urban two-tone high-top sneakers (Reference 5): white midsole, bright toe-cap, side panel & 4 laces
+    const midsole = new THREE.Mesh(
+      createBeveledBoxGeometry(0.166, 0.034, 0.266, 0.008),
+      accentMat
+    );
+    midsole.position.set(0, 0.044, 0.038);
+    const toeCap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.146, 0.066, 0.095, 0.016, 0.84, 0.82, 1.0, 1.0),
+      accentMat
+    );
+    toeCap.rotation.x = 0.1;
+    toeCap.position.set(0, 0.074, 0.116);
+    const anklePad = new THREE.Mesh(
+      createBeveledBoxGeometry(0.158, 0.048, 0.166, 0.014),
+      accentMat
+    );
+    anklePad.position.set(0, 0.212, -0.006);
+    group.add(midsole, toeCap, anklePad);
+    for (let i = 0; i < 4; i += 1) {
+      const lace = new THREE.Mesh(
+        createBeveledBoxGeometry(0.072, 0.012, 0.018, 0.003),
+        accentMat
+      );
+      lace.position.set(0, 0.1 + i * 0.024, 0.076 - i * 0.006);
+      group.add(lace);
+    }
+  } else if (footwear === 'buckle-loafers') {
+    // Sleek low-cut dress loafers with brass saddle strap & buckle (Reference 6)
+    const saddleStrap = new THREE.Mesh(
+      createBeveledBoxGeometry(0.15, 0.026, 0.056, 0.006),
+      soleMat
+    );
+    saddleStrap.position.set(0, 0.104, 0.054);
+    const brassBit = new THREE.Mesh(
+      createBeveledBoxGeometry(0.088, 0.018, 0.024, 0.004),
+      metalTrimMat
+    );
+    brassBit.position.set(0, 0.114, 0.068);
+    const lowCollar = new THREE.Mesh(
+      createBeveledBoxGeometry(0.146, 0.032, 0.154, 0.01),
+      soleMat
+    );
+    lowCollar.position.set(0, 0.152, -0.006);
+    group.add(saddleStrap, brassBit, lowCollar);
+  } else if (footwear === 'armored-striders') {
+    // Expedition guardian boots with angled shin plate, dual straps & brass toe guard
+    const shinGuard = new THREE.Mesh(
+      createBeveledBoxGeometry(0.116, 0.155, 0.036, 0.01, 0.88, 0.9, 1.0, 1.0),
+      metalTrimMat
+    );
+    shinGuard.rotation.x = -0.08;
+    shinGuard.position.set(0, 0.168, 0.076);
+    const toePlate = new THREE.Mesh(
+      createBeveledBoxGeometry(0.132, 0.044, 0.072, 0.01),
+      metalTrimMat
+    );
+    toePlate.position.set(0, 0.072, 0.132);
+    const ankleWing = new THREE.Mesh(
+      createBeveledBoxGeometry(0.024, 0.072, 0.066, 0.006),
+      metalTrimMat
+    );
+    ankleWing.position.set(side * 0.082, 0.155, -0.004);
+    group.add(shinGuard, toePlate, ankleWing);
+    for (const y of [0.135, 0.195]) {
+      const strap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.158, 0.022, 0.168, 0.005),
+        soleMat
+      );
+      strap.position.set(0, y, -0.006);
+      group.add(strap);
+    }
   } else {
     // ranger-moccasins: snug toe stitch hugging tapered toe cap without overhang
     const stitch = new THREE.Mesh(

@@ -132,7 +132,11 @@ export type FootwearId =
   | 'workshop-greaves'
   | 'ranger-moccasins'
   | 'high-explorer-boots'
-  | 'ridge-sandals';
+  | 'ridge-sandals'
+  | 'oxford-shoes'
+  | 'canvas-high-tops'
+  | 'buckle-loafers'
+  | 'armored-striders';
 
 export type AccessoryId =
   | 'none'
@@ -812,6 +816,30 @@ export const FOOTWEAR_OPTIONS: readonly SwatchOption<FootwearId>[] = [
     labelKey: 'creator.options.footwear.ridgeSandals',
     primaryHex: '#9c7349',
     shadeHex: '#6e4e2e',
+  },
+  {
+    id: 'oxford-shoes',
+    labelKey: 'creator.options.footwear.oxfordShoes',
+    primaryHex: '#7c4824',
+    shadeHex: '#3e2414',
+  },
+  {
+    id: 'canvas-high-tops',
+    labelKey: 'creator.options.footwear.canvasHighTops',
+    primaryHex: '#8d363a',
+    shadeHex: '#2f343d',
+  },
+  {
+    id: 'buckle-loafers',
+    labelKey: 'creator.options.footwear.buckleLoafers',
+    primaryHex: '#373e4c',
+    shadeHex: '#222730',
+  },
+  {
+    id: 'armored-striders',
+    labelKey: 'creator.options.footwear.armoredStriders',
+    primaryHex: '#3e5463',
+    shadeHex: '#263540',
   },
 ] as const;
 
