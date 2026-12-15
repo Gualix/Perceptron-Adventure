@@ -263,6 +263,7 @@ function createModularNpcRig(def: NpcDef): ProceduralNpcRig {
 
   const mitoRig = createMitoRig({
     ...modular,
+    faceShape: modular.faceShape,
     bodyHeight: resolvedHeight,
     bodyBuild: resolvedBuild,
     bodySilhouette: modular.bodySilhouette,

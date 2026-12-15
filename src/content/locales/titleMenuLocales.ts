@@ -69,6 +69,14 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
         slender: 'Esbelta',
         athletic: 'Atlética',
       },
+      faceShapeLabel: 'Forma de rostro',
+      faceShapes: {
+        oval: 'Ovalado',
+        heart: 'Corazón',
+        square: 'Cuadrado',
+        round: 'Redondo',
+        angular: 'Angular',
+      },
       npcGearTab: 'Equipo y acabado',
       bodyPresets: {
         short: 'Bajo',
@@ -203,6 +211,14 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
         standard: 'Standard',
         slender: 'Slender',
         athletic: 'Athletic',
+      },
+      faceShapeLabel: 'Face shape',
+      faceShapes: {
+        oval: 'Oval',
+        heart: 'Heart',
+        square: 'Square',
+        round: 'Round',
+        angular: 'Angular',
       },
       npcGearTab: 'Gear & finish',
       bodyPresets: {
@@ -339,6 +355,14 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
         slender: 'Esguia',
         athletic: 'Atlética',
       },
+      faceShapeLabel: 'Formato do rosto',
+      faceShapes: {
+        oval: 'Oval',
+        heart: 'Coração',
+        square: 'Quadrado',
+        round: 'Redondo',
+        angular: 'Angular',
+      },
       npcGearTab: 'Equip. e acabamento',
       bodyPresets: {
         short: 'Baixo',
@@ -474,6 +498,14 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
         slender: 'スリム',
         athletic: 'アスリート',
       },
+      faceShapeLabel: '顔の形',
+      faceShapes: {
+        oval: '卵型',
+        heart: 'ハート型',
+        square: '四角型',
+        round: '丸型',
+        angular: 'シャープ',
+      },
       npcGearTab: '装備と仕上げ',
       bodyPresets: {
         short: '低め',
@@ -608,6 +640,14 @@ export const TITLE_MENU_LOCALE_ADDITIONS: Readonly<
         standard: 'मानक',
         slender: 'छरहरा',
         athletic: 'एथलेटिक',
+      },
+      faceShapeLabel: 'चेहरे का आकार',
+      faceShapes: {
+        oval: 'अंडाकार',
+        heart: 'हार्ट',
+        square: 'चौकोर',
+        round: 'गोल',
+        angular: 'कोणीय',
       },
       npcGearTab: 'उपकरण और फिनिश',
       bodyPresets: {

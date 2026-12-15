@@ -64,6 +64,8 @@ import {
   CANONICAL_MITO_APPEARANCE,
   EYE_COLOR_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
+  FACE_SHAPE_DEFAULT,
+  FACE_SHAPE_OPTIONS,
   FACIAL_FEATURE_OPTIONS,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -1332,6 +1334,38 @@ export function CharacterCreatorScreen({
                     testIdPrefix="creator-body"
                     t={t}
                   />
+                </div>
+
+                {/* FORMA DE ROSTRO (5 formas esculpidas) */}
+                <div data-creator-section="faceShape" className="space-y-2.5">
+                  {renderSectionHeader(
+                    t('creatorStudio.faceShapeLabel'),
+                    getOptionLabel(
+                      FACE_SHAPE_OPTIONS,
+                      appearance.faceShape ?? FACE_SHAPE_DEFAULT,
+                      t
+                    )
+                  )}
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                    {FACE_SHAPE_OPTIONS.map((opt) => {
+                      const isActive =
+                        (appearance.faceShape ?? FACE_SHAPE_DEFAULT) === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          data-testid={`creator-face-shape-${opt.id}`}
+                          onClick={() => updateAppearance('faceShape', opt.id)}
+                          className={`min-h-[34px] cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                            isActive ? 'creator-chip-active' : 'creator-chip-idle'
+                          }`}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* CEJAS Close-Up Visual Cards */}

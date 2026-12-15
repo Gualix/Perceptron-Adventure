@@ -45,13 +45,13 @@ export interface MitoStudioController {
 function getPresetCameraFrame(
   angle: StudioAnglePreset,
   zoom: StudioZoomPreset,
-  effectiveHeight = 1.74
+  effectiveHeight = 1.62
 ): { position: THREE.Vector3; target: THREE.Vector3 } {
-  const heightDelta = Math.max(-0.34, Math.min(0.62, effectiveHeight - 1.74));
+  const heightDelta = Math.max(-0.32, Math.min(0.58, effectiveHeight - 1.62));
   const yaw = angle === 'front' ? 0 : angle === 'threeQuarter' ? 0.62 : Math.PI;
-  const baseDistance = zoom === 1 ? 5.25 : zoom === 1.25 ? 3.1 : 1.72;
-  const distance = baseDistance + (zoom === 1 ? Math.max(0, heightDelta * 1.05) : 0);
-  const baseTargetY = zoom === 1 ? 0.62 : zoom === 1.25 ? 1.06 : 1.48;
+  const baseDistance = zoom === 1 ? 5.05 : zoom === 1.25 ? 3.0 : 1.68;
+  const distance = baseDistance + (zoom === 1 ? Math.max(0, heightDelta * 1.0) : 0);
+  const baseTargetY = zoom === 1 ? 0.56 : zoom === 1.25 ? 0.98 : 1.38;
   const targetY =
     baseTargetY + heightDelta * (zoom === 1 ? 0.56 : zoom === 1.25 ? 0.72 : 0.88);
   const cameraY = targetY + (zoom === 1 ? 0.34 : zoom === 1.25 ? 0.14 : 0.05);

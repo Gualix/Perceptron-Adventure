@@ -195,6 +195,9 @@ export const enCatalog = {
         explorerLocs: 'Explorer Locs',
         halfUpBraid: 'Half-Up Braid',
         windsweptWaves: 'Windswept Waves',
+        sculptedPompadour: 'Sculpted Waves',
+        messyCurlyBun: 'Curly High Bun',
+        wavyLowBun: 'Wavy Low Bun',
       },
       hairColors: {
         jetBlack: 'Jet Black',
@@ -223,6 +226,7 @@ export const enCatalog = {
         rosyCheeks: 'Rosy Cheeks',
         windMark: 'Wind Mark',
         shortBeard: 'Short Beard',
+        fullBeard: 'Full Beard',
       },
       eyeColors: {
         breezeGreen: 'Breeze Green',

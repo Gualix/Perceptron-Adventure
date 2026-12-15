@@ -132,6 +132,7 @@ export function migrateSaveSnapshot(
   const appearanceRecord: Record<string, string> = {
     hairstyle: safeAppearance.hairstyle,
     hairColor: safeAppearance.hairColor,
+    faceShape: safeAppearance.faceShape ?? 'oval',
     eyebrowStyle: safeAppearance.eyebrowStyle,
     facialFeature: safeAppearance.facialFeature,
     eyeColor: safeAppearance.eyeColor,

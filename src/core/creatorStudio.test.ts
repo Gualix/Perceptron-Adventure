@@ -240,7 +240,7 @@ test('Curated creator style presets are valid canonical appearances with distinc
 });
 
 test('Expanded creator catalog counts, outfit dye resolution, and full 5-locale option key coverage', () => {
-  assert.equal(HAIRSTYLE_OPTIONS.length, 14);
+  assert.equal(HAIRSTYLE_OPTIONS.length, 17);
   assert.equal(HAIR_COLOR_OPTIONS.length, 12);
   assert.equal(OUTFIT_OPTIONS.length, 12);
   assert.equal(OUTFIT_COLOR_OPTIONS.length, 9);

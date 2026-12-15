@@ -189,6 +189,31 @@ function LowPolyHairBackLayer({
           <polygon points="55,37 70,39 66,49 56,47" fill={hairHex} opacity="0.55" />
         </g>
       );
+    case 'sculpted-pompadour':
+      return (
+        <g>
+          <polygon points="21,36 22,12 44,8 61,16 59,36" fill={shadeHex} />
+          <polygon points="24,18 42,10 58,18 54,28 26,28" fill={hairHex} opacity="0.6" />
+        </g>
+      );
+    case 'messy-curly-bun':
+      return (
+        <g>
+          <circle cx="40" cy="11" r="10" fill={shadeHex} />
+          <circle cx="33" cy="13" r="6" fill={hairHex} opacity="0.72" />
+          <circle cx="47" cy="13" r="6" fill={hairHex} opacity="0.62" />
+          <polygon points="18,46 21,22 59,22 62,46 56,50 24,50" fill={shadeHex} />
+        </g>
+      );
+    case 'wavy-low-bun':
+      return (
+        <g>
+          <circle cx="40" cy="52" r="10" fill={shadeHex} />
+          <polygon points="17,44 20,16 60,16 63,44 55,50 25,50" fill={shadeHex} />
+          <polygon points="20,24 26,46 18,48" fill={hairHex} opacity="0.6" />
+          <polygon points="60,24 54,46 62,48" fill={hairHex} opacity="0.52" />
+        </g>
+      );
   }
 }
 
@@ -401,6 +426,42 @@ function LowPolyHairFrontLayer({
           />
         </g>
       );
+    case 'sculpted-pompadour':
+      return (
+        <g>
+          <polygon
+            points="20,33 21,17 34,9 54,10 61,19 58,31 46,24 31,25"
+            fill={hairHex}
+          />
+          <polygon
+            points="26,20 42,12 56,17 50,23 30,23"
+            fill={shadeHex}
+            opacity="0.34"
+          />
+        </g>
+      );
+    case 'messy-curly-bun':
+      return (
+        <g>
+          <polygon
+            points="20,34 22,19 40,15 58,19 60,34 52,27 40,24 28,27"
+            fill={hairHex}
+          />
+          <polygon points="20,33 24,47 19,50 17,37" fill={hairHex} opacity="0.88" />
+          <polygon points="60,33 56,47 61,50 63,37" fill={hairHex} opacity="0.88" />
+        </g>
+      );
+    case 'wavy-low-bun':
+      return (
+        <g>
+          <polygon
+            points="18,36 21,17 38,13 58,18 61,35 53,27 36,24 24,31"
+            fill={hairHex}
+          />
+          <polygon points="19,35 23,48 18,49" fill={shadeHex} opacity="0.5" />
+          <polygon points="61,34 57,47 62,48" fill={shadeHex} opacity="0.45" />
+        </g>
+      );
   }
 }
 
@@ -594,6 +655,12 @@ export function FacialFeatureThumbnail({
           fill={hairShadeHex}
           opacity="0.82"
         />
+      ) : null}
+      {id === 'full-beard' ? (
+        <g fill={hairShadeHex} opacity="0.9">
+          <path d="M19,44 L23,58 Q40,70 57,58 L61,44 L55,46 L52,54 Q40,60 28,54 L25,46 Z" />
+          <path d="M31,49 Q40,45 49,49 L47,53 Q40,50 33,53 Z" />
+        </g>
       ) : null}
     </svg>
   );

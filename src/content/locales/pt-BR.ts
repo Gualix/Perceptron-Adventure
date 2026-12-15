@@ -197,6 +197,9 @@ export const ptBrCatalog = {
         explorerLocs: 'Dreads viajantes',
         halfUpBraid: 'Semipreso trançado',
         windsweptWaves: 'Ondas ao vento',
+        sculptedPompadour: 'Topete ondulado',
+        messyCurlyBun: 'Coque alto cacheado',
+        wavyLowBun: 'Ondas com coque baixo',
       },
       hairColors: {
         jetBlack: 'Preto intenso',
@@ -225,6 +228,7 @@ export const ptBrCatalog = {
         rosyCheeks: 'Bochechas rosadas',
         windMark: 'Marca do vento',
         shortBeard: 'Barba curta',
+        fullBeard: 'Barba completa',
       },
       eyeColors: {
         breezeGreen: 'Verde brisa',

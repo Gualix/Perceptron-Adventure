@@ -12,7 +12,10 @@ export type HairstyleId =
   | 'curtain-bangs'
   | 'explorer-locs'
   | 'half-up-braid'
-  | 'windswept-waves';
+  | 'windswept-waves'
+  | 'sculpted-pompadour'
+  | 'messy-curly-bun'
+  | 'wavy-low-bun';
 
 export type HairColorId =
   | 'jet-black'
@@ -30,8 +33,18 @@ export type HairColorId =
 
 export type EyebrowStyleId = 'classic' | 'determined' | 'arched' | 'thick';
 
+export type FaceShapeId = 'oval' | 'heart' | 'square' | 'round' | 'angular';
+
+export const FACE_SHAPE_DEFAULT: FaceShapeId = 'oval';
+
 export type FacialFeatureId =
-  'none' | 'freckles' | 'bandaid' | 'rosy-cheeks' | 'wind-mark' | 'short-beard';
+  | 'none'
+  | 'freckles'
+  | 'bandaid'
+  | 'rosy-cheeks'
+  | 'wind-mark'
+  | 'short-beard'
+  | 'full-beard';
 
 export type EyeColorId =
   | 'breeze-green'
@@ -201,9 +214,18 @@ export const BODY_SILHOUETTE_OPTIONS: readonly StyleOption<BodySilhouetteId>[] =
   { id: 'athletic', labelKey: 'creatorStudio.silhouettes.athletic' },
 ] as const;
 
+export const FACE_SHAPE_OPTIONS: readonly StyleOption<FaceShapeId>[] = [
+  { id: 'oval', labelKey: 'creatorStudio.faceShapes.oval' },
+  { id: 'heart', labelKey: 'creatorStudio.faceShapes.heart' },
+  { id: 'square', labelKey: 'creatorStudio.faceShapes.square' },
+  { id: 'round', labelKey: 'creatorStudio.faceShapes.round' },
+  { id: 'angular', labelKey: 'creatorStudio.faceShapes.angular' },
+] as const;
+
 export interface AvatarAppearance {
   readonly hairstyle: HairstyleId;
   readonly hairColor: HairColorId;
+  readonly faceShape?: FaceShapeId;
   readonly eyebrowStyle: EyebrowStyleId;
   readonly facialFeature: FacialFeatureId;
   readonly eyeColor: EyeColorId;
@@ -237,6 +259,9 @@ export const HAIRSTYLE_OPTIONS: readonly StyleOption<HairstyleId>[] = [
   { id: 'explorer-locs', labelKey: 'creator.options.hairstyles.explorerLocs' },
   { id: 'half-up-braid', labelKey: 'creator.options.hairstyles.halfUpBraid' },
   { id: 'windswept-waves', labelKey: 'creator.options.hairstyles.windsweptWaves' },
+  { id: 'sculpted-pompadour', labelKey: 'creator.options.hairstyles.sculptedPompadour' },
+  { id: 'messy-curly-bun', labelKey: 'creator.options.hairstyles.messyCurlyBun' },
+  { id: 'wavy-low-bun', labelKey: 'creator.options.hairstyles.wavyLowBun' },
 ] as const;
 
 export const HAIR_COLOR_OPTIONS: readonly SwatchOption<HairColorId>[] = [
@@ -328,6 +353,7 @@ export const FACIAL_FEATURE_OPTIONS: readonly StyleOption<FacialFeatureId>[] = [
   { id: 'rosy-cheeks', labelKey: 'creator.options.facialFeatures.rosyCheeks' },
   { id: 'wind-mark', labelKey: 'creator.options.facialFeatures.windMark' },
   { id: 'short-beard', labelKey: 'creator.options.facialFeatures.shortBeard' },
+  { id: 'full-beard', labelKey: 'creator.options.facialFeatures.fullBeard' },
 ] as const;
 
 export const EYE_COLOR_OPTIONS: readonly SwatchOption<EyeColorId>[] = [
@@ -888,6 +914,7 @@ export const MATERIAL_FINISH_OPTIONS: readonly MaterialFinishOption[] = [
 export const CANONICAL_MITO_APPEARANCE: AvatarAppearance = {
   hairstyle: 'mito-spiky',
   hairColor: 'jet-black',
+  faceShape: FACE_SHAPE_DEFAULT,
   eyebrowStyle: 'classic',
   facialFeature: 'none',
   eyeColor: 'breeze-green',

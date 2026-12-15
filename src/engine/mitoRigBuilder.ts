@@ -8,6 +8,7 @@ import {
   BODY_HEIGHT_MIN,
   BODY_SILHOUETTE_DEFAULT,
   EYE_COLOR_OPTIONS,
+  FACE_SHAPE_DEFAULT,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
   MATERIAL_FINISH_OPTIONS,
@@ -19,6 +20,7 @@ import {
   type BackGearId,
   type BodySilhouetteId,
   type EyebrowStyleId,
+  type FaceShapeId,
   type FacialFeatureId,
   type MaterialFinishOption,
   type OutfitId,
@@ -157,6 +159,46 @@ function finalizeFacetedGeometry(geo: THREE.BufferGeometry): THREE.BufferGeometr
     geo.dispose();
   }
   nonIndexed.computeVertexNormals();
+  return nonIndexed;
+}
+
+/**
+ * Applies deterministic per-triangle subtle tonal modulation (vertexColors multiplier around 1.0)
+ * so flat-shaded skin, trousers, sleeves, and sculpted hair catch light with rich studio depth
+ * while preserving live material.color updates and 0 extra draw calls.
+ */
+function applySubtleFacetShading(
+  geo: THREE.BufferGeometry,
+  strength = 0.055
+): THREE.BufferGeometry {
+  const nonIndexed = geo.index ? geo.toNonIndexed() : geo;
+  if (nonIndexed !== geo) {
+    geo.dispose();
+  }
+  nonIndexed.computeVertexNormals();
+  const pos = nonIndexed.attributes.position as THREE.BufferAttribute;
+  const norm = nonIndexed.attributes.normal as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+
+  for (let i = 0; i < pos.count; i += 3) {
+    const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    const ny = (norm.getY(i) + norm.getY(i + 1) + norm.getY(i + 2)) / 3;
+    const h = Math.sin(cx * 127.1 + cy * 311.7 + cz * 74.7) * 43758.5453;
+    const frac = (h - Math.floor(h)) * 2 - 1;
+    const shade = Math.max(0.88, Math.min(1.08, 0.99 + frac * strength + ny * 0.035));
+    const warmR = Math.min(1.09, shade * 1.012);
+    const coolB = Math.max(0.86, shade * 0.988);
+    for (let k = 0; k < 3; k += 1) {
+      const idx = (i + k) * 3;
+      colors[idx] = warmR;
+      colors[idx + 1] = shade;
+      colors[idx + 2] = coolB;
+    }
+  }
+
+  nonIndexed.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return nonIndexed;
 }
 
@@ -620,22 +662,22 @@ function createFacetedLimbLoftGeometry(
   return finalizeFacetedGeometry(geo);
 }
 
-// Stylized Cozy Low Poly ~5.1-head heroic rig constants (grounded flush at Y = 0.00; total height ~1.74)
-const HIPS_BASE_Y = 0.8;
+// Stylized Cozy Low Poly ~4.55-head balanced heroic rig constants (grounded flush at Y = 0.00; total height ~1.62)
+const HIPS_BASE_Y = 0.66;
 const TORSO_BASE_Y = 0.03;
-const HEAD_BASE_Y = 0.72;
-const SHOULDER_X = 0.214;
-const SHOULDER_Y = 0.442;
-const ARM_OUTWARD_Z = 0.072;
+const HEAD_BASE_Y = 0.745;
+const SHOULDER_X = 0.224;
+const SHOULDER_Y = 0.436;
+const ARM_OUTWARD_Z = 0.082;
 
-// Base calibration factors transforming modular garment slots to sleek ~5-head proportions
-const BASE_TORSO_SCALE_X = 0.73;
-const BASE_TORSO_SCALE_Y = 1.08;
-const BASE_TORSO_SCALE_Z = 0.73;
-const BASE_HEAD_SCALE = 0.84;
+// Base calibration factors transforming modular garment slots to balanced stylized proportions
+const BASE_TORSO_SCALE_X = 0.76;
+const BASE_TORSO_SCALE_Y = 1.04;
+const BASE_TORSO_SCALE_Z = 0.76;
+const BASE_HEAD_SCALE = 0.86;
 const BASE_HAND_SCALE = 0.82;
-const BASE_FOOT_SCALE_XZ = 0.78;
-const BASE_FOOT_SCALE_Y = 0.76;
+const BASE_FOOT_SCALE_XZ = 0.82;
+const BASE_FOOT_SCALE_Y = 0.78;
 
 export interface AnatomicalProportions {
   readonly bodyHeight: number;
@@ -753,18 +795,18 @@ export function computeAnatomicalProportions(
   const headScaleX = headScaleXZ * silHeadX;
 
   // Exact leg drop math: 0.02 + shinDrop + footDrop === hipsBaseY -> sole always at Y = 0.000
-  const shinDrop = 0.36 * legScaleY;
-  const footDrop = 0.095 + 0.325 * legScaleY;
+  const shinDrop = 0.285 * legScaleY;
+  const footDrop = 0.095 + 0.26 * legScaleY;
   const hipsBaseY = 0.02 + shinDrop + footDrop;
 
-  const legOffsetX = (0.094 + db * 0.044) * (bodySilhouette === 'slender' ? 0.98 : 1.0);
+  const legOffsetX = (0.098 + db * 0.044) * (bodySilhouette === 'slender' ? 0.97 : 1.0);
   const neckOffsetY = 0.455 * torsoScaleY;
-  const headOffsetY = (HEAD_BASE_Y - 0.502) * neckScaleY;
+  const headOffsetY = (HEAD_BASE_Y - 0.5) * neckScaleY;
   const shoulderX = (SHOULDER_X + db * 0.18) * silShoulder;
   const shoulderY = (SHOULDER_Y / BASE_TORSO_SCALE_Y) * torsoScaleY;
   const armOutwardZ = ARM_OUTWARD_Z + (db > 0 ? db * 0.07 : db * 0.04);
-  const forearmOffsetY = -0.245 * armScaleY;
-  const handOffsetY = -0.205 * armScaleY;
+  const forearmOffsetY = -0.228 * armScaleY;
+  const handOffsetY = -0.192 * armScaleY;
 
   const backGearOffsetY = (torsoScaleY - BASE_TORSO_SCALE_Y) * 0.24 + 0.02;
   const backGearOffsetZ = -(torsoScaleZ - BASE_TORSO_SCALE_Z) * 0.15 + 0.042;
@@ -823,33 +865,61 @@ const EYELID_OPEN_ROT_X = 1.54;
 const EYELID_CLOSED_ROT_X = 0.0;
 
 /**
- * Builds a single flat-shaded faceted head (`MitoSculptedHead`) combining:
- * - planar chamfered cranium, angled temples, overhanging brow ridge
- * - real recessed orbital eye shelf across the upper face
- * - clean faceted cheekbones, tapered strong heroic jaw, chamfered chin
- * - chunky beveled outer ears integrated seamlessly on the sides
+ * Builds a single flat-shaded faceted head (`MitoSculptedHead`) supporting 5 distinct
+ * face shapes (`oval`, `heart`, `square`, `round`, `angular`) with subtle per-triangle
+ * facet shading, sculpted cheekbones, recessed orbital eye shelf, tapered jaw & ears.
  */
-export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
+export function buildFacetedHeadGeometry(
+  faceShape: FaceShapeId = FACE_SHAPE_DEFAULT
+): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
-  // Structured 7-tier x 12-column planar-beveled head loft
-  // Angles ordered CCW looking from +Y (0 = front-right, 11 = front-left)
-  const cols = 12;
-  const colAngles: readonly number[] = [
-    0.16, // 0: front center-right (eye inner/nose side)
-    0.48, // 1: front outer-right (eye outer/cheekbone)
-    0.86, // 2: front-right corner bevel
-    1.32, // 3: right temple front
-    1.82, // 4: right temple back
-    2.45, // 5: back-right bevel
-    Math.PI, // 6: back center
-    -2.45, // 7: back-left bevel
-    -1.82, // 8: left temple back
-    -1.32, // 9: left temple front
-    -0.86, // 10: front-left corner bevel
-    -0.48, // 11: front outer-left (eye outer/cheekbone)
-  ];
-  // Use exact symmetric 12-column layout (including explicit front-center-left at -0.16)
+  const shapeProfile =
+    faceShape === 'heart'
+      ? {
+          chinRx: 0.76,
+          jawRx: 0.86,
+          cheekRx: 0.98,
+          browRx: 1.02,
+          cheekBump: 1.08,
+          chinPush: 1.2,
+        }
+      : faceShape === 'square'
+        ? {
+            chinRx: 1.16,
+            jawRx: 1.12,
+            cheekRx: 1.02,
+            browRx: 1.01,
+            cheekBump: 0.92,
+            chinPush: 1.05,
+          }
+        : faceShape === 'round'
+          ? {
+              chinRx: 1.06,
+              jawRx: 1.07,
+              cheekRx: 1.06,
+              browRx: 1.02,
+              cheekBump: 1.18,
+              chinPush: 0.78,
+            }
+          : faceShape === 'angular'
+            ? {
+                chinRx: 0.84,
+                jawRx: 0.9,
+                cheekRx: 0.95,
+                browRx: 0.97,
+                cheekBump: 1.48,
+                chinPush: 1.24,
+              }
+            : {
+                chinRx: 0.94,
+                jawRx: 0.96,
+                cheekRx: 0.99,
+                browRx: 1.0,
+                cheekBump: 1.05,
+                chinPush: 1.0,
+              };
+
   const symCols = 12;
   const symAngles: readonly number[] = [
     0.17, // 0: front inner-right
@@ -865,7 +935,6 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
     -0.52, // 10: front outer-left
     -0.17, // 11: front inner-left
   ];
-  void colAngles;
 
   interface HeadTier {
     readonly y: number;
@@ -878,80 +947,72 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
   }
 
   const tiers: readonly HeadTier[] = [
-    // 0: underside chin/jaw cap (tapered heroic chin)
     {
-      y: -0.19,
-      rx: 0.096,
-      rzFront: 0.112,
-      rzBack: 0.1,
+      y: -0.192,
+      rx: 0.088 * shapeProfile.chinRx,
+      rzFront: 0.11 * (faceShape === 'round' ? 0.96 : 1.0),
+      rzBack: 0.098,
       eyeRecess: 0,
       cheekBump: 0,
-      chinPush: 0.014,
+      chinPush: 0.014 * shapeProfile.chinPush,
     },
-    // 1: lower jaw / chin plane
     {
-      y: -0.142,
-      rx: 0.148,
+      y: -0.14,
+      rx: 0.142 * shapeProfile.jawRx,
       rzFront: 0.168,
-      rzBack: 0.142,
+      rzBack: 0.14,
       eyeRecess: 0,
       cheekBump: 0,
-      chinPush: 0.014,
+      chinPush: 0.014 * shapeProfile.chinPush,
     },
-    // 2: cheek & upper jaw plane (warm heroic cheekbones)
     {
       y: -0.056,
-      rx: 0.19,
+      rx: 0.186 * shapeProfile.cheekRx,
       rzFront: 0.184,
       rzBack: 0.172,
       eyeRecess: 0,
-      cheekBump: 0.014,
+      cheekBump: 0.015 * shapeProfile.cheekBump,
       chinPush: 0,
     },
-    // 3: orbital eye shelf lower edge (recessed cleanly under brow)
     {
       y: -0.016,
-      rx: 0.196,
+      rx: 0.194 * shapeProfile.cheekRx,
       rzFront: 0.18,
       rzBack: 0.184,
       eyeRecess: 0.024,
-      cheekBump: 0.006,
+      cheekBump: 0.007 * shapeProfile.cheekBump,
       chinPush: 0,
     },
-    // 4: orbital eye shelf upper edge
     {
       y: 0.048,
-      rx: 0.198,
+      rx: 0.196 * shapeProfile.browRx,
       rzFront: 0.182,
       rzBack: 0.188,
       eyeRecess: 0.022,
       cheekBump: 0,
       chinPush: 0,
     },
-    // 5: overhanging brow ridge & forehead
     {
       y: 0.098,
-      rx: 0.198,
+      rx: 0.196 * shapeProfile.browRx,
       rzFront: 0.194,
       rzBack: 0.188,
-      eyeRecess: -0.006,
+      eyeRecess: -0.005,
       cheekBump: 0,
       chinPush: 0,
     },
-    // 6: chamfered upper cranium
     {
       y: 0.172,
-      rx: 0.18,
+      rx: 0.178 * shapeProfile.browRx,
       rzFront: 0.17,
       rzBack: 0.172,
       eyeRecess: 0,
       cheekBump: 0,
       chinPush: 0,
     },
-    // 7: crown flat bevel cap
     {
       y: 0.206,
-      rx: 0.125,
+      rx: 0.124,
       rzFront: 0.12,
       rzBack: 0.122,
       eyeRecess: 0,
@@ -972,18 +1033,15 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
       let x = sinA * tier.rx;
       let z = cosA * (isFront ? tier.rzFront : tier.rzBack);
 
-      // Flatten front facial plane slightly so eyes, nose & mouth sit on crisp planar facets
       if (c === 0 || c === 11) {
         z *= 0.965;
         z += tier.chinPush;
       }
-      // Recess orbital eye sockets across front eye columns (0, 1, 10, 11)
       if ((c === 1 || c === 10) && tier.eyeRecess !== 0) {
         z -= tier.eyeRecess;
       } else if ((c === 0 || c === 11) && tier.eyeRecess > 0) {
         z -= tier.eyeRecess * 0.45;
       }
-      // Subtle angled cheek plane accent
       if ((c === 1 || c === 2 || c === 9 || c === 10) && tier.cheekBump > 0) {
         z += tier.cheekBump;
         x += Math.sign(x) * tier.cheekBump * 0.35;
@@ -1006,7 +1064,6 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
     }
   }
 
-  // Bottom cap
   const botCenter = positions.length / 3;
   positions.push(0, tiers[0].y - 0.008, -0.006);
   for (let c = 0; c < symCols; c += 1) {
@@ -1014,7 +1071,6 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
     indices.push(botCenter, next, c);
   }
 
-  // Top cap
   const topCenter = positions.length / 3;
   positions.push(0, tiers[tiers.length - 1].y + 0.006, 0);
   const topRing = (tiers.length - 1) * symCols;
@@ -1023,64 +1079,68 @@ export function buildFacetedHeadGeometry(): THREE.BufferGeometry {
     indices.push(topCenter, topRing + c, topRing + next);
   }
 
-  void cols;
   const skullGeo = new THREE.BufferGeometry();
   skullGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   skullGeo.setIndex(indices);
   parts.push(finalizeFacetedGeometry(skullGeo));
 
-  // Chunky beveled Low Poly ears (matching Images 1-4)
+  // Stylized beveled Low Poly ears tucked cleanly to temple width
+  const earX = 0.198 * shapeProfile.cheekRx;
   for (const side of [-1, 1] as const) {
     const ear = createBeveledBoxGeometry(
-      0.042,
-      0.088,
-      0.054,
-      0.012,
-      0.92,
-      0.88,
-      0.8,
-      0.82
+      0.036,
+      0.082,
+      0.048,
+      0.011,
+      0.9,
+      0.86,
+      0.76,
+      0.8
     );
-    ear.rotateZ(side * 0.08);
-    ear.rotateY(side * -0.24);
-    ear.translate(side * 0.204, -0.004, -0.008);
+    ear.rotateZ(side * 0.1);
+    ear.rotateY(side * -0.26);
+    ear.translate(side * earX, -0.004, -0.01);
     parts.push(ear);
   }
 
-  return mergeStaticGeometries(parts);
+  return applySubtleFacetShading(mergeStaticGeometries(parts), 0.038);
 }
 
 export function buildFacetedInnerEarsGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1] as const) {
-    // Embedded cleanly on front-outer ear face with positive relief (zero coplanar z-fighting)
-    const concha = createBeveledBoxGeometry(0.016, 0.048, 0.026, 0.004);
-    concha.rotateZ(side * 0.08);
-    concha.rotateY(side * -0.24);
-    concha.translate(side * 0.21, -0.006, 0.007);
+    const concha = createBeveledBoxGeometry(0.014, 0.044, 0.022, 0.004);
+    concha.rotateZ(side * 0.1);
+    concha.rotateY(side * -0.26);
+    concha.translate(side * 0.202, -0.006, 0.004);
     parts.push(concha);
   }
   return mergeStaticGeometries(parts);
 }
 
 /**
- * Builds the signature chunky beveled prismatic nose from reference Images 1-3:
- * narrow bridge rising between eyes, broader angled tip, crisp underside bevel.
+ * Builds a refined sculpted Low Poly nose with a narrow nasal bridge rising between
+ * the eyes and a clean beveled tip (matching reference stylized proportions).
  */
 export function buildPrismaticNoseGeometry(): THREE.BufferGeometry {
-  const nose = createBeveledBoxGeometry(
-    0.064,
-    0.06,
-    0.064,
-    0.014,
-    0.58,
-    0.48,
-    1.08,
-    1.04
+  const bridge = createBeveledBoxGeometry(
+    0.032,
+    0.056,
+    0.036,
+    0.008,
+    0.72,
+    0.65,
+    1.04,
+    1.08
   );
-  nose.rotateX(0.14);
-  nose.translate(0, -0.022, 0.186);
-  return nose;
+  bridge.rotateX(0.24);
+  bridge.translate(0, -0.014, 0.184);
+
+  const tip = createBeveledBoxGeometry(0.048, 0.034, 0.044, 0.01, 0.66, 0.62, 1.04, 0.96);
+  tip.rotateX(0.12);
+  tip.translate(0, -0.036, 0.194);
+
+  return mergeStaticGeometries([bridge, tip]);
 }
 
 /**
@@ -2338,6 +2398,216 @@ function buildHairMesh(
       ponytailGroup
     );
     group.add(ponytailGroup);
+  } else if (hairstyle === 'sculpted-pompadour') {
+    // Layered swept-back pompadour with crisp sculpted ridges (References 1, 3, 5)
+    addWedge(0.148, 0.088, 0.21, -0.024, 0.244, 0.102, 0.16, -0.32, -0.14, 0.024, 0.014);
+    addWedge(
+      0.132,
+      0.082,
+      0.195,
+      0.048,
+      0.242,
+      0.088,
+      -0.18,
+      -0.34,
+      0.12,
+      0.022,
+      0.012,
+      true
+    );
+    addWedge(0.142, 0.094, 0.225, -0.064, 0.248, -0.018, 0.08, -0.26, -0.18, 0.02, -0.01);
+    addWedge(
+      0.134,
+      0.092,
+      0.22,
+      0.036,
+      0.248,
+      -0.032,
+      -0.1,
+      -0.26,
+      0.14,
+      0.02,
+      -0.012,
+      true
+    );
+    addWedge(0.118, 0.078, 0.182, -0.126, 0.21, 0.044, 0.62, -0.24, -0.38, 0.018, 0.008);
+    addWedge(
+      0.118,
+      0.078,
+      0.182,
+      0.126,
+      0.21,
+      0.044,
+      -0.62,
+      -0.24,
+      0.38,
+      0.018,
+      0.008,
+      true
+    );
+    addWedge(0.092, 0.068, 0.148, -0.166, 0.124, 0.014, 1.48, -0.28, -0.2, 0.012, 0);
+    addWedge(0.092, 0.068, 0.148, 0.166, 0.124, 0.014, -1.48, -0.28, 0.2, 0.012, 0, true);
+    addWedge(
+      0.144,
+      0.082,
+      0.165,
+      0,
+      0.142,
+      -0.168,
+      Math.PI,
+      -0.38,
+      0,
+      0.016,
+      -0.014,
+      true
+    );
+    addWedge(0.128, 0.074, 0.142, 0, 0.048, -0.172, Math.PI, -0.28, 0, 0.012, -0.01);
+  } else if (hairstyle === 'messy-curly-bun') {
+    // High voluminous sculpted curly bun + face-framing wavy locks (Reference 2)
+    addWedge(0.146, 0.082, 0.19, -0.064, 0.216, 0.082, 0.84, -0.22, -0.44, 0.022, 0.01);
+    addWedge(
+      0.146,
+      0.082,
+      0.19,
+      0.064,
+      0.216,
+      0.082,
+      -0.84,
+      -0.22,
+      0.44,
+      0.022,
+      0.01,
+      true
+    );
+    addWedge(0.124, 0.076, 0.178, -0.158, 0.118, 0.036, 1.38, -0.16, -0.32, 0.018, 0.006);
+    addWedge(
+      0.124,
+      0.076,
+      0.178,
+      0.158,
+      0.118,
+      0.036,
+      -1.38,
+      -0.16,
+      0.32,
+      0.018,
+      0.006,
+      true
+    );
+    // Soft curly face-framing tendrils beside cheeks
+    for (const side of [-1, 1] as const) {
+      addWedge(
+        0.052,
+        0.044,
+        0.145,
+        side * 0.178,
+        0.016,
+        0.062,
+        side * 0.38,
+        0.88,
+        side * 0.16,
+        0.014,
+        0.012,
+        side === 1
+      );
+      addWedge(
+        0.046,
+        0.038,
+        0.132,
+        side * 0.172,
+        -0.092,
+        0.056,
+        side * 0.22,
+        1.18,
+        side * -0.14,
+        0.012,
+        0.008
+      );
+    }
+    // Layered high bun crown on top-back of head
+    const bunClusters: readonly [number, number, number, number, boolean][] = [
+      [0, 0.308, -0.054, 0.118, false],
+      [-0.068, 0.288, -0.062, 0.086, true],
+      [0.068, 0.288, -0.062, 0.086, false],
+      [0, 0.354, -0.044, 0.084, true],
+      [0, 0.278, -0.116, 0.082, false],
+    ];
+    for (const [bx, by, bz, br, useShade] of bunClusters) {
+      const puff = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(br, 1),
+        useShade ? hairShadeMat : hairMat
+      );
+      puff.scale.set(1.06, 0.88, 1.02);
+      puff.position.set(bx, by, bz);
+      puff.castShadow = true;
+      group.add(puff);
+    }
+  } else if (hairstyle === 'wavy-low-bun') {
+    // Sweeping asymmetric side-parted waves + elegant low nape chignon (References 4, 6)
+    addWedge(0.162, 0.088, 0.21, -0.048, 0.228, 0.094, 0.94, -0.24, -0.52, 0.028, 0.012);
+    addWedge(
+      0.142,
+      0.082,
+      0.195,
+      0.068,
+      0.214,
+      0.082,
+      -1.04,
+      -0.22,
+      0.46,
+      0.024,
+      0.01,
+      true
+    );
+    addWedge(0.136, 0.084, 0.205, -0.168, 0.126, 0.026, 1.44, -0.12, -0.34, 0.022, 0.006);
+    addWedge(
+      0.128,
+      0.08,
+      0.195,
+      0.168,
+      0.118,
+      0.024,
+      -1.44,
+      -0.12,
+      0.34,
+      0.02,
+      0.006,
+      true
+    );
+    // Graceful framing tendrils
+    for (const side of [-1, 1] as const) {
+      addWedge(
+        0.054,
+        0.042,
+        0.14,
+        side * 0.176,
+        -0.036,
+        0.058,
+        side * 0.32,
+        1.06,
+        side * -0.12,
+        0.014,
+        0.01,
+        side === -1
+      );
+    }
+    // Low nape bun (animated slightly with ponytailGroup)
+    ponytailGroup = new THREE.Group();
+    ponytailGroup.name = 'HairPonytailPivot';
+    ponytailGroup.position.set(0, -0.064, -0.192);
+    const lowBunCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.104, 1), hairMat);
+    lowBunCore.scale.set(1.22, 0.92, 0.96);
+    lowBunCore.castShadow = true;
+    ponytailGroup.add(lowBunCore);
+    for (const side of [-1, 1] as const) {
+      const bunSwirl = new THREE.Mesh(
+        new THREE.IcosahedronGeometry(0.068, 1),
+        hairShadeMat
+      );
+      bunSwirl.position.set(side * 0.072, -0.01, -0.012);
+      ponytailGroup.add(bunSwirl);
+    }
+    group.add(ponytailGroup);
   } else {
     // windswept-waves: smooth flowing side-swept waves catching an archipelago breeze
     addWedge(0.136, 0.078, 0.165, -0.056, 0.222, 0.114, 1.66, -0.24, -0.82, 0.028, 0.012);
@@ -2430,7 +2700,8 @@ function buildHairMesh(
 }
 
 /**
- * Builds bold chunky beveled eyebrows overhanging the recessed orbital shelf (Images 1-4).
+ * Builds sculpted 2-segment arched eyebrows (inner + tapered outer wing) replacing
+ * blocky rectangular bars for expressive stylized faces.
  */
 function buildEyebrowsMesh(
   style: EyebrowStyleId,
@@ -2440,39 +2711,55 @@ function buildEyebrowsMesh(
   group.name = `Eyebrows_${style}`;
 
   for (const side of [-1, 1] as const) {
-    let w = 0.09;
-    let h = 0.03;
-    let d = 0.044;
+    let innerW = 0.052;
+    let outerW = 0.044;
+    let h = 0.021;
+    let d = 0.028;
     let y = 0.056;
-    let rz = side * -0.05;
+    let innerRz = side * 0.1;
+    let outerRz = side * -0.22;
 
     if (style === 'determined') {
-      w = 0.096;
-      h = 0.035;
-      y = 0.053;
-      rz = side * 0.16;
-    } else if (style === 'arched') {
-      w = 0.09;
+      innerW = 0.056;
+      outerW = 0.046;
       h = 0.025;
+      y = 0.052;
+      innerRz = side * 0.24;
+      outerRz = side * -0.04;
+    } else if (style === 'arched') {
+      innerW = 0.048;
+      outerW = 0.046;
+      h = 0.017;
       y = 0.062;
-      rz = side * -0.12;
+      innerRz = side * 0.22;
+      outerRz = side * -0.34;
     } else if (style === 'thick') {
-      w = 0.102;
-      h = 0.042;
-      d = 0.048;
+      innerW = 0.058;
+      outerW = 0.048;
+      h = 0.03;
+      d = 0.032;
       y = 0.057;
-      rz = side * 0.04;
+      innerRz = side * 0.08;
+      outerRz = side * -0.14;
     }
 
-    const brow = new THREE.Mesh(
-      createBeveledBoxGeometry(w, h, d, 0.008, 0.96, 0.9, 1.0, 0.96),
+    const innerSeg = new THREE.Mesh(
+      createBeveledBoxGeometry(innerW, h, d, 0.005, 0.94, 0.88, 1.0, 0.94),
       browMat
     );
-    // Embedded cleanly across the entire forehead ridge (zero floating outer brow tips in 3/4)
-    brow.position.set(side * 0.066, y, 0.18);
-    brow.rotation.set(0.06, side * 0.2, rz);
-    brow.castShadow = true;
-    group.add(brow);
+    innerSeg.position.set(side * 0.052, y, 0.178);
+    innerSeg.rotation.set(0.06, side * 0.15, innerRz);
+    innerSeg.castShadow = true;
+
+    const outerSeg = new THREE.Mesh(
+      createBeveledBoxGeometry(outerW, h * 0.82, d * 0.88, 0.004, 0.82, 0.84, 0.96, 0.92),
+      browMat
+    );
+    outerSeg.position.set(side * 0.092, y - 0.004, 0.171);
+    outerSeg.rotation.set(0.06, side * 0.34, outerRz);
+    outerSeg.castShadow = true;
+
+    group.add(innerSeg, outerSeg);
   }
 
   return group;
@@ -2606,6 +2893,74 @@ function buildFacialFeatureMesh(
       sideburnAnchor.rotation.set(0.06, side * 0.22, side * 0.06);
       sideburnAnchor.castShadow = true;
       group.add(sideburnAnchor);
+    }
+  } else if (feature === 'full-beard') {
+    // Rich sculpted full beard + curved mustache wrapping jaw & cheeks (References 1, 3, 5)
+    const beardMat = makeMat(hairPrimaryHex, 0.88, 0.02, true);
+    const beardShade = makeMat(hairShadeHex, 0.92, 0.02, true);
+
+    const chinCore = new THREE.Mesh(
+      createBeveledBoxGeometry(0.228, 0.118, 0.146, 0.024, 1.06, 1.02, 0.72, 0.78),
+      beardMat
+    );
+    chinCore.position.set(0, -0.146, 0.128);
+    chinCore.castShadow = true;
+    group.add(chinCore);
+
+    const chinRidge = new THREE.Mesh(
+      createBeveledBoxGeometry(0.132, 0.068, 0.094, 0.018, 1.02, 0.98, 0.62, 0.68),
+      beardShade
+    );
+    chinRidge.position.set(0, -0.182, 0.144);
+    chinRidge.castShadow = true;
+    group.add(chinRidge);
+
+    // Soul patch cleanly nestled beneath lower lip
+    const soulPatch = new THREE.Mesh(
+      createBeveledBoxGeometry(0.046, 0.032, 0.028, 0.008),
+      beardShade
+    );
+    soulPatch.position.set(0, -0.114, 0.184);
+    group.add(soulPatch);
+
+    for (const side of [-1, 1] as const) {
+      // Curved full mustache wings framing mouth
+      const stacheWing = new THREE.Mesh(
+        createBeveledBoxGeometry(0.104, 0.038, 0.048, 0.012, 0.86, 0.9, 1.04, 0.96),
+        beardShade
+      );
+      stacheWing.position.set(side * 0.056, -0.078, 0.186);
+      stacheWing.rotation.set(0.08, side * 0.28, side * -0.24);
+      group.add(stacheWing);
+
+      // Sculpted lower-mouth connector
+      const mouthCorner = new THREE.Mesh(
+        createBeveledBoxGeometry(0.034, 0.054, 0.044, 0.01),
+        beardMat
+      );
+      mouthCorner.position.set(side * 0.088, -0.108, 0.168);
+      mouthCorner.rotation.set(0.06, side * 0.4, side * 0.14);
+      group.add(mouthCorner);
+
+      // Full angled jaw wrap
+      const jawWrap = new THREE.Mesh(
+        createBeveledBoxGeometry(0.082, 0.106, 0.152, 0.02, 0.98, 0.98, 0.84, 0.9),
+        beardMat
+      );
+      jawWrap.position.set(side * 0.138, -0.116, 0.098);
+      jawWrap.rotation.set(0.12, side * 0.54, side * 0.14);
+      jawWrap.castShadow = true;
+      group.add(jawWrap);
+
+      // High cheek & sideburn blend into temple hairline
+      const cheekSideburn = new THREE.Mesh(
+        createBeveledBoxGeometry(0.056, 0.122, 0.094, 0.016, 0.94, 0.94, 0.98, 0.96),
+        beardMat
+      );
+      cheekSideburn.position.set(side * 0.172, -0.046, 0.05);
+      cheekSideburn.rotation.set(0.06, side * 0.22, side * 0.06);
+      cheekSideburn.castShadow = true;
+      group.add(cheekSideburn);
     }
   }
 
@@ -4463,11 +4818,12 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
   // Strict matte faceted PBR materials (flatShading: true, roughness >= 0.74, metalness <= 0.12)
   const skinMat = makeMat('#efc29e', 0.82, 0.02, true);
+  skinMat.vertexColors = true;
   const skinShadeMat = makeMat('#d9a681', 0.86, 0.02, true);
   const noseMat = makeMat('#e9a68a', 0.82, 0.02, true);
   const lipUpperMat = makeMat('#b87464', 0.84, 0.02, true);
   const lipLowerMat = makeMat('#c98676', 0.82, 0.02, true);
-  const scleraMat = makeMat('#f3f3ee', 0.78, 0.02, true);
+  const scleraMat = makeMat('#f5f5f0', 0.78, 0.02, true);
   const eyeMat = makeMat('#2d8a3e', 0.74, 0.04, true);
   const pupilMat = makeMat('#161a22', 0.78, 0.02, true);
   const catchlightMat = makeMat('#fafbf8', 0.74, 0.02, true);
@@ -4475,10 +4831,11 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   const sleeveMat = makeMat('#2c3138', 0.86, 0.04, true);
   const bracerMat = makeMat('#694024', 0.84, 0.05, true);
   const pantsMat = makeMat('#3b4652', 0.88, 0.04, true);
+  pantsMat.vertexColors = true;
 
-  // Pelvis core anchored deeply inside waist belt and upper thighs (smoothly beveled for organic waist)
+  // Pelvis core anchored deeply inside waist belt and upper thighs (with subtle facet shading)
   const pelvis = new THREE.Mesh(
-    createBeveledBoxGeometry(0.42, 0.165, 0.295, 0.048),
+    applySubtleFacetShading(createBeveledBoxGeometry(0.42, 0.165, 0.295, 0.048), 0.05),
     pantsMat
   );
   pelvis.position.set(0, -0.006, 0);
@@ -4499,30 +4856,34 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   torsoGroup.rotation.order = 'YXZ';
   hipsGroup.add(torsoGroup);
 
-  // Articulated Neck Group (base of neck at torso y = 0.465, YXZ order for natural cervical bend & twist)
+  // Articulated Neck Group (base of neck at torso y = 0.455, YXZ order for natural cervical bend & twist)
   const neckGroup = new THREE.Group();
   neckGroup.name = 'MitoNeckGroup';
-  neckGroup.position.set(0, 0.465, -0.004);
+  neckGroup.position.set(0, 0.455, -0.004);
   neckGroup.rotation.order = 'YXZ';
   torsoGroup.add(neckGroup);
 
-  // Sturdy beveled neck deeply anchored into both torso and head base
-  const neck = new THREE.Mesh(buildFacetedNeckGeometry(), skinMat);
+  // Sleek visible neck deeply anchored into both torso and head base
+  const neck = new THREE.Mesh(
+    applySubtleFacetShading(buildFacetedNeckGeometry(), 0.032),
+    skinMat
+  );
   neck.name = 'MitoNeck';
   neck.position.set(0, 0, 0);
   neck.castShadow = true;
   neck.receiveShadow = true;
   neckGroup.add(neck);
 
-  // Articulated Head Group (child of neckGroup: 0.465 + 0.245 = 0.71 -> world Y = 1.22 center)
+  // Articulated Head Group
   const headGroup = new THREE.Group();
   headGroup.name = 'MitoHead';
-  headGroup.position.set(0, HEAD_BASE_Y - 0.465, 0.004);
+  headGroup.position.set(0, HEAD_BASE_Y - 0.5, 0.004);
   headGroup.rotation.order = 'YXZ';
   neckGroup.add(headGroup);
 
-  // 1) Planar chamfered faceted head + chunky beveled outer ears (1 draw call)
-  const headMesh = new THREE.Mesh(buildFacetedHeadGeometry(), skinMat);
+  // 1) Sculpted faceted head + outer ears supporting 5 face shapes (1 draw call)
+  let currentFaceShape: FaceShapeId = initialAppearance.faceShape ?? FACE_SHAPE_DEFAULT;
+  const headMesh = new THREE.Mesh(buildFacetedHeadGeometry(currentFaceShape), skinMat);
   headMesh.name = 'MitoSculptedHead';
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
@@ -4533,14 +4894,14 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   innerEarsMesh.name = 'MitoInnerEars';
   headGroup.add(innerEarsMesh);
 
-  // 3) Signature warm rosy-tinted beveled prismatic nose (Images 1-3, 1 draw call)
+  // 3) Refined sculpted nose with nasal bridge & soft tip (1 draw call)
   const noseMesh = new THREE.Mesh(buildPrismaticNoseGeometry(), noseMat);
   noseMesh.name = 'MitoPrismaticNose';
   noseMesh.castShadow = false;
   noseMesh.receiveShadow = true;
   headGroup.add(noseMesh);
 
-  // 4) Crisp graphic expressive faceted eyes inside the recessed orbital shelf (Image 3 style)
+  // 4) Large expressive almond/round faceted eyes with curved upper lash & dual catchlight (References 1-6)
   const scleraGeos: THREE.BufferGeometry[] = [];
   const irisGeos: THREE.BufferGeometry[] = [];
   const pupilAndLashGeos: THREE.BufferGeometry[] = [];
@@ -4553,51 +4914,72 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     const cz = EYE_Z;
     const yaw = side * 0.18;
 
-    // Clean rectangular-beveled warm-white sclera tile
-    const sclera = createBeveledBoxGeometry(0.074, 0.06, 0.022, 0.005);
+    // Expressive almond-oval faceted sclera (10-sided flattened cylinder, zero rectangular blocks)
+    const sclera = new THREE.CylinderGeometry(0.04, 0.04, 0.016, 10);
+    sclera.rotateX(Math.PI / 2);
+    sclera.scale(1.06, 0.84, 1.0);
     sclera.rotateY(yaw);
     sclera.translate(cx, cy, cz);
-    scleraGeos.push(sclera);
+    scleraGeos.push(finalizeFacetedGeometry(sclera));
 
-    // Rich colored faceted iris block centered slightly inward for soulful attentive gaze
-    const iris = createBeveledBoxGeometry(0.046, 0.056, 0.014, 0.004);
-    iris.translate(-side * 0.004, -0.001, 0.01);
+    // Large soulful circular-octagonal iris
+    const iris = new THREE.CylinderGeometry(0.027, 0.027, 0.012, 10);
+    iris.rotateX(Math.PI / 2);
+    iris.scale(0.96, 1.04, 1.0);
+    iris.translate(-side * 0.004, -0.001, 0.008);
     iris.rotateY(yaw);
     iris.translate(cx, cy, cz);
-    irisGeos.push(iris);
+    irisGeos.push(finalizeFacetedGeometry(iris));
 
-    // Deep crisp centered pupil block + sleek upper eye-liner bar (merged into 1 DC!)
-    const pupil = createBeveledBoxGeometry(0.026, 0.036, 0.01, 0.003);
-    pupil.translate(-side * 0.004, 0.0, 0.014);
+    // Deep centered circular-octagonal pupil
+    const pupil = new THREE.CylinderGeometry(0.016, 0.016, 0.01, 8);
+    pupil.rotateX(Math.PI / 2);
+    pupil.translate(-side * 0.004, 0.0, 0.012);
     pupil.rotateY(yaw);
     pupil.translate(cx, cy, cz);
-    pupilAndLashGeos.push(pupil);
+    pupilAndLashGeos.push(finalizeFacetedGeometry(pupil));
 
-    const upperLash = createBeveledBoxGeometry(0.078, 0.014, 0.022, 0.003);
-    upperLash.translate(0, 0.032, 0.008);
-    upperLash.rotateY(yaw);
-    upperLash.translate(cx, cy, cz);
-    pupilAndLashGeos.push(upperLash);
+    // Curved 2-segment upper eyeliner / eyelash arc framing the eye gracefully
+    const innerLash = createBeveledBoxGeometry(0.048, 0.011, 0.018, 0.003);
+    innerLash.rotateZ(side * 0.14);
+    innerLash.translate(-side * 0.014, 0.031, 0.009);
+    innerLash.rotateY(yaw);
+    innerLash.translate(cx, cy, cz);
+    pupilAndLashGeos.push(innerLash);
 
-    // Tiny crisp upper-right catchlight facet (matte bright white, zero emissive)
-    const catchlight = createBeveledBoxGeometry(0.013, 0.014, 0.008, 0.002);
-    catchlight.translate(0.008, 0.013, 0.018);
-    catchlight.rotateY(yaw);
-    catchlight.translate(cx, cy, cz);
-    catchlightGeos.push(catchlight);
+    const outerLash = createBeveledBoxGeometry(0.046, 0.011, 0.018, 0.003);
+    outerLash.rotateZ(side * -0.24);
+    outerLash.translate(side * 0.022, 0.027, 0.008);
+    outerLash.rotateY(yaw);
+    outerLash.translate(cx, cy, cz);
+    pupilAndLashGeos.push(outerLash);
 
-    // Faceted upper eyelid shutter hinged cleanly inside top of orbital recess:
-    // rotation.x = +1.54 hides lid 100% inside upper brow overhang when open; 0.0 sweeps cleanly down over eye
+    // Dual matte catchlights (main upper-right sparkle + subtle lower-left fill glint)
+    const mainCatch = new THREE.CylinderGeometry(0.0068, 0.0068, 0.006, 6);
+    mainCatch.rotateX(Math.PI / 2);
+    mainCatch.translate(0.007, 0.011, 0.017);
+    mainCatch.rotateY(yaw);
+    mainCatch.translate(cx, cy, cz);
+    catchlightGeos.push(finalizeFacetedGeometry(mainCatch));
+
+    const subCatch = new THREE.CylinderGeometry(0.0036, 0.0036, 0.006, 6);
+    subCatch.rotateX(Math.PI / 2);
+    subCatch.translate(-0.009, -0.008, 0.017);
+    subCatch.rotateY(yaw);
+    subCatch.translate(cx, cy, cz);
+    catchlightGeos.push(finalizeFacetedGeometry(subCatch));
+
+    // Faceted upper eyelid shutter hinged cleanly inside top of orbital recess
     const eyelidPivot = new THREE.Group();
     eyelidPivot.name = side === -1 ? 'MitoLeftEyelidPivot' : 'MitoRightEyelidPivot';
-    eyelidPivot.position.set(cx, cy + 0.032, cz + 0.017);
+    eyelidPivot.position.set(cx, cy + 0.034, cz + 0.016);
     eyelidPivot.rotation.order = 'YXZ';
     eyelidPivot.rotation.y = yaw;
     eyelidPivot.rotation.x = EYELID_OPEN_ROT_X;
 
-    const lidGeo = createBeveledBoxGeometry(0.076, 0.06, 0.006, 0.0015);
-    lidGeo.translate(0, -0.03, 0.002);
-    const lidMesh = new THREE.Mesh(lidGeo, skinMat);
+    const lidGeo = createBeveledBoxGeometry(0.084, 0.068, 0.006, 0.0015);
+    lidGeo.translate(0, -0.034, 0.002);
+    const lidMesh = new THREE.Mesh(applySubtleFacetShading(lidGeo, 0.018), skinMat);
     lidMesh.name = side === -1 ? 'MitoLeftEyelid' : 'MitoRightEyelid';
     eyelidPivot.add(lidMesh);
 
@@ -4621,15 +5003,35 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   eyeGazeGroup.add(irisMesh, pupilMesh, catchlightMesh);
   headGroup.add(scleraMesh, eyeGazeGroup);
 
-  // 5) Crisp understated faceted mouth planes cleanly embedded into lower face (zero z-fighting)
+  // 5) Gentle sculpted smiling mouth (3-segment arched upper lip + curved lower lip)
   const UPPER_LIP_BASE_Y = -0.088;
-  const LOWER_LIP_BASE_Y = -0.099;
-  const upperLipGeo = createBeveledBoxGeometry(0.066, 0.012, 0.018, 0.003);
-  const upperLipMesh = new THREE.Mesh(upperLipGeo, lipUpperMat);
+  const LOWER_LIP_BASE_Y = -0.098;
+  const upperLipCenter = createBeveledBoxGeometry(0.036, 0.01, 0.016, 0.003);
+  const upperLipLeft = createBeveledBoxGeometry(0.024, 0.009, 0.014, 0.0025);
+  upperLipLeft.rotateZ(-0.22);
+  upperLipLeft.rotateY(-0.22);
+  upperLipLeft.translate(-0.024, 0.003, -0.003);
+  const upperLipRight = createBeveledBoxGeometry(0.024, 0.009, 0.014, 0.0025);
+  upperLipRight.rotateZ(0.22);
+  upperLipRight.rotateY(0.22);
+  upperLipRight.translate(0.024, 0.003, -0.003);
+  const upperLipMesh = new THREE.Mesh(
+    mergeStaticGeometries([upperLipCenter, upperLipLeft, upperLipRight]),
+    lipUpperMat
+  );
   upperLipMesh.name = 'MitoUpperLip';
-  upperLipMesh.position.set(0, UPPER_LIP_BASE_Y, 0.175);
+  upperLipMesh.position.set(0, UPPER_LIP_BASE_Y, 0.176);
 
-  const lowerLipGeo = createBeveledBoxGeometry(0.052, 0.012, 0.016, 0.003);
+  const lowerLipGeo = createBeveledBoxGeometry(
+    0.048,
+    0.012,
+    0.015,
+    0.0035,
+    1.0,
+    1.0,
+    0.78,
+    0.85
+  );
   const lowerLipMesh = new THREE.Mesh(lowerLipGeo, lipLowerMat);
   lowerLipMesh.name = 'MitoLowerLip';
   lowerLipMesh.position.set(0, LOWER_LIP_BASE_Y, 0.174);
@@ -4692,16 +5094,19 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
     const forearm = new THREE.Group();
     forearm.name = side === -1 ? 'MitoLeftForearm' : 'MitoRightForearm';
-    forearm.position.set(0, -0.245, 0);
+    forearm.position.set(0, -0.228, 0);
     arm.add(forearm);
 
-    // Sleek tapered faceted forearm skin anchored into elbow cuff & slender wrist
+    // Sleek tapered faceted forearm skin with subtle facet shading
     const lowerArm = new THREE.Mesh(
-      createFacetedLimbLoftGeometry([
-        { y: -0.205, rx: 0.032, rz: 0.034 },
-        { y: -0.115, rx: 0.039, rz: 0.042 },
-        { y: 0.012, rx: 0.046, rz: 0.048 },
-      ]),
+      applySubtleFacetShading(
+        createFacetedLimbLoftGeometry([
+          { y: -0.192, rx: 0.032, rz: 0.034 },
+          { y: -0.108, rx: 0.04, rz: 0.043 },
+          { y: 0.012, rx: 0.048, rz: 0.05 },
+        ]),
+        0.034
+      ),
       skinMat
     );
     lowerArm.castShadow = true;
@@ -4710,14 +5115,14 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
 
     // Subtle rolled sleeve cuff at elbow + trim wrist cuff/watch band (merged 1 DC)
     const elbowCuffGeo = createFacetedLimbLoftGeometry([
-      { y: -0.036, rx: 0.055, rz: 0.057 },
-      { y: 0.008, rx: 0.058, rz: 0.06 },
-      { y: 0.022, rx: 0.052, rz: 0.054 },
+      { y: -0.036, rx: 0.056, rz: 0.058 },
+      { y: 0.008, rx: 0.06, rz: 0.062 },
+      { y: 0.022, rx: 0.053, rz: 0.055 },
     ]);
     const wristBracerGeo = createFacetedLimbLoftGeometry([
-      { y: -0.19, rx: 0.039, rz: 0.041 },
-      { y: -0.168, rx: 0.041, rz: 0.043 },
-      { y: -0.15, rx: 0.039, rz: 0.041 },
+      { y: -0.178, rx: 0.039, rz: 0.041 },
+      { y: -0.158, rx: 0.042, rz: 0.044 },
+      { y: -0.142, rx: 0.039, rz: 0.041 },
     ]);
     const bracerMesh = new THREE.Mesh(
       mergeStaticGeometries([elbowCuffGeo, wristBracerGeo]),
@@ -4726,13 +5131,16 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     bracerMesh.castShadow = true;
     forearm.add(bracerMesh);
 
-    // Slender hand anchored cleanly at wrist
+    // Slender hand anchored cleanly at wrist with subtle facet shading
     const hand = new THREE.Group();
     hand.name = side === -1 ? 'MitoLeftHand' : 'MitoRightHand';
-    hand.position.set(0, -0.205, 0.002);
+    hand.position.set(0, -0.192, 0.002);
     hand.rotation.z = side * -0.06;
 
-    const handMesh = new THREE.Mesh(buildFacetedHandGeometry(side), skinMat);
+    const handMesh = new THREE.Mesh(
+      applySubtleFacetShading(buildFacetedHandGeometry(side), 0.03),
+      skinMat
+    );
     handMesh.name = side === -1 ? 'MitoLeftHandMesh' : 'MitoRightHandMesh';
     handMesh.castShadow = true;
     handMesh.receiveShadow = true;
@@ -4760,7 +5168,7 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   backGearSlot.name = 'Slot_MitoBackGear';
   torsoGroup.add(backGearSlot);
 
-  // Articulated Stylized Long Legs (sculpted hip -> tapered thigh -> knee -> calf -> slender ankle -> grounded shoe at Y = 0.00)
+  // Articulated Balanced Detailed Legs (fuller cargo trousers + side pocket + knee crease + rolled cuff -> grounded shoe at Y = 0.00)
   const buildLeg = (
     side: -1 | 1
   ): {
@@ -4772,41 +5180,72 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   } => {
     const leg = new THREE.Group();
     leg.name = side === -1 ? 'MitoLeftLeg' : 'MitoRightLeg';
-    leg.position.set(side * 0.094, -0.02, 0);
+    leg.position.set(side * 0.098, -0.02, 0);
 
-    // Sculpted 8-sided faceted thigh with anatomical taper from hip socket down to knee
-    const thighGeo = createFacetedLimbLoftGeometry([
-      { y: -0.368, rx: 0.056, rz: 0.058, zOffset: 0.003 },
-      { y: -0.24, rx: 0.064, rz: 0.068, zOffset: 0.002 },
-      { y: -0.08, rx: 0.074, rz: 0.078, zOffset: 0 },
-      { y: 0.036, rx: 0.072, rz: 0.074, zOffset: 0 },
+    // Sculpted trouser thigh with natural volume + integrated faceted cargo side pocket & flap (1 DC)
+    const thighShaftGeo = createFacetedLimbLoftGeometry([
+      { y: -0.292, rx: 0.068, rz: 0.072, zOffset: 0.004 },
+      { y: -0.19, rx: 0.078, rz: 0.082, zOffset: 0.002 },
+      { y: -0.07, rx: 0.086, rz: 0.089, zOffset: 0 },
+      { y: 0.036, rx: 0.084, rz: 0.085, zOffset: 0 },
     ]);
-    const thigh = new THREE.Mesh(thighGeo, pantsMat);
+    const cargoPocketGeo = createBeveledBoxGeometry(
+      0.028,
+      0.096,
+      0.086,
+      0.006,
+      0.94,
+      0.96,
+      1.04,
+      1.02
+    );
+    cargoPocketGeo.translate(side * 0.076, -0.165, 0.004);
+    const cargoFlapGeo = createBeveledBoxGeometry(0.032, 0.026, 0.09, 0.005);
+    cargoFlapGeo.translate(side * 0.078, -0.118, 0.004);
+
+    const thigh = new THREE.Mesh(
+      applySubtleFacetShading(
+        mergeStaticGeometries([thighShaftGeo, cargoPocketGeo, cargoFlapGeo]),
+        0.058
+      ),
+      pantsMat
+    );
     thigh.castShadow = true;
     thigh.receiveShadow = true;
     leg.add(thigh);
 
     const shin = new THREE.Group();
     shin.name = side === -1 ? 'MitoLeftShin' : 'MitoRightShin';
-    shin.position.set(0, -0.36, 0);
+    shin.position.set(0, -0.285, 0);
     leg.add(shin);
 
-    // Sculpted knee -> calf muscle contour -> slender ankle tucking cleanly into footwear collar
-    const calfGeo = createFacetedLimbLoftGeometry([
-      { y: -0.345, rx: 0.042, rz: 0.045, zOffset: -0.006 },
-      { y: -0.23, rx: 0.052, rz: 0.056, zOffset: -0.008 },
-      { y: -0.11, rx: 0.059, rz: 0.063, zOffset: -0.004 },
-      { y: 0.028, rx: 0.055, rz: 0.057, zOffset: 0.002 },
+    // Sculpted knee -> fuller trouser calf -> rolled trouser cuff -> clean ankle tucking into shoe (1 DC)
+    const calfShaftGeo = createFacetedLimbLoftGeometry([
+      { y: -0.28, rx: 0.048, rz: 0.052, zOffset: -0.005 },
+      { y: -0.205, rx: 0.06, rz: 0.064, zOffset: -0.006 },
+      { y: -0.1, rx: 0.069, rz: 0.073, zOffset: -0.003 },
+      { y: 0.028, rx: 0.066, rz: 0.069, zOffset: 0.003 },
     ]);
-    const calf = new THREE.Mesh(calfGeo, pantsMat);
+    const rolledCuffGeo = createFacetedLimbLoftGeometry([
+      { y: -0.242, rx: 0.064, rz: 0.068, zOffset: -0.005 },
+      { y: -0.222, rx: 0.069, rz: 0.073, zOffset: -0.005 },
+      { y: -0.2, rx: 0.065, rz: 0.069, zOffset: -0.005 },
+    ]);
+    const calf = new THREE.Mesh(
+      applySubtleFacetShading(
+        mergeStaticGeometries([calfShaftGeo, rolledCuffGeo]),
+        0.058
+      ),
+      pantsMat
+    );
     calf.castShadow = true;
     calf.receiveShadow = true;
     shin.add(calf);
 
-    // Foot slot placed at y = -0.42 relative to knee -> 0.80 - 0.02 - 0.36 - 0.42 = 0.000 EXACT flush!
+    // Foot slot placed at y = -0.355 relative to knee -> 0.66 - 0.02 - 0.285 - 0.355 = 0.000 EXACT flush!
     const footSlot = new THREE.Group();
     footSlot.name = side === -1 ? 'Slot_MitoLeftFoot' : 'Slot_MitoRightFoot';
-    footSlot.position.set(0, -0.42, 0);
+    footSlot.position.set(0, -0.355, 0);
     shin.add(footSlot);
 
     return { leg, shin, footSlot, thigh, calf };
@@ -4927,6 +5366,15 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     eyeMat.color.set(eyeColor.primaryHex);
 
     pantsMat.color.set(pants.primaryHex);
+
+    // Swap sculpted head geometry cleanly when faceShape changes (0 GPU leaks)
+    const nextFaceShape = appearance.faceShape ?? FACE_SHAPE_DEFAULT;
+    if (nextFaceShape !== currentFaceShape) {
+      const oldHeadGeo = headMesh.geometry;
+      headMesh.geometry = buildFacetedHeadGeometry(nextFaceShape);
+      oldHeadGeo.dispose();
+      currentFaceShape = nextFaceShape;
+    }
 
     // Eyebrows & facial features
     clearGroup(eyebrowSlot);

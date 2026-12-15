@@ -192,6 +192,9 @@ export const hiCatalog = {
         explorerLocs: 'अन्वेषक लॉक्स',
         halfUpBraid: 'आधी गुँथी चोटी',
         windsweptWaves: 'पवन लहरें',
+        sculptedPompadour: 'लहरदार पोंपाडोर',
+        messyCurlyBun: 'घुंघराला ऊंचा जूड़ा',
+        wavyLowBun: 'लहरदार नीचा जूड़ा',
       },
       hairColors: {
         jetBlack: 'गहरा काला',
@@ -220,6 +223,7 @@ export const hiCatalog = {
         rosyCheeks: 'गुलाबी गाल',
         windMark: 'पवन चिह्न',
         shortBeard: 'छोटी दाढ़ी',
+        fullBeard: 'पूरी दाढ़ी',
       },
       eyeColors: {
         breezeGreen: 'पवन हरा',

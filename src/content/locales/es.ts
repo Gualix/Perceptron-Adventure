@@ -196,6 +196,9 @@ export const esCatalog = {
         explorerLocs: 'Rastas viajeras',
         halfUpBraid: 'Semirecogido trenzado',
         windsweptWaves: 'Ondas al viento',
+        sculptedPompadour: 'Tupé ondulado',
+        messyCurlyBun: 'Moño alto rizado',
+        wavyLowBun: 'Ondas recogidas',
       },
       hairColors: {
         jetBlack: 'Azabache',
@@ -224,6 +227,7 @@ export const esCatalog = {
         rosyCheeks: 'Mejillas cálidas',
         windMark: 'Marca del viento',
         shortBeard: 'Barba corta',
+        fullBeard: 'Barba completa',
       },
       eyeColors: {
         breezeGreen: 'Verde brisa',

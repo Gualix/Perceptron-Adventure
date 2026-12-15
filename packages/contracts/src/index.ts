@@ -1064,6 +1064,7 @@ export const ModularAvatarAppearanceSchema = z
   .object({
     hairstyle: z.string().trim().min(1).max(40),
     hairColor: z.string().trim().min(1).max(40),
+    faceShape: z.enum(['oval', 'heart', 'square', 'round', 'angular']).optional(),
     eyebrowStyle: z.string().trim().min(1).max(40),
     facialFeature: z.string().trim().min(1).max(40),
     eyeColor: z.string().trim().min(1).max(40),

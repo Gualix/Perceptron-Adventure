@@ -3400,13 +3400,14 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
     `Broad build must widen shoulders to prevent arm/torso clipping (base=${base.rightArmX.toFixed(3)}, broad=${broad.rightArmX.toFixed(3)})`
   );
 
-  // Stylized ~5-head proportions & 3 body silhouettes (standard / slender / athletic)
+  // Balanced stylized ~4.55-head proportions, 3 silhouettes & 5 sculpted face shapes
   const stdProps = computeAnatomicalProportions(1.0, 1.0, 'standard');
   const slenderProps = computeAnatomicalProportions(1.0, 1.0, 'slender');
   const athleticProps = computeAnatomicalProportions(1.0, 1.0, 'athletic');
+  const legRatio = stdProps.hipsBaseY / stdProps.effectiveTopY;
   assert.ok(
-    stdProps.hipsBaseY / stdProps.effectiveTopY >= 0.44,
-    `Stylized 5-head rig must allocate >= 44% height to legs (got ${(stdProps.hipsBaseY / stdProps.effectiveTopY).toFixed(3)})`
+    legRatio >= 0.39 && legRatio <= 0.45,
+    `Balanced stylized rig must keep legs in 39%..45% of height (got ${legRatio.toFixed(3)})`
   );
   assert.ok(
     slenderProps.shoulderX < stdProps.shoulderX &&
@@ -3429,6 +3430,23 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
       Math.abs(silBox.min.y) < 0.025,
       `Silhouette "${silhouette}" must stay grounded at Y=0.000 (got minY=${silBox.min.y.toFixed(4)})`
     );
+  }
+  for (const faceShape of ['oval', 'heart', 'square', 'round', 'angular'] as const) {
+    mito.updateAppearance({
+      ...CANONICAL_MITO_APPEARANCE,
+      faceShape,
+      hairstyle:
+        faceShape === 'heart'
+          ? 'messy-curly-bun'
+          : faceShape === 'square'
+            ? 'sculpted-pompadour'
+            : faceShape === 'angular'
+              ? 'wavy-low-bun'
+              : 'mito-spiky',
+      facialFeature: faceShape === 'square' ? 'full-beard' : 'none',
+    });
+    mito.animate(0.4, false, 0);
+    assertStrictMatteTree(mito.root, `mitoFaceShape:${faceShape}`);
   }
   assertStrictMatteTree(mito.root, 'mitoProportionsAudit');
 

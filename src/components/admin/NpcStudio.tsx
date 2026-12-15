@@ -34,6 +34,8 @@ import {
   BACK_GEAR_OPTIONS,
   EYE_COLOR_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
+  FACE_SHAPE_DEFAULT,
+  FACE_SHAPE_OPTIONS,
   FACIAL_FEATURE_OPTIONS,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -1231,6 +1233,36 @@ export function NpcStudio({
                     testIdPrefix="npc-body"
                     t={t}
                   />
+                </div>
+
+                {/* Face Shape (5 sculpted shapes) */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="shrink-0 text-[11px] font-bold uppercase tracking-[0.12em] text-[#8bc2f5]">
+                      {t('creatorStudio.faceShapeLabel')}
+                    </span>
+                    <span aria-hidden="true" className="h-px flex-1 bg-white/12" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
+                    {FACE_SHAPE_OPTIONS.map((opt) => {
+                      const isActive =
+                        (modularAppearance.faceShape ?? FACE_SHAPE_DEFAULT) === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={isActive}
+                          data-testid={`npc-face-shape-${opt.id}`}
+                          onClick={() => updateModularAppearance({ faceShape: opt.id })}
+                          className={`min-h-[32px] cursor-pointer rounded-xl px-2 py-1.5 text-[11px] font-semibold transition-colors ${
+                            isActive ? 'creator-chip-active' : 'creator-chip-idle'
+                          }`}
+                        >
+                          {t(opt.labelKey)}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Eyebrows */}

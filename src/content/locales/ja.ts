@@ -194,6 +194,9 @@ export const jaCatalog = {
         explorerLocs: '探索ドレッド',
         halfUpBraid: 'ハーフアップ編み',
         windsweptWaves: '風なびきウェーブ',
+        sculptedPompadour: 'ウェーブリーゼント',
+        messyCurlyBun: 'カールお団子',
+        wavyLowBun: 'ウェーブまとめ髪',
       },
       hairColors: {
         jetBlack: '漆黒',
@@ -222,6 +225,7 @@ export const jaCatalog = {
         rosyCheeks: 'チーク',
         windMark: '風の紋様',
         shortBeard: 'ショート髭',
+        fullBeard: 'フル髭',
       },
       eyeColors: {
         breezeGreen: 'そよ風グリーン',

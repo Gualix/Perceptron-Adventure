@@ -13,6 +13,8 @@ import {
   CANONICAL_MITO_APPEARANCE,
   EYE_COLOR_OPTIONS,
   EYEBROW_STYLE_OPTIONS,
+  FACE_SHAPE_DEFAULT,
+  FACE_SHAPE_OPTIONS,
   FACIAL_FEATURE_OPTIONS,
   FOOTWEAR_OPTIONS,
   HAIR_COLOR_OPTIONS,
@@ -30,6 +32,7 @@ import {
   type BodySilhouetteId,
   type EyebrowStyleId,
   type EyeColorId,
+  type FaceShapeId,
   type FacialFeatureId,
   type FootwearId,
   type HairColorId,
@@ -216,6 +219,11 @@ export function sanitizeAppearance(raw: unknown): AvatarAppearance {
       r.hairColor,
       HAIR_COLOR_OPTIONS,
       CANONICAL_MITO_APPEARANCE.hairColor
+    ),
+    faceShape: pickValidId<FaceShapeId>(
+      r.faceShape,
+      FACE_SHAPE_OPTIONS,
+      FACE_SHAPE_DEFAULT
     ),
     eyebrowStyle: pickValidId<EyebrowStyleId>(
       r.eyebrowStyle,
@@ -534,6 +542,7 @@ export function areAppearancesEqual(a: AvatarAppearance, b: AvatarAppearance): b
   return (
     a.hairstyle === b.hairstyle &&
     a.hairColor === b.hairColor &&
+    (a.faceShape ?? FACE_SHAPE_DEFAULT) === (b.faceShape ?? FACE_SHAPE_DEFAULT) &&
     a.eyebrowStyle === b.eyebrowStyle &&
     a.facialFeature === b.facialFeature &&
     a.eyeColor === b.eyeColor &&
