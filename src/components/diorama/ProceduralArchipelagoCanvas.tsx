@@ -1,11 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   createParticlePerformanceState,
   stepParticlePerformanceState,
 } from '../../core/particlePerformance';
 import type { DioramaPalette, UiThemeMode } from '../../core/settings';
+import splashArtAvifUrl from '../../assets/images/backdrop_splash_turbines_hd.avif';
 import splashArtUrl from '../../assets/images/backdrop_splash_turbines_hd.jpg';
+import menuArtAvifUrl from '../../assets/images/backdrop_menu_turbines_hd.avif';
 import menuArtUrl from '../../assets/images/backdrop_menu_turbines_hd.jpg';
+import creatorSkyArtAvifUrl from '../../assets/images/backdrop_creator_turbines_hd.avif';
 import creatorSkyArtUrl from '../../assets/images/backdrop_creator_turbines_hd.jpg';
 
 export type ArchipelagoBackdropLayoutMode = 'splash' | 'menu' | 'subscreen' | 'creator';
@@ -392,6 +395,37 @@ export function ProceduralArchipelagoCanvas({
   const parallaxLayerRef = useRef<HTMLDivElement | null>(null);
   const particleCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Progressive on-demand layer mounting: on initial Splash entry we only download the
+  // single active backdrop (~211 KB AVIF) instead of competing with all 3 2K backdrops.
+  const [warmedLayers, setWarmedLayers] = useState<{
+    readonly splash: boolean;
+    readonly menu: boolean;
+    readonly creator: boolean;
+  }>(() => ({
+    splash: layoutMode === 'splash',
+    menu: layoutMode === 'menu' || layoutMode === 'subscreen',
+    creator: layoutMode === 'creator',
+  }));
+
+  const mountSplash = warmedLayers.splash || layoutMode === 'splash';
+  const mountMenu =
+    warmedLayers.menu || layoutMode === 'menu' || layoutMode === 'subscreen';
+  const mountCreator = warmedLayers.creator || layoutMode === 'creator';
+
+  const warmMenuLayerOnIdle = useCallback(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const enableMenu = () => {
+      setWarmedLayers((prev) => (prev.menu ? prev : { ...prev, menu: true }));
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(enableMenu, { timeout: 1500 });
+    } else {
+      globalThis.setTimeout(enableMenu, 650);
+    }
+  }, []);
+
   const latestPropsRef = useRef({
     palette,
     reducedMotion,
@@ -621,13 +655,17 @@ export function ProceduralArchipelagoCanvas({
   const gradeClass = getPaletteGradeClass(palette);
   const fadeClass = reducedMotion ? '' : 'backdrop-crossfade-layer';
 
+  const isSplashVisible = layoutMode === 'splash';
+  const isMenuVisible = layoutMode === 'menu' || layoutMode === 'subscreen';
+  const isCreatorVisible = layoutMode === 'creator';
+
   return (
     <div
       role="img"
       aria-label={ariaLabel}
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#0b234d]"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-gradient-to-b from-[#0b2d63] via-[#1b5a9e] to-[#5ea4d6]"
     >
-      {/* Smoothly crossfaded 2K illustrated archipelago backdrops + synced SVG animated wind turbines */}
+      {/* Smoothly crossfaded 2K AVIF/JPEG archipelago backdrops + active-only SVG wind turbines */}
       <div
         ref={parallaxLayerRef}
         aria-hidden="true"
@@ -635,66 +673,99 @@ export function ProceduralArchipelagoCanvas({
           reducedMotion ? '' : 'backdrop-grade-layer'
         }`}
       >
-        <img
-          src={splashArtUrl}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          decoding="async"
-          fetchPriority="high"
-          referrerPolicy="no-referrer"
-          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
-            layoutMode === 'splash' ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-        <WindTurbineBladesLayer
-          layerId="splash"
-          turbines={SPLASH_TURBINES}
-          visible={layoutMode === 'splash'}
-          reducedMotion={reducedMotion}
-          fadeClass={fadeClass}
-        />
+        {mountSplash ? (
+          <>
+            <picture
+              className={`absolute inset-0 block h-full w-full ${fadeClass} ${
+                isSplashVisible ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <source type="image/avif" srcSet={splashArtAvifUrl} />
+              <img
+                src={splashArtUrl}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="async"
+                fetchPriority="high"
+                referrerPolicy="no-referrer"
+                onLoad={warmMenuLayerOnIdle}
+                className="backdrop-crisp-img h-full w-full select-none object-cover object-center"
+              />
+            </picture>
+            {isSplashVisible ? (
+              <WindTurbineBladesLayer
+                layerId="splash"
+                turbines={SPLASH_TURBINES}
+                visible={isSplashVisible}
+                reducedMotion={reducedMotion}
+                fadeClass={fadeClass}
+              />
+            ) : null}
+          </>
+        ) : null}
 
-        <img
-          src={menuArtUrl}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          decoding="async"
-          fetchPriority="high"
-          referrerPolicy="no-referrer"
-          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
-            layoutMode === 'menu' || layoutMode === 'subscreen'
-              ? 'opacity-100'
-              : 'opacity-0'
-          }`}
-        />
-        <WindTurbineBladesLayer
-          layerId="menu"
-          turbines={MENU_TURBINES}
-          visible={layoutMode === 'menu' || layoutMode === 'subscreen'}
-          reducedMotion={reducedMotion}
-          fadeClass={fadeClass}
-        />
+        {mountMenu ? (
+          <>
+            <picture
+              className={`absolute inset-0 block h-full w-full ${fadeClass} ${
+                isMenuVisible ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <source type="image/avif" srcSet={menuArtAvifUrl} />
+              <img
+                src={menuArtUrl}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="async"
+                fetchPriority={isMenuVisible ? 'high' : 'low'}
+                referrerPolicy="no-referrer"
+                className="backdrop-crisp-img h-full w-full select-none object-cover object-center"
+              />
+            </picture>
+            {isMenuVisible ? (
+              <WindTurbineBladesLayer
+                layerId="menu"
+                turbines={MENU_TURBINES}
+                visible={isMenuVisible}
+                reducedMotion={reducedMotion}
+                fadeClass={fadeClass}
+              />
+            ) : null}
+          </>
+        ) : null}
 
-        <img
-          src={creatorSkyArtUrl}
-          alt=""
-          aria-hidden="true"
-          draggable={false}
-          decoding="async"
-          referrerPolicy="no-referrer"
-          className={`backdrop-crisp-img absolute inset-0 h-full w-full select-none object-cover object-center ${fadeClass} ${
-            layoutMode === 'creator' ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-        <WindTurbineBladesLayer
-          layerId="creator"
-          turbines={CREATOR_TURBINES}
-          visible={layoutMode === 'creator'}
-          reducedMotion={reducedMotion}
-          fadeClass={fadeClass}
-        />
+        {mountCreator ? (
+          <>
+            <picture
+              className={`absolute inset-0 block h-full w-full ${fadeClass} ${
+                isCreatorVisible ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <source type="image/avif" srcSet={creatorSkyArtAvifUrl} />
+              <img
+                src={creatorSkyArtUrl}
+                alt=""
+                aria-hidden="true"
+                draggable={false}
+                decoding="async"
+                fetchPriority={isCreatorVisible ? 'high' : 'low'}
+                referrerPolicy="no-referrer"
+                className="backdrop-crisp-img h-full w-full select-none object-cover object-center"
+              />
+            </picture>
+            {isCreatorVisible ? (
+              <WindTurbineBladesLayer
+                layerId="creator"
+                turbines={CREATOR_TURBINES}
+                visible={isCreatorVisible}
+                reducedMotion={reducedMotion}
+                fadeClass={fadeClass}
+              />
+            ) : null}
+          </>
+        ) : null}
       </div>
 
       {/* FPS-adaptive 2D atmospheric particles & subtle distant sky birds */}

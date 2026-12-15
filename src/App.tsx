@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { LOCALE_CATALOGS } from './content/locales';
 import {
   DEFAULT_LOCALE,
@@ -89,17 +89,52 @@ import { createMenuAudioEngine, type MenuAudioEngine } from './adapters/menuAudi
 import { ProceduralArchipelagoCanvas } from './components/diorama/ProceduralArchipelagoCanvas';
 import { SplashScreen } from './screens/SplashScreen';
 import { MainMenuScreen } from './screens/MainMenuScreen';
-import { NewAdventureScreen } from './screens/NewAdventureScreen';
-import { IntroScreen } from './screens/IntroScreen';
-import { CharacterCreatorScreen } from './screens/CharacterCreatorScreen';
-import { ContinueScreen } from './screens/ContinueScreen';
-import { SettingsScreen } from './screens/SettingsScreen';
-import { CreditsScreen } from './screens/CreditsScreen';
 import { loadAllPublishedWorldMaps } from './adapters/worldMapRepository';
 import { loadAllCustomNpcs } from './adapters/npcRepository';
-import { AccountMockScreen } from './screens/AccountMockScreen';
-import { AdminMockScreen } from './screens/AdminMockScreen';
-import { BabylonTechTestScreen } from './screens/BabylonTechTestScreen';
+
+const NewAdventureScreen = lazy(() =>
+  import('./screens/NewAdventureScreen').then((m) => ({ default: m.NewAdventureScreen }))
+);
+const IntroScreen = lazy(() =>
+  import('./screens/IntroScreen').then((m) => ({ default: m.IntroScreen }))
+);
+const CharacterCreatorScreen = lazy(() =>
+  import('./screens/CharacterCreatorScreen').then((m) => ({
+    default: m.CharacterCreatorScreen,
+  }))
+);
+const ContinueScreen = lazy(() =>
+  import('./screens/ContinueScreen').then((m) => ({ default: m.ContinueScreen }))
+);
+const SettingsScreen = lazy(() =>
+  import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
+const CreditsScreen = lazy(() =>
+  import('./screens/CreditsScreen').then((m) => ({ default: m.CreditsScreen }))
+);
+const AccountMockScreen = lazy(() =>
+  import('./screens/AccountMockScreen').then((m) => ({ default: m.AccountMockScreen }))
+);
+const AdminMockScreen = lazy(() =>
+  import('./screens/AdminMockScreen').then((m) => ({ default: m.AdminMockScreen }))
+);
+const BabylonTechTestScreen = lazy(() =>
+  import('./screens/BabylonTechTestScreen').then((m) => ({
+    default: m.BabylonTechTestScreen,
+  }))
+);
+
+function ScreenChunkFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="pointer-events-none flex min-h-[100dvh] w-full items-center justify-center"
+    >
+      <div className="h-9 w-9 animate-spin rounded-full border-2 border-white/25 border-t-sky-300" />
+    </div>
+  );
+}
 
 function resolveInitialLocale(): LocaleCode {
   const stored = loadStoredLocale();
@@ -385,35 +420,7 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    void loadAllPublishedWorldMaps();
-    void loadAllCustomNpcs();
-
-    const apiBaseUrl = resolveConfiguredApiBaseUrl();
-    if (apiBaseUrl) {
-      void fetchPublicWorldSettings(apiBaseUrl).then((worldCfg) => {
-        if (!worldCfg?.settings?.value) return;
-        const hasLocalCustom =
-          typeof window !== 'undefined' &&
-          window.localStorage.getItem('perceptron.settings.v1') !== null;
-        if (!hasLocalCustom) {
-          const serverVal = worldCfg.settings.value;
-          const mappedWeather =
-            serverVal.defaultWorldWeather === 'sunny'
-              ? 'clear'
-              : serverVal.defaultWorldWeather === 'rainy'
-                ? 'light_rain'
-                : serverVal.defaultWorldWeather === 'misty'
-                  ? 'mist'
-                  : 'auto';
-          setSettings((prev) => ({
-            ...prev,
-            dioramaPalette: serverVal.defaultDioramaPalette,
-            weatherMode: mappedWeather,
-          }));
-        }
-      });
-    }
-
+    // Keep session restoration immediate so authenticated users see their state right away
     if (authApiRef.current) {
       void authApiRef.current.getSession().then((res) => {
         if (res.ok && res.data) {
@@ -421,6 +428,49 @@ function AppContent() {
         }
       });
     }
+
+    // Defer non-critical catalog & world-settings fetches until the browser is idle
+    // so Splash backdrop and first-paint assets get full network priority.
+    const runDeferredWarmup = () => {
+      void loadAllPublishedWorldMaps();
+      void loadAllCustomNpcs();
+
+      const apiBaseUrl = resolveConfiguredApiBaseUrl();
+      if (apiBaseUrl) {
+        void fetchPublicWorldSettings(apiBaseUrl).then((worldCfg) => {
+          if (!worldCfg?.settings?.value) return;
+          const hasLocalCustom =
+            typeof window !== 'undefined' &&
+            window.localStorage.getItem('perceptron.settings.v1') !== null;
+          if (!hasLocalCustom) {
+            const serverVal = worldCfg.settings.value;
+            const mappedWeather =
+              serverVal.defaultWorldWeather === 'sunny'
+                ? 'clear'
+                : serverVal.defaultWorldWeather === 'rainy'
+                  ? 'light_rain'
+                  : serverVal.defaultWorldWeather === 'misty'
+                    ? 'mist'
+                    : 'auto';
+            setSettings((prev) => ({
+              ...prev,
+              dioramaPalette: serverVal.defaultDioramaPalette,
+              weatherMode: mappedWeather,
+            }));
+          }
+        });
+      }
+    };
+
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.requestIdleCallback === 'function'
+    ) {
+      const idleId = window.requestIdleCallback(runDeferredWarmup, { timeout: 1400 });
+      return () => window.cancelIdleCallback(idleId);
+    }
+    const timerId = globalThis.setTimeout(runDeferredWarmup, 900);
+    return () => globalThis.clearTimeout(timerId);
   }, [hydrateAuthenticatedUser]);
 
   const handleUpdateSettings = useCallback(
@@ -890,165 +940,173 @@ function AppContent() {
             />
           ) : null}
 
-          {nav.current === 'new-adventure' ? (
-            <NewAdventureScreen
-              profile={profile}
-              introCompleted={introCompleted}
-              onStartIntro={() => handleNavigate('intro')}
-              onOpenCreator={() => handleNavigate('character-creator')}
-              onOpenDemoSaves={() => handleNavigate('continue')}
-              onEnterWorld={() => {
-                setActiveSlotNumber(null);
-                resetNarrative();
-                setActiveWorldTarget({
-                  zoneId: 'aldea_brisa_casa',
-                  spawnPointId: 'mito_desk',
-                });
-                handleNavigate('tech-demo-3d');
-              }}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+          <Suspense fallback={<ScreenChunkFallback />}>
+            {nav.current === 'new-adventure' ? (
+              <NewAdventureScreen
+                profile={profile}
+                introCompleted={introCompleted}
+                onStartIntro={() => handleNavigate('intro')}
+                onOpenCreator={() => handleNavigate('character-creator')}
+                onOpenDemoSaves={() => handleNavigate('continue')}
+                onEnterWorld={() => {
+                  setActiveSlotNumber(null);
+                  resetNarrative();
+                  setActiveWorldTarget({
+                    zoneId: 'aldea_brisa_casa',
+                    spawnPointId: 'mito_desk',
+                  });
+                  handleNavigate('tech-demo-3d');
+                }}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
 
-          {nav.current === 'intro' ? (
-            <IntroScreen
-              reducedMotion={settings.reducedMotion}
-              onComplete={handleFinishIntro}
-              onSkip={handleFinishIntro}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+            {nav.current === 'intro' ? (
+              <IntroScreen
+                reducedMotion={settings.reducedMotion}
+                onComplete={handleFinishIntro}
+                onSkip={handleFinishIntro}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
 
-          {nav.current === 'character-creator' ? (
-            <CharacterCreatorScreen
-              profile={profile}
-              reducedMotion={settings.reducedMotion}
-              onSaveProfile={handleSaveProfile}
-              onEnterWorld={() => {
-                setActiveWorldTarget({
-                  zoneId: 'aldea_brisa_casa',
-                  spawnPointId: 'mito_desk',
-                });
-                handleNavigate('tech-demo-3d');
-              }}
-              onReplayIntro={() => handleNavigate('intro')}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+            {nav.current === 'character-creator' ? (
+              <CharacterCreatorScreen
+                profile={profile}
+                reducedMotion={settings.reducedMotion}
+                onSaveProfile={handleSaveProfile}
+                onEnterWorld={() => {
+                  setActiveWorldTarget({
+                    zoneId: 'aldea_brisa_casa',
+                    spawnPointId: 'mito_desk',
+                  });
+                  handleNavigate('tech-demo-3d');
+                }}
+                onReplayIntro={() => handleNavigate('intro')}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
 
-          {nav.current === 'continue' ? (
-            <ContinueScreen
-              profile={profile}
-              introCompleted={introCompleted}
-              activeSlotNumber={activeSlotNumber}
-              onLoadSlot={handleLoadDemoSlot}
-              onOpenNewAdventure={() => handleNavigate('new-adventure')}
-              onEnterWorld={() => handleNavigate('tech-demo-3d')}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+            {nav.current === 'continue' ? (
+              <ContinueScreen
+                profile={profile}
+                introCompleted={introCompleted}
+                activeSlotNumber={activeSlotNumber}
+                onLoadSlot={handleLoadDemoSlot}
+                onOpenNewAdventure={() => handleNavigate('new-adventure')}
+                onEnterWorld={() => handleNavigate('tech-demo-3d')}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
 
-          {nav.current === 'settings' ? (
-            <SettingsScreen
-              locale={locale}
-              settings={settings}
-              onChangeLocale={handleChangeLocale}
-              onUpdateSettings={handleUpdateSettings}
-              onResetSettings={handleResetSettings}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+            {nav.current === 'settings' ? (
+              <SettingsScreen
+                locale={locale}
+                settings={settings}
+                onChangeLocale={handleChangeLocale}
+                onUpdateSettings={handleUpdateSettings}
+                onResetSettings={handleResetSettings}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
 
-          {nav.current === 'credits' ? (
-            <CreditsScreen onBack={handleBack} onGoHome={handleGoHome} t={t} />
-          ) : null}
+            {nav.current === 'credits' ? (
+              <CreditsScreen onBack={handleBack} onGoHome={handleGoHome} t={t} />
+            ) : null}
 
-          {nav.current === 'account-mock' ? (
-            <AccountMockScreen
-              locale={locale}
-              initialRecoveryToken={initialUrlAuthTokens.resetToken}
-              initialVerifyEmailToken={initialUrlAuthTokens.verifyEmailToken}
-              onSessionChanged={(nextUser) => void hydrateAuthenticatedUser(nextUser)}
-              onOpenCreator={() => handleNavigate('character-creator')}
-              onStartAdventure={handleStartPlay}
-              onOpenContinue={() => handleNavigate('continue')}
-              onOpenAdmin={() => handleNavigate('admin-mock')}
-              onBack={handleBack}
-              onGoHome={handleGoHome}
-              t={t}
-            />
-          ) : null}
+            {nav.current === 'account-mock' ? (
+              <AccountMockScreen
+                locale={locale}
+                initialRecoveryToken={initialUrlAuthTokens.resetToken}
+                initialVerifyEmailToken={initialUrlAuthTokens.verifyEmailToken}
+                onSessionChanged={(nextUser) => void hydrateAuthenticatedUser(nextUser)}
+                onOpenCreator={() => handleNavigate('character-creator')}
+                onStartAdventure={handleStartPlay}
+                onOpenContinue={() => handleNavigate('continue')}
+                onOpenAdmin={() => handleNavigate('admin-mock')}
+                onBack={handleBack}
+                onGoHome={handleGoHome}
+                t={t}
+              />
+            ) : null}
+          </Suspense>
         </div>
       ) : null}
 
       {nav.current === 'admin-mock' ? (
-        <AdminMockScreen
-          locale={locale}
-          atmosphere={{
-            timeCycleMode: settings.timeCycleMode,
-            fixedTimeHour: settings.fixedTimeHour,
-            weatherMode: settings.weatherMode,
-            ambientParticlesEnabled: settings.ambientParticlesEnabled,
-          }}
-          reducedMotion={settings.reducedMotion}
-          onUpdateAtmosphere={handleUpdateSettings}
-          onBack={handleBack}
-          onGoHome={handleGoHome}
-          onOpenAccount={() => handleNavigate('account-mock')}
-          onWalkTestZone={(zoneId) => {
-            setActiveWorldTarget({ zoneId });
-            handleNavigate('tech-demo-3d');
-          }}
-          t={t}
-        />
+        <Suspense fallback={<ScreenChunkFallback />}>
+          <AdminMockScreen
+            locale={locale}
+            atmosphere={{
+              timeCycleMode: settings.timeCycleMode,
+              fixedTimeHour: settings.fixedTimeHour,
+              weatherMode: settings.weatherMode,
+              ambientParticlesEnabled: settings.ambientParticlesEnabled,
+            }}
+            reducedMotion={settings.reducedMotion}
+            onUpdateAtmosphere={handleUpdateSettings}
+            onBack={handleBack}
+            onGoHome={handleGoHome}
+            onOpenAccount={() => handleNavigate('account-mock')}
+            onWalkTestZone={(zoneId) => {
+              setActiveWorldTarget({ zoneId });
+              handleNavigate('tech-demo-3d');
+            }}
+            t={t}
+          />
+        </Suspense>
       ) : null}
 
       {nav.current === 'tech-demo-3d' ? (
         <div className="world-transition-stage relative z-10">
-          <BabylonTechTestScreen
-            locale={locale}
-            profile={profile}
-            initialZoneId={activeWorldTarget.zoneId}
-            initialSpawnPointId={activeWorldTarget.spawnPointId}
-            activeSlotNumber={activeSlotNumber}
-            teamRoster={teamRoster}
-            onUpdateTeamRoster={setTeamRoster}
-            workshopState={workshopState}
-            onUpdateWorkshopState={setWorkshopState}
-            palette={settings.dioramaPalette}
-            reducedMotion={settings.reducedMotion}
-            masterVolume={settings.masterVolume}
-            musicVolume={settings.musicVolume}
-            sfxVolume={settings.sfxVolume}
-            audioMuted={settings.audioMuted}
-            timeCycleMode={settings.timeCycleMode}
-            fixedTimeHour={settings.fixedTimeHour}
-            weatherMode={settings.weatherMode}
-            ambientParticlesEnabled={settings.ambientParticlesEnabled}
-            developerMode={settings.developerMode}
-            onToggleDeveloperMode={() =>
-              handleUpdateSettings({ developerMode: !settings.developerMode })
-            }
-            onUpdateAtmosphere={handleUpdateSettings}
-            onToggleAudioMuted={() =>
-              handleUpdateSettings({ audioMuted: !settings.audioMuted })
-            }
-            onChangePalette={(dioramaPalette) => handleUpdateSettings({ dioramaPalette })}
-            onSaveSafePoint={handleSaveSafePoint}
-            onBack={handleBack}
-            onGoHome={handleGoHome}
-            t={t}
-          />
+          <Suspense fallback={<ScreenChunkFallback />}>
+            <BabylonTechTestScreen
+              locale={locale}
+              profile={profile}
+              initialZoneId={activeWorldTarget.zoneId}
+              initialSpawnPointId={activeWorldTarget.spawnPointId}
+              activeSlotNumber={activeSlotNumber}
+              teamRoster={teamRoster}
+              onUpdateTeamRoster={setTeamRoster}
+              workshopState={workshopState}
+              onUpdateWorkshopState={setWorkshopState}
+              palette={settings.dioramaPalette}
+              reducedMotion={settings.reducedMotion}
+              masterVolume={settings.masterVolume}
+              musicVolume={settings.musicVolume}
+              sfxVolume={settings.sfxVolume}
+              audioMuted={settings.audioMuted}
+              timeCycleMode={settings.timeCycleMode}
+              fixedTimeHour={settings.fixedTimeHour}
+              weatherMode={settings.weatherMode}
+              ambientParticlesEnabled={settings.ambientParticlesEnabled}
+              developerMode={settings.developerMode}
+              onToggleDeveloperMode={() =>
+                handleUpdateSettings({ developerMode: !settings.developerMode })
+              }
+              onUpdateAtmosphere={handleUpdateSettings}
+              onToggleAudioMuted={() =>
+                handleUpdateSettings({ audioMuted: !settings.audioMuted })
+              }
+              onChangePalette={(dioramaPalette) =>
+                handleUpdateSettings({ dioramaPalette })
+              }
+              onSaveSafePoint={handleSaveSafePoint}
+              onBack={handleBack}
+              onGoHome={handleGoHome}
+              t={t}
+            />
+          </Suspense>
         </div>
       ) : null}
 

@@ -43,6 +43,7 @@ import {
 } from '../core/weatherSystem';
 import { LanguageSelector } from '../components/ui/LanguageSelector';
 import { RedRaizEmblem } from '../components/ui/TactileFrame';
+import sidebarArtAvifUrl from '../assets/images/backdrop_menu_turbines_hd.avif';
 import sidebarArtUrl from '../assets/images/backdrop_menu_turbines_hd.jpg';
 
 type SettingsTabId = 'general' | 'visual' | 'audio' | 'accessibility';
@@ -568,15 +569,20 @@ export function SettingsScreen({
                 })}
               </nav>
 
-              {/* Vertical Archipelago Art Preview (reuses already loaded HD backdrop, 0 KB extra) */}
+              {/* Vertical Archipelago Art Preview (reuses already loaded HD AVIF backdrop, 0 KB extra) */}
               <div className="hidden lg:block relative overflow-hidden rounded-2xl border border-[var(--settings-card-border)] flex-1 min-h-[220px]">
-                <img
-                  src={sidebarArtUrl}
-                  alt=""
-                  aria-hidden="true"
-                  draggable={false}
-                  className="h-full w-full object-cover object-center select-none"
-                />
+                <picture className="block h-full w-full">
+                  <source type="image/avif" srcSet={sidebarArtAvifUrl} />
+                  <img
+                    src={sidebarArtUrl}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    loading="lazy"
+                    decoding="async"
+                    className="h-full w-full object-cover object-center select-none"
+                  />
+                </picture>
                 <div
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08162c]/45 via-transparent to-transparent"

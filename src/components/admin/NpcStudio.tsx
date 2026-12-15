@@ -85,6 +85,7 @@ import {
   NpcStudioViewport3D,
   type NpcStudioCameraAngle,
 } from '../world/NpcStudioViewport3D';
+import creatorSkyAvifUrl from '../../assets/images/backdrop_creator_turbines_hd.avif';
 import creatorSkyUrl from '../../assets/images/backdrop_creator_turbines_hd.jpg';
 
 export interface NpcStudioProps {
@@ -615,13 +616,18 @@ export function NpcStudio({
       className="relative flex min-h-[calc(100dvh-76px)] w-full flex-col overflow-hidden"
     >
       {/* 2K Archipelago Sky Backdrop matching Character Creator */}
-      <img
-        src={creatorSkyUrl}
-        alt=""
-        aria-hidden="true"
-        draggable={false}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none"
-      />
+      <picture className="pointer-events-none absolute inset-0 block h-full w-full">
+        <source type="image/avif" srcSet={creatorSkyAvifUrl} />
+        <img
+          src={creatorSkyUrl}
+          alt=""
+          aria-hidden="true"
+          draggable={false}
+          loading="lazy"
+          decoding="async"
+          className="h-full w-full object-cover object-center select-none"
+        />
+      </picture>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#081934]/45 via-transparent to-[#081934]/55"
