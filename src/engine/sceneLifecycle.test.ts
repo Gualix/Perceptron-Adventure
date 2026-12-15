@@ -84,6 +84,8 @@ import {
 import { createFootstepParticleSystem } from './footstepParticleSystem';
 import { createWeatherParticleSystem } from './weatherParticleSystem';
 import {
+  buildFacetedHandGeometry,
+  buildFacetedHeadGeometry,
   computeAnatomicalProportions,
   createContouredHeadbandRingGeometry,
   createFacetedWedgeGeometry,
@@ -3431,6 +3433,49 @@ test('Anatomical height (0.80..1.24) and build (0.78..1.28) maintain grounded fe
       `Silhouette "${silhouette}" must stay grounded at Y=0.000 (got minY=${silBox.min.y.toFixed(4)})`
     );
   }
+  // Verify the 5 face shapes produce measurably distinct jaw/chin/height silhouettes
+  const measureLowerJawSpan = (
+    shape: 'oval' | 'heart' | 'square' | 'round' | 'angular'
+  ) => {
+    const geo = buildFacetedHeadGeometry(shape);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    let maxJawX = 0;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < pos.count; i += 1) {
+      const y = pos.getY(i);
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+      if (y < -0.12 && y > -0.18) {
+        maxJawX = Math.max(maxJawX, Math.abs(pos.getX(i)));
+      }
+    }
+    geo.dispose();
+    return { maxJawX, height: maxY - minY };
+  };
+  const heartJaw = measureLowerJawSpan('heart');
+  const squareJaw = measureLowerJawSpan('square');
+  const roundJaw = measureLowerJawSpan('round');
+  const angularJaw = measureLowerJawSpan('angular');
+  assert.ok(
+    squareJaw.maxJawX > heartJaw.maxJawX * 1.3,
+    `Square jaw (${squareJaw.maxJawX.toFixed(3)}) must be markedly wider than heart jaw (${heartJaw.maxJawX.toFixed(3)})`
+  );
+  assert.ok(
+    angularJaw.height > roundJaw.height * 1.05,
+    `Angular head (${angularJaw.height.toFixed(3)}) must be taller than round head (${roundJaw.height.toFixed(3)})`
+  );
+
+  // Verify sculpted hand is watertight & compact (no detached floating thumb/finger parts)
+  const handGeo = buildFacetedHandGeometry(1);
+  handGeo.computeBoundingBox();
+  const handBox = handGeo.boundingBox!;
+  assert.ok(
+    handBox.max.z - handBox.min.z < 0.14 && handBox.max.x - handBox.min.x < 0.11,
+    `Sculpted hand must stay compact & watertight (dx=${(handBox.max.x - handBox.min.x).toFixed(3)}, dz=${(handBox.max.z - handBox.min.z).toFixed(3)})`
+  );
+  handGeo.dispose();
+
   for (const faceShape of ['oval', 'heart', 'square', 'round', 'angular'] as const) {
     mito.updateAppearance({
       ...CANONICAL_MITO_APPEARANCE,

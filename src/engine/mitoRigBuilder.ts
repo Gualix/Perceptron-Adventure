@@ -874,50 +874,66 @@ export function buildFacetedHeadGeometry(
 ): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
 
+  // Clearly distinct sculpted anatomical face profiles (front silhouette + chin + jaw + cheekbones)
   const shapeProfile =
     faceShape === 'heart'
       ? {
-          chinRx: 0.76,
-          jawRx: 0.86,
-          cheekRx: 0.98,
-          browRx: 1.02,
-          cheekBump: 1.08,
-          chinPush: 1.2,
+          chinRx: 0.44,
+          jawRx: 0.72,
+          cheekRx: 1.02,
+          browRx: 1.08,
+          yScale: 1.02,
+          chinY: -0.212,
+          jawY: -0.148,
+          cheekBump: 1.15,
+          chinPush: 1.32,
         }
       : faceShape === 'square'
         ? {
-            chinRx: 1.16,
-            jawRx: 1.12,
-            cheekRx: 1.02,
-            browRx: 1.01,
-            cheekBump: 0.92,
-            chinPush: 1.05,
+            chinRx: 1.24,
+            jawRx: 1.2,
+            cheekRx: 1.04,
+            browRx: 1.03,
+            yScale: 0.98,
+            chinY: -0.194,
+            jawY: -0.156,
+            cheekBump: 0.88,
+            chinPush: 1.08,
           }
         : faceShape === 'round'
           ? {
               chinRx: 1.06,
-              jawRx: 1.07,
-              cheekRx: 1.06,
-              browRx: 1.02,
-              cheekBump: 1.18,
-              chinPush: 0.78,
+              jawRx: 1.12,
+              cheekRx: 1.14,
+              browRx: 1.04,
+              yScale: 0.92,
+              chinY: -0.188,
+              jawY: -0.136,
+              cheekBump: 1.28,
+              chinPush: 0.72,
             }
           : faceShape === 'angular'
             ? {
-                chinRx: 0.84,
-                jawRx: 0.9,
-                cheekRx: 0.95,
-                browRx: 0.97,
-                cheekBump: 1.48,
-                chinPush: 1.24,
+                chinRx: 0.58,
+                jawRx: 0.84,
+                cheekRx: 0.94,
+                browRx: 0.94,
+                yScale: 1.07,
+                chinY: -0.214,
+                jawY: -0.146,
+                cheekBump: 1.65,
+                chinPush: 1.3,
               }
             : {
-                chinRx: 0.94,
-                jawRx: 0.96,
-                cheekRx: 0.99,
-                browRx: 1.0,
+                chinRx: 0.78,
+                jawRx: 0.92,
+                cheekRx: 0.98,
+                browRx: 0.99,
+                yScale: 1.01,
+                chinY: -0.204,
+                jawY: -0.144,
                 cheekBump: 1.05,
-                chinPush: 1.0,
+                chinPush: 1.05,
               };
 
   const symCols = 12;
@@ -947,62 +963,69 @@ export function buildFacetedHeadGeometry(
   }
 
   const tiers: readonly HeadTier[] = [
+    // 0: sculpted rounded/pointed chin tip (no flat boxy cutoff)
     {
-      y: -0.192,
-      rx: 0.088 * shapeProfile.chinRx,
-      rzFront: 0.11 * (faceShape === 'round' ? 0.96 : 1.0),
-      rzBack: 0.098,
+      y: shapeProfile.chinY * shapeProfile.yScale,
+      rx: 0.082 * shapeProfile.chinRx,
+      rzFront: 0.106 * (faceShape === 'round' ? 0.95 : 1.02),
+      rzBack: 0.088,
+      eyeRecess: 0,
+      cheekBump: 0,
+      chinPush: 0.018 * shapeProfile.chinPush,
+    },
+    // 1: lower jaw angle
+    {
+      y: shapeProfile.jawY * shapeProfile.yScale,
+      rx: 0.14 * shapeProfile.jawRx,
+      rzFront: 0.166,
+      rzBack: 0.138,
       eyeRecess: 0,
       cheekBump: 0,
       chinPush: 0.014 * shapeProfile.chinPush,
     },
+    // 2: cheek & cheekbone prominence
     {
-      y: -0.14,
-      rx: 0.142 * shapeProfile.jawRx,
-      rzFront: 0.168,
-      rzBack: 0.14,
-      eyeRecess: 0,
-      cheekBump: 0,
-      chinPush: 0.014 * shapeProfile.chinPush,
-    },
-    {
-      y: -0.056,
-      rx: 0.186 * shapeProfile.cheekRx,
-      rzFront: 0.184,
+      y: -0.056 * shapeProfile.yScale,
+      rx: 0.184 * shapeProfile.cheekRx,
+      rzFront: 0.182,
       rzBack: 0.172,
       eyeRecess: 0,
-      cheekBump: 0.015 * shapeProfile.cheekBump,
+      cheekBump: 0.016 * shapeProfile.cheekBump,
       chinPush: 0,
     },
+    // 3: orbital eye shelf lower edge
     {
       y: -0.016,
-      rx: 0.194 * shapeProfile.cheekRx,
-      rzFront: 0.18,
+      rx: 0.192 * shapeProfile.cheekRx,
+      rzFront: 0.178,
       rzBack: 0.184,
-      eyeRecess: 0.024,
-      cheekBump: 0.007 * shapeProfile.cheekBump,
+      eyeRecess: 0.028,
+      cheekBump: 0.008 * shapeProfile.cheekBump,
       chinPush: 0,
     },
+    // 4: orbital eye shelf upper edge
     {
       y: 0.048,
-      rx: 0.196 * shapeProfile.browRx,
-      rzFront: 0.182,
+      rx: 0.194 * shapeProfile.browRx,
+      rzFront: 0.18,
       rzBack: 0.188,
-      eyeRecess: 0.022,
+      eyeRecess: 0.025,
       cheekBump: 0,
       chinPush: 0,
     },
+    // 5: overhanging brow ridge & forehead
     {
-      y: 0.098,
-      rx: 0.196 * shapeProfile.browRx,
-      rzFront: 0.194,
+      y: 0.098 * (0.5 + 0.5 * shapeProfile.yScale),
+      rx: 0.195 * shapeProfile.browRx,
+      rzFront: 0.192,
       rzBack: 0.188,
       eyeRecess: -0.005,
       cheekBump: 0,
       chinPush: 0,
     },
+    // 6: chamfered upper cranium
     {
-      y: 0.172,
+      y: 0.172 * (0.5 + 0.5 * shapeProfile.yScale),
       rx: 0.178 * shapeProfile.browRx,
       rzFront: 0.17,
       rzBack: 0.172,
@@ -1010,8 +1033,9 @@ export function buildFacetedHeadGeometry(
       cheekBump: 0,
       chinPush: 0,
     },
+    // 7: crown flat bevel cap
     {
-      y: 0.206,
+      y: 0.206 * (0.5 + 0.5 * shapeProfile.yScale),
       rx: 0.124,
       rzFront: 0.12,
       rzBack: 0.122,
@@ -1064,8 +1088,9 @@ export function buildFacetedHeadGeometry(
     }
   }
 
+  // Sculpted downward chin apex (prevents flat boxy chin cutoff)
   const botCenter = positions.length / 3;
-  positions.push(0, tiers[0].y - 0.008, -0.006);
+  positions.push(0, tiers[0].y - 0.015, 0.016);
   for (let c = 0; c < symCols; c += 1) {
     const next = (c + 1) % symCols;
     indices.push(botCenter, next, c);
@@ -1085,7 +1110,7 @@ export function buildFacetedHeadGeometry(
   parts.push(finalizeFacetedGeometry(skullGeo));
 
   // Stylized beveled Low Poly ears tucked cleanly to temple width
-  const earX = 0.198 * shapeProfile.cheekRx;
+  const earX = 0.194 * shapeProfile.cheekRx;
   for (const side of [-1, 1] as const) {
     const ear = createBeveledBoxGeometry(
       0.036,
@@ -1154,12 +1179,10 @@ export function buildFacetedNeckGeometry(): THREE.BufferGeometry {
 }
 
 /**
- * Builds a sleek, stylized faceted hand (1 single draw call per hand) matching the
- * 5-head stylized proportions of reference characters:
- * - tapered wrist plug tucked cleanly inside sleeve cuff
- * - slender beveled palm + smooth knuckle bridge
- * - natural 2-segment angled thumb
- * - 4 slender tapered fingers with relaxed curl & zero blocky bulk
+ * Builds a sleek, watertight stylized faceted hand (1 single draw call per hand):
+ * - smooth 4-tier lofted palm from wrist to knuckle line (zero boxy step seams)
+ * - deeply rooted 2-segment thumb fused solidly into the palm's anterior-inner edge
+ * - 4 slender tapered fingers embedded cleanly into the knuckle bridge with natural curl
  */
 export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
   const inner = -side;
@@ -1181,60 +1204,46 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     parts.push(geo);
   };
 
-  // 1) Slender wrist plug anchored cleanly inside the wrist cuff
-  pushPart(
-    createMinimalBeveledBoxGeometry(0.058, 0.044, 0.072, 0.008, 0.92, 0.92, 1.02, 1.02),
-    0,
-    0.004,
-    0
+  // 1) Continuous lofted palm from wrist anchor down to knuckle ridge (watertight single core)
+  parts.push(
+    createFacetedLimbLoftGeometry([
+      { y: -0.094, rx: 0.022, rz: 0.044, zOffset: 0.001 },
+      { y: -0.068, rx: 0.026, rz: 0.048, zOffset: 0.002 },
+      { y: -0.028, rx: 0.028, rz: 0.044, zOffset: 0.001 },
+      { y: 0.016, rx: 0.027, rz: 0.034, zOffset: 0 },
+    ])
   );
 
-  // 2) Sleek tapered palm block
+  // 2) Watertight sculpted thumb deeply embedded inside anterior-inner palm (zero floating gap)
   pushPart(
-    createMinimalBeveledBoxGeometry(0.052, 0.094, 0.096, 0.011, 0.9, 0.88, 1.02, 1.0),
-    0,
-    -0.054,
-    0.002
-  );
-
-  // 3) Smooth beveled knuckle bridge
-  pushPart(
-    createMinimalBeveledBoxGeometry(0.046, 0.026, 0.094, 0.006),
-    side * 0.005,
-    -0.092,
-    0.002
-  );
-
-  // 4) Natural slender thumb rooted into thenar pad
-  pushPart(
-    createMinimalBeveledBoxGeometry(0.038, 0.046, 0.044, 0.008),
-    inner * 0.01,
-    -0.048,
-    0.038,
-    -0.2,
+    createMinimalBeveledBoxGeometry(0.032, 0.042, 0.036, 0.006),
+    inner * 0.009,
+    -0.044,
+    0.032,
+    -0.28,
     0,
     inner * -0.14
   );
   pushPart(
-    createMinimalBeveledBoxGeometry(0.025, 0.044, 0.028, 0.005, 0.96, 0.96, 0.88, 0.88),
-    inner * 0.018,
-    -0.066,
-    0.058,
-    -0.42,
+    createMinimalBeveledBoxGeometry(0.022, 0.042, 0.024, 0.0045, 0.96, 0.96, 0.86, 0.86),
+    inner * 0.017,
+    -0.064,
+    0.046,
+    -0.36,
     0,
     inner * -0.18
   );
   pushPart(
-    createMinimalBeveledBoxGeometry(0.022, 0.038, 0.024, 0.004, 0.94, 0.94, 0.78, 0.78),
-    inner * 0.028,
-    -0.094,
-    0.07,
+    createMinimalBeveledBoxGeometry(0.019, 0.034, 0.021, 0.004, 0.94, 0.94, 0.72, 0.76),
+    inner * 0.024,
+    -0.088,
+    0.055,
     -0.14,
     0,
-    inner * -0.34
+    inner * -0.28
   );
 
-  // 5) 4 slender tapered fingers with relaxed gentle curl
+  // 3) 4 slender tapered fingers embedded deeply into the palm's knuckle ridge
   const fingerSpecs: readonly {
     readonly z: number;
     readonly w: number;
@@ -1244,23 +1253,19 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     readonly curl1: number;
     readonly curl2: number;
   }[] = [
-    // Index
-    { z: 0.034, w: 0.023, d: 0.021, l1: 0.048, l2: 0.038, curl1: 0.14, curl2: 0.36 },
-    // Middle
-    { z: 0.011, w: 0.024, d: 0.022, l1: 0.054, l2: 0.042, curl1: 0.18, curl2: 0.42 },
-    // Ring
-    { z: -0.012, w: 0.023, d: 0.021, l1: 0.048, l2: 0.038, curl1: 0.22, curl2: 0.48 },
-    // Pinky
-    { z: -0.033, w: 0.02, d: 0.019, l1: 0.04, l2: 0.032, curl1: 0.26, curl2: 0.54 },
+    { z: 0.031, w: 0.021, d: 0.019, l1: 0.046, l2: 0.034, curl1: 0.14, curl2: 0.34 },
+    { z: 0.01, w: 0.022, d: 0.02, l1: 0.052, l2: 0.038, curl1: 0.17, curl2: 0.38 },
+    { z: -0.011, w: 0.021, d: 0.019, l1: 0.046, l2: 0.034, curl1: 0.2, curl2: 0.42 },
+    { z: -0.03, w: 0.018, d: 0.017, l1: 0.038, l2: 0.028, curl1: 0.24, curl2: 0.48 },
   ];
 
   for (const f of fingerSpecs) {
-    const knuckY = -0.092;
+    const knuckY = -0.084;
     const p1Half = f.l1 * 0.5;
     const p1X = inner * Math.sin(f.curl1) * p1Half;
     const p1Y = knuckY - Math.cos(f.curl1) * p1Half;
     pushPart(
-      createMinimalBeveledBoxGeometry(f.w, f.l1, f.d, 0.0045, 0.98, 0.98, 0.9, 0.92),
+      createMinimalBeveledBoxGeometry(f.w, f.l1, f.d, 0.004, 0.98, 0.98, 0.88, 0.9),
       p1X,
       p1Y,
       f.z,
@@ -1269,7 +1274,7 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
       inner * -f.curl1
     );
 
-    const jointDist = f.l1 - 0.012;
+    const jointDist = f.l1 - 0.014;
     const jointX = inner * Math.sin(f.curl1) * jointDist;
     const jointY = knuckY - Math.cos(f.curl1) * jointDist;
     const p2Half = f.l2 * 0.5;
@@ -1277,14 +1282,14 @@ export function buildFacetedHandGeometry(side: -1 | 1): THREE.BufferGeometry {
     const p2Y = jointY - Math.cos(f.curl2) * p2Half;
     pushPart(
       createMinimalBeveledBoxGeometry(
-        f.w * 0.9,
+        f.w * 0.88,
         f.l2,
-        f.d * 0.9,
-        0.004,
+        f.d * 0.88,
+        0.0035,
         0.96,
         0.96,
-        0.76,
-        0.8
+        0.72,
+        0.76
       ),
       p2X,
       p2Y,
@@ -2747,15 +2752,15 @@ function buildEyebrowsMesh(
       createBeveledBoxGeometry(innerW, h, d, 0.005, 0.94, 0.88, 1.0, 0.94),
       browMat
     );
-    innerSeg.position.set(side * 0.052, y, 0.178);
+    innerSeg.position.set(side * 0.052, y - 0.003, 0.175);
     innerSeg.rotation.set(0.06, side * 0.15, innerRz);
     innerSeg.castShadow = true;
 
     const outerSeg = new THREE.Mesh(
-      createBeveledBoxGeometry(outerW, h * 0.82, d * 0.88, 0.004, 0.82, 0.84, 0.96, 0.92),
+      createBeveledBoxGeometry(outerW, h * 0.84, d * 0.88, 0.004, 0.82, 0.84, 0.96, 0.92),
       browMat
     );
-    outerSeg.position.set(side * 0.092, y - 0.004, 0.171);
+    outerSeg.position.set(side * 0.088, y - 0.006, 0.168);
     outerSeg.rotation.set(0.06, side * 0.34, outerRz);
     outerSeg.castShadow = true;
 
@@ -2781,18 +2786,18 @@ function buildFacialFeatureMesh(
   if (feature === 'freckles') {
     const freckleMat = makeMat('#9c5f42', 0.88, 0.02, true);
     const coords: readonly [number, number, number][] = [
-      [-0.092, -0.056, 0.184],
-      [-0.068, -0.066, 0.189],
-      [-0.114, -0.048, 0.174],
-      [0.092, -0.056, 0.184],
-      [0.068, -0.066, 0.189],
-      [0.114, -0.048, 0.174],
-      [-0.014, -0.022, 0.214],
-      [0.014, -0.022, 0.214],
+      [-0.088, -0.052, 0.178],
+      [-0.066, -0.062, 0.183],
+      [-0.108, -0.044, 0.168],
+      [0.088, -0.052, 0.178],
+      [0.066, -0.062, 0.183],
+      [0.108, -0.044, 0.168],
+      [-0.012, -0.022, 0.198],
+      [0.012, -0.022, 0.198],
     ];
     for (const [x, y, z] of coords) {
       const dot = new THREE.Mesh(
-        createBeveledBoxGeometry(0.012, 0.012, 0.008, 0.003),
+        createBeveledBoxGeometry(0.01, 0.01, 0.008, 0.0025),
         freckleMat
       );
       dot.position.set(x, y, z);
@@ -2802,45 +2807,45 @@ function buildFacialFeatureMesh(
     const stripMat = makeMat('#e2c79d', 0.88, 0.02, true);
     const padMat = makeMat('#f2eadc', 0.9, 0.02, true);
     const strip = new THREE.Mesh(
-      createBeveledBoxGeometry(0.088, 0.026, 0.016, 0.004),
+      createBeveledBoxGeometry(0.074, 0.022, 0.014, 0.0035),
       stripMat
     );
-    strip.position.set(0, -0.024, 0.215);
-    strip.rotation.z = -0.14;
+    strip.position.set(0, -0.025, 0.196);
+    strip.rotation.z = -0.12;
     const pad = new THREE.Mesh(
-      createBeveledBoxGeometry(0.032, 0.02, 0.012, 0.003),
+      createBeveledBoxGeometry(0.028, 0.017, 0.01, 0.0025),
       padMat
     );
-    pad.position.set(0, -0.024, 0.22);
-    pad.rotation.z = -0.14;
+    pad.position.set(0, -0.025, 0.201);
+    pad.rotation.z = -0.12;
     group.add(strip, pad);
   } else if (feature === 'rosy-cheeks') {
     const blushMat = makeMat('#d47a70', 0.9, 0.02, true);
     for (const side of [-1, 1] as const) {
       const blush = new THREE.Mesh(
-        createBeveledBoxGeometry(0.058, 0.032, 0.014, 0.006),
+        createBeveledBoxGeometry(0.054, 0.028, 0.012, 0.005),
         blushMat
       );
-      blush.position.set(side * 0.098, -0.056, 0.182);
+      blush.position.set(side * 0.094, -0.054, 0.175);
       blush.rotation.y = side * 0.34;
       group.add(blush);
     }
   } else if (feature === 'wind-mark') {
     const markMat = makeMat('#2e8c82', 0.84, 0.04, true);
     const bar1 = new THREE.Mesh(
-      createBeveledBoxGeometry(0.052, 0.012, 0.012, 0.003),
+      createBeveledBoxGeometry(0.048, 0.011, 0.011, 0.0025),
       markMat
     );
-    bar1.position.set(-0.104, -0.052, 0.18);
-    bar1.rotation.set(0, -0.38, 0.22);
+    bar1.position.set(-0.098, -0.05, 0.173);
+    bar1.rotation.set(0, -0.38, 0.2);
     const bar2 = new THREE.Mesh(
-      createBeveledBoxGeometry(0.044, 0.011, 0.012, 0.003),
+      createBeveledBoxGeometry(0.04, 0.01, 0.011, 0.0025),
       markMat
     );
-    bar2.position.set(-0.102, -0.068, 0.178);
-    bar2.rotation.set(0, -0.38, 0.18);
-    const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), markMat);
-    diamond.position.set(-0.124, -0.042, 0.156);
+    bar2.position.set(-0.096, -0.065, 0.171);
+    bar2.rotation.set(0, -0.38, 0.16);
+    const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.01, 0), markMat);
+    diamond.position.set(-0.118, -0.042, 0.152);
     group.add(bar1, bar2, diamond);
   } else if (feature === 'short-beard') {
     // Seamless wrap-around Low Poly explorer beard bridging sideburns cleanly into chin (zero cheek gaps or collar clipping)
@@ -4901,84 +4906,87 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
   noseMesh.receiveShadow = true;
   headGroup.add(noseMesh);
 
-  // 4) Large expressive almond/round faceted eyes with curved upper lash & dual catchlight (References 1-6)
+  // 4) Natural sculpted spherical eyes seated inside the orbital recess with upper hood & continuous lash arc
   const scleraGeos: THREE.BufferGeometry[] = [];
   const irisGeos: THREE.BufferGeometry[] = [];
   const pupilAndLashGeos: THREE.BufferGeometry[] = [];
   const catchlightGeos: THREE.BufferGeometry[] = [];
+  const upperHoodGeos: THREE.BufferGeometry[] = [];
   const eyelidPivots: THREE.Group[] = [];
 
   for (const side of [-1, 1] as const) {
     const cx = side * EYE_X;
     const cy = EYE_Y;
-    const cz = EYE_Z;
-    const yaw = side * 0.18;
+    const cz = EYE_Z - 0.014;
+    const yaw = side * 0.2;
 
-    // Expressive almond-oval faceted sclera (10-sided flattened cylinder, zero rectangular blocks)
-    const sclera = new THREE.CylinderGeometry(0.04, 0.04, 0.016, 10);
-    sclera.rotateX(Math.PI / 2);
-    sclera.scale(1.06, 0.84, 1.0);
+    // Curved faceted eyeball recessed inside orbital socket (zero flat floating discs)
+    const sclera = new THREE.SphereGeometry(0.039, 10, 8);
+    sclera.scale(1.04, 0.88, 0.72);
     sclera.rotateY(yaw);
     sclera.translate(cx, cy, cz);
     scleraGeos.push(finalizeFacetedGeometry(sclera));
 
-    // Large soulful circular-octagonal iris
-    const iris = new THREE.CylinderGeometry(0.027, 0.027, 0.012, 10);
-    iris.rotateX(Math.PI / 2);
-    iris.scale(0.96, 1.04, 1.0);
-    iris.translate(-side * 0.004, -0.001, 0.008);
+    // Soulful curved iris hugging the front of the eyeball (partially hooded above for serene gaze)
+    const iris = new THREE.SphereGeometry(0.025, 10, 8);
+    iris.scale(0.96, 1.0, 0.32);
+    iris.translate(-side * 0.004, -0.001, 0.023);
     iris.rotateY(yaw);
     iris.translate(cx, cy, cz);
     irisGeos.push(finalizeFacetedGeometry(iris));
 
-    // Deep centered circular-octagonal pupil
-    const pupil = new THREE.CylinderGeometry(0.016, 0.016, 0.01, 8);
-    pupil.rotateX(Math.PI / 2);
-    pupil.translate(-side * 0.004, 0.0, 0.012);
+    // Centered dark pupil
+    const pupil = new THREE.SphereGeometry(0.0135, 8, 6);
+    pupil.scale(0.96, 1.0, 0.28);
+    pupil.translate(-side * 0.004, -0.001, 0.0275);
     pupil.rotateY(yaw);
     pupil.translate(cx, cy, cz);
     pupilAndLashGeos.push(finalizeFacetedGeometry(pupil));
 
-    // Curved 2-segment upper eyeliner / eyelash arc framing the eye gracefully
-    const innerLash = createBeveledBoxGeometry(0.048, 0.011, 0.018, 0.003);
-    innerLash.rotateZ(side * 0.14);
-    innerLash.translate(-side * 0.014, 0.031, 0.009);
-    innerLash.rotateY(yaw);
-    innerLash.translate(cx, cy, cz);
-    pupilAndLashGeos.push(innerLash);
+    // Single continuous curved upper eyelash rim hugging the eyeball arc (0 floating bars!)
+    const lashArc = new THREE.TorusGeometry(0.0395, 0.0052, 5, 10, Math.PI * 0.86);
+    lashArc.rotateZ(Math.PI * 0.07);
+    lashArc.scale(1.06, 0.78, 0.9);
+    lashArc.translate(0, 0.002, 0.018);
+    lashArc.rotateY(yaw);
+    lashArc.translate(cx, cy, cz);
+    pupilAndLashGeos.push(finalizeFacetedGeometry(lashArc));
 
-    const outerLash = createBeveledBoxGeometry(0.046, 0.011, 0.018, 0.003);
-    outerLash.rotateZ(side * -0.24);
-    outerLash.translate(side * 0.022, 0.027, 0.008);
-    outerLash.rotateY(yaw);
-    outerLash.translate(cx, cy, cz);
-    pupilAndLashGeos.push(outerLash);
+    // Sculpted upper eyelid hood covering top ~22% of eyeball/iris for warm natural expression
+    const upperHood = new THREE.SphereGeometry(
+      0.042,
+      10,
+      6,
+      0,
+      Math.PI * 2,
+      0,
+      Math.PI * 0.36
+    );
+    upperHood.scale(1.08, 0.9, 0.76);
+    upperHood.rotateX(0.24);
+    upperHood.translate(0, 0.005, 0.003);
+    upperHood.rotateY(yaw);
+    upperHood.translate(cx, cy, cz);
+    upperHoodGeos.push(finalizeFacetedGeometry(upperHood));
 
-    // Dual matte catchlights (main upper-right sparkle + subtle lower-left fill glint)
-    const mainCatch = new THREE.CylinderGeometry(0.0068, 0.0068, 0.006, 6);
-    mainCatch.rotateX(Math.PI / 2);
-    mainCatch.translate(0.007, 0.011, 0.017);
+    // Single crisp, subtle matte catchlight
+    const mainCatch = new THREE.SphereGeometry(0.0046, 6, 5);
+    mainCatch.scale(1.0, 1.0, 0.45);
+    mainCatch.translate(0.006, 0.007, 0.0305);
     mainCatch.rotateY(yaw);
     mainCatch.translate(cx, cy, cz);
     catchlightGeos.push(finalizeFacetedGeometry(mainCatch));
 
-    const subCatch = new THREE.CylinderGeometry(0.0036, 0.0036, 0.006, 6);
-    subCatch.rotateX(Math.PI / 2);
-    subCatch.translate(-0.009, -0.008, 0.017);
-    subCatch.rotateY(yaw);
-    subCatch.translate(cx, cy, cz);
-    catchlightGeos.push(finalizeFacetedGeometry(subCatch));
-
-    // Faceted upper eyelid shutter hinged cleanly inside top of orbital recess
+    // Hinged animated eyelid shutter inside orbital recess for natural blinking
     const eyelidPivot = new THREE.Group();
     eyelidPivot.name = side === -1 ? 'MitoLeftEyelidPivot' : 'MitoRightEyelidPivot';
-    eyelidPivot.position.set(cx, cy + 0.034, cz + 0.016);
+    eyelidPivot.position.set(cx, cy + 0.028, cz + 0.016);
     eyelidPivot.rotation.order = 'YXZ';
     eyelidPivot.rotation.y = yaw;
     eyelidPivot.rotation.x = EYELID_OPEN_ROT_X;
 
-    const lidGeo = createBeveledBoxGeometry(0.084, 0.068, 0.006, 0.0015);
-    lidGeo.translate(0, -0.034, 0.002);
+    const lidGeo = createBeveledBoxGeometry(0.08, 0.062, 0.012, 0.003);
+    lidGeo.translate(0, -0.031, 0.006);
     const lidMesh = new THREE.Mesh(applySubtleFacetShading(lidGeo, 0.018), skinMat);
     lidMesh.name = side === -1 ? 'MitoLeftEyelid' : 'MitoRightEyelid';
     eyelidPivot.add(lidMesh);
@@ -4998,10 +5006,15 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     catchlightMat
   );
   catchlightMesh.name = 'MitoEyeCatchlights';
+  const upperHoodMesh = new THREE.Mesh(
+    applySubtleFacetShading(mergeStaticGeometries(upperHoodGeos), 0.02),
+    skinMat
+  );
+  upperHoodMesh.name = 'MitoUpperEyeHoods';
   const eyeGazeGroup = new THREE.Group();
   eyeGazeGroup.name = 'MitoEyeGaze';
   eyeGazeGroup.add(irisMesh, pupilMesh, catchlightMesh);
-  headGroup.add(scleraMesh, eyeGazeGroup);
+  headGroup.add(scleraMesh, eyeGazeGroup, upperHoodMesh);
 
   // 5) Gentle sculpted smiling mouth (3-segment arched upper lip + curved lower lip)
   const UPPER_LIP_BASE_Y = -0.088;
@@ -5072,17 +5085,19 @@ export function createMitoRig(initialAppearance: AvatarAppearance): BuiltMitoRig
     // Outward sturdy heroic hang clear of wide belt & jacket flaps
     arm.rotation.z = side * ARM_OUTWARD_Z;
 
-    // Merged sleek faceted shoulder cap + tapered octagonal sleeve (1 DC)
+    // Merged gently sloped deltoid shoulder cap (tucked cleanly into torso, zero 90-degree step) + tapered sleeve (1 DC)
     const capGeo = createFacetedLimbLoftGeometry([
-      { y: -0.04, rx: 0.056, rz: 0.058 },
-      { y: 0.012, rx: 0.064, rz: 0.064 },
-      { y: 0.042, rx: 0.044, rz: 0.046 },
+      { y: -0.044, rx: 0.056, rz: 0.058 },
+      { y: -0.002, rx: 0.058, rz: 0.06 },
+      { y: 0.028, rx: 0.042, rz: 0.044 },
+      { y: 0.044, rx: 0.022, rz: 0.024 },
     ]);
-    capGeo.translate(side * -0.014, 0, 0);
+    capGeo.rotateZ(side * 0.24);
+    capGeo.translate(side * -0.024, -0.006, 0);
     const sleeveGeo = createFacetedLimbLoftGeometry([
-      { y: -0.255, rx: 0.048, rz: 0.05 },
-      { y: -0.145, rx: 0.053, rz: 0.055 },
-      { y: -0.018, rx: 0.06, rz: 0.062 },
+      { y: -0.24, rx: 0.049, rz: 0.051 },
+      { y: -0.135, rx: 0.054, rz: 0.056 },
+      { y: -0.022, rx: 0.057, rz: 0.059 },
     ]);
     const upperArmMesh = new THREE.Mesh(
       mergeStaticGeometries([capGeo, sleeveGeo]),

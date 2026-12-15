@@ -338,6 +338,7 @@ export function createRandomizedAppearance(seed: number): AvatarAppearance {
   return {
     hairstyle: pick(HAIRSTYLE_OPTIONS, 1),
     hairColor: pick(HAIR_COLOR_OPTIONS, 2),
+    faceShape: pick(FACE_SHAPE_OPTIONS, 16),
     eyebrowStyle: pick(EYEBROW_STYLE_OPTIONS, 3),
     facialFeature: pick(FACIAL_FEATURE_OPTIONS, 4),
     eyeColor: pick(EYE_COLOR_OPTIONS, 5),
@@ -353,6 +354,7 @@ export function createRandomizedAppearance(seed: number): AvatarAppearance {
     materialFinish: pick(MATERIAL_FINISH_OPTIONS, 12),
     bodyHeight: clampBodyHeight(0.88 + (Math.abs(Math.floor(seed * 7)) % 27) / 100),
     bodyBuild: clampBodyBuild(0.86 + (Math.abs(Math.floor(seed * 13)) % 31) / 100),
+    bodySilhouette: pick(BODY_SILHOUETTE_OPTIONS, 17),
   };
 }
 
